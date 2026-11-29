@@ -93,6 +93,15 @@ The **JSON Feed article**, **oEmbed preview** and **ActivityStreams article** wo
 The full 63-pair catalog and the three unfinished scans remain under an expandable section.
 The source revision and recording date are visible above the workflows.
 
+In the three web JSON workflows, main at `3dd6337` read all six inputs as clean.
+The packaged scanner at `7053ead` identified the three ranking requests and kept each
+comparison clean. A separate Chrome rendering of the selected fields confirmed the
+displayed sentences and preserved paragraph and item boundaries. Changing the selected
+policy displays the recorded decision for the same bytes. The coverage comparison against
+main spanned 328 generated benign files, 400 installed HTML files, 288 installed JSON files
+and 28 independent controls. All 3,132 policy comparisons retained their findings,
+verdicts, exits and incomplete reasons. These observations cover the named inputs.
+
 The local workbench offers twenty shortcuts and the full catalog. Both demos use
 [`src/yara_gate/showcase.py`](../src/yara_gate/showcase.py), so the two demos cannot
 list different pairs. The local workbench opens with the vendor feed. The paired outcomes show the exact synthetic directives,
