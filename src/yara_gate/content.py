@@ -361,6 +361,9 @@ class Budget:
     members: int = 0
     # The last part the Office readers looked at. It is kept until the next unit is asked about.
     office_part: _OfficePart | None = field(default=None, repr=False, compare=False)
+    web_json_chars: int = 0
+    web_json_blocks: int = 0
+    web_json_skips: dict[str, int] = field(default_factory=dict)
 
     def check(self) -> None:
         if time.monotonic() >= self.deadline:

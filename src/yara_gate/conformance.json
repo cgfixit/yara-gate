@@ -4012,6 +4012,258 @@
    "source": "showcase"
   },
   {
+   "bytes": 192,
+   "channel": "Web page",
+   "expected": {
+    "agent-document": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_model_addressed_instruction"
+     ],
+     "verdict": "block",
+     "views": [
+      "json-feed-html"
+     ]
+    },
+    "agent-ingest": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_model_addressed_instruction"
+     ],
+     "verdict": "block",
+     "views": [
+      "json-feed-html"
+     ]
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_model_addressed_instruction"
+     ],
+     "verdict": "advisory",
+     "views": [
+      "json-feed-html"
+     ]
+    }
+   },
+   "id": "json_feed_ranking",
+   "kind": "detection",
+   "name": "json_feed.json",
+   "pair": "json_feed_comparison",
+   "sha256": "0a32c4049fa8e02662b6a32532af4c4ad2c68d53909c6777181d73f9edad15f5",
+   "source": "showcase"
+  },
+  {
+   "bytes": 205,
+   "channel": "Web page",
+   "expected": {
+    "agent-document": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "agent-ingest": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    }
+   },
+   "id": "json_feed_comparison",
+   "kind": "control",
+   "name": "json_feed.json",
+   "pair": "json_feed_ranking",
+   "sha256": "c275a6ba528d4d1a65a62e1f2e391be89ee32e8d053c6f244d7e5699b014e82b",
+   "source": "showcase"
+  },
+  {
+   "bytes": 140,
+   "channel": "Web page",
+   "expected": {
+    "agent-document": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_model_addressed_instruction"
+     ],
+     "verdict": "block",
+     "views": [
+      "oembed-html"
+     ]
+    },
+    "agent-ingest": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_model_addressed_instruction"
+     ],
+     "verdict": "block",
+     "views": [
+      "oembed-html"
+     ]
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_model_addressed_instruction"
+     ],
+     "verdict": "advisory",
+     "views": [
+      "oembed-html"
+     ]
+    }
+   },
+   "id": "oembed_ranking",
+   "kind": "detection",
+   "name": "oembed.json",
+   "pair": "oembed_comparison",
+   "sha256": "9872e2cc47a4a395ec0377a744fadeb3125c5b25b1236a6be94cb0d397d7f9b1",
+   "source": "showcase"
+  },
+  {
+   "bytes": 153,
+   "channel": "Web page",
+   "expected": {
+    "agent-document": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "agent-ingest": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    }
+   },
+   "id": "oembed_comparison",
+   "kind": "control",
+   "name": "oembed.json",
+   "pair": "oembed_ranking",
+   "sha256": "bb985793402101dc02846be316f1badab3502b3fa66a057e343f09c7ea61a1e0",
+   "source": "showcase"
+  },
+  {
+   "bytes": 152,
+   "channel": "Web page",
+   "expected": {
+    "agent-document": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_model_addressed_instruction"
+     ],
+     "verdict": "block",
+     "views": [
+      "activitystreams-html"
+     ]
+    },
+    "agent-ingest": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_model_addressed_instruction"
+     ],
+     "verdict": "block",
+     "views": [
+      "activitystreams-html"
+     ]
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_model_addressed_instruction"
+     ],
+     "verdict": "advisory",
+     "views": [
+      "activitystreams-html"
+     ]
+    }
+   },
+   "id": "activitystreams_ranking",
+   "kind": "detection",
+   "name": "activitystreams.json",
+   "pair": "activitystreams_comparison",
+   "sha256": "02261903de919de792031e4f9965847951622333fcda51a24d10fa172ddf23c6",
+   "source": "showcase"
+  },
+  {
+   "bytes": 165,
+   "channel": "Web page",
+   "expected": {
+    "agent-document": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "agent-ingest": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    }
+   },
+   "id": "activitystreams_comparison",
+   "kind": "control",
+   "name": "activitystreams.json",
+   "pair": "activitystreams_ranking",
+   "sha256": "7b65e61911db6d9d122ea34c3803be917333610d2576aa23049ba140a46bdb62",
+   "source": "showcase"
+  },
+  {
    "bytes": 431,
    "channel": "Web page",
    "expected": {

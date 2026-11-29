@@ -334,6 +334,9 @@
       "markdown-text": "one Markdown paragraph with its inline markup removed",
       "icalendar-text": "one unfolded plain-text field of a calendar event",
       "vcard-text": "one unfolded plain-text field of a contact card",
+      "json-feed-html": "one formatted paragraph in a JSON Feed item",
+      "oembed-html": "one formatted paragraph in a rich or video oEmbed response",
+      "activitystreams-html": "one formatted paragraph in an ActivityStreams article or note",
       "notebook-html": "one rendered text block in a saved notebook HTML output",
       "notebook-text": "one notebook cell with its lines rejoined",
       "config-unescaped": "one YAML or TOML string with its escapes decoded",
@@ -374,7 +377,7 @@
       rebuilt: "Split across formatting", decoded: "Encoded", container: "Inside an archive or message",
       structure: "File structure", pattern: "Plain pattern"
     };
-    const rebuiltViews = new Set(["ooxml-text", "odf-text", "ooxml-cell", "ooxml-header", "ooxml-comment", "html-text", "feed-text", "xml-text", "markdown-text", "notebook-text", "icalendar-text", "vcard-text", "notebook-html", "comment-text", "pdf-paragraph", "rtf-text"]);
+    const rebuiltViews = new Set(["ooxml-text", "odf-text", "ooxml-cell", "ooxml-header", "ooxml-comment", "html-text", "feed-text", "xml-text", "markdown-text", "notebook-text", "icalendar-text", "vcard-text", "json-feed-html", "oembed-html", "activitystreams-html", "notebook-html", "comment-text", "pdf-paragraph", "rtf-text"]);
     function methodsOf(findings) {
       const tags = new Set();
       // A rule that already matched the bytes as sent needed no derived view.
@@ -554,8 +557,12 @@
       $("rule-count").textContent = data.compiled_rules.toLocaleString();
       $("unit-count").textContent = data.units_scanned.toLocaleString();
       $("duration").textContent = data.scan_seconds === null ? "Unavailable" : (data.scan_seconds * 1000).toFixed(0) + " ms";
-      $("coverage-warning").hidden = data.skipped_rule_files === 0;
-      $("coverage-warning").textContent = data.skipped_rule_files + " rule file(s) skipped. Coverage is reduced; review the configured rules before relying on this result.";
+      const warnings = [];
+      if (data.skipped_rule_files) warnings.push(data.skipped_rule_files + " rule file(s) skipped. Review the configured rules before relying on this result.");
+      const webSkips = Object.entries(data.web_json_skips || {});
+      if (webSkips.length) warnings.push("The optional web JSON reader reached its inspection limit. It could not finish checking for formatted web text.");
+      $("coverage-warning").hidden = !warnings.length;
+      $("coverage-warning").textContent = warnings.join(" ");
       $("findings-title").textContent = findings.length ? "What triggered the decision" : "Findings";
       for (const item of findings) {
         const row = addText($("finding-list"), "li", "", "finding");
@@ -573,6 +580,7 @@
         "Runtime": "yara-gate " + (data.tool_version || "unknown") + " · YARA-X " + (data.engine_version || "unknown"),
         "Additional derived views": Object.entries(data.views_scanned).map(([view, count]) => view + ": " + count).join(", ") || "None (raw input counted above)",
         "Bytes handed to YARA (including views)": data.bytes_scanned.toLocaleString(),
+        ...(webSkips.length ? {"Web JSON inspection limits": webSkips.map(([reason, count]) => reason + ": " + count).join(", ")} : {}),
         "Skipped rule files": String(data.skipped_rule_files)
       };
       for (const [key, value] of Object.entries(provenance)) {

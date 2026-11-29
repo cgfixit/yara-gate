@@ -72,6 +72,14 @@ The sweep and the precision corpus answer different questions. The corpus holds 
 written for the rules; the sweep holds thousands of files nobody wrote with the rules in
 mind. A change needs both at zero, or an explanation of each changed file.
 
+## HTML fields in web JSON responses
+
+The reader now checks formatted article text in JSON Feed items, rich and video oEmbed
+responses, and ActivityStreams Notes and Articles. Each entry and paragraph is read on its
+own. A generic JSON field named `html`, plain-text fields, remote embeds, styled fragments
+and JSON-LD contexts that redefine terms stay outside this view. See the
+[format boundaries](../rules.md#formatted-web-json).
+
 ## Open candidates
 
 Ordered by expected value for the agent-intake use. B3 and B5 now have measured

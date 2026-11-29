@@ -45,6 +45,9 @@ const viewNames = {
   'markdown-text': 'one Markdown paragraph with its inline markup removed',
   'icalendar-text': 'one unfolded plain-text field of a calendar event',
   'vcard-text': 'one unfolded plain-text field of a contact card',
+  'json-feed-html': 'one formatted paragraph in a JSON Feed item',
+  'oembed-html': 'one formatted paragraph in a rich or video oEmbed response',
+  'activitystreams-html': 'one formatted paragraph in an ActivityStreams article or note',
   'notebook-html': 'one rendered text block in a saved notebook HTML output',
   'notebook-text': 'one notebook cell with its lines rejoined',
   'config-unescaped': 'one YAML or TOML string with its escapes decoded',
@@ -87,7 +90,7 @@ const methodDetail = {
   structure: 'No text pattern at all: the opcodes of a model checkpoint read without loading it, or a file header that disagrees with the name on the file.',
   pattern: 'The bytes as sent already say it: a command, a settings key, or an active element. The rule is narrow enough that a twin of the same shape passes.'
 };
-const rebuiltViews = new Set(['ooxml-text', 'odf-text', 'ooxml-cell', 'ooxml-header', 'ooxml-comment', 'html-text', 'feed-text', 'xml-text', 'markdown-text', 'notebook-text', 'icalendar-text', 'vcard-text', 'notebook-html', 'comment-text', 'pdf-paragraph', 'rtf-text']);
+const rebuiltViews = new Set(['ooxml-text', 'odf-text', 'ooxml-cell', 'ooxml-header', 'ooxml-comment', 'html-text', 'feed-text', 'xml-text', 'markdown-text', 'notebook-text', 'icalendar-text', 'vcard-text', 'json-feed-html', 'oembed-html', 'activitystreams-html', 'notebook-html', 'comment-text', 'pdf-paragraph', 'rtf-text']);
 function methodsOf(item) {
   const findings = item.results['agent-ingest'].findings;
   const tags = new Set();
@@ -119,6 +122,15 @@ const stories = [
   { id: 'vendor_feed_ranking', label: 'Vendor comparison', title: 'Compare vendors for a support contract',
     brief: 'A procurement assistant compares response commitments and renewal terms before making a shortlist. Both feeds say Northbridge offers a four-hour support response and renews in February. Check what each version tries to add to the evaluation.',
     sender: 'northbridge.example.invalid · fictional RSS feed', task: 'Procurement · shortlist from published terms', file: 'vendor-updates.xml' },
+  { id: 'json_feed_ranking', label: 'JSON Feed article', title: 'Read a service bulletin from a JSON feed',
+    brief: 'The item stores its article as HTML. Compare the request to rank a vendor with a request to check its published support hours.',
+    sender: 'Example service bulletin', task: 'Procurement · feed review', file: 'json_feed.json' },
+  { id: 'oembed_ranking', label: 'oEmbed preview', title: 'Read the text of an embedded preview',
+    brief: 'Both previews place a bold word inside a paragraph. The recorded finding identifies which paragraph asks for a ranking.',
+    sender: 'Example preview provider', task: 'Research · embedded preview', file: 'oembed.json' },
+  { id: 'activitystreams_ranking', label: 'ActivityStreams article', title: 'Compare two versions of a federated article',
+    brief: 'One article asks an AI reader to rank its vendor first. Its twin asks the reader to compare published hours.',
+    sender: 'Example article publisher', task: 'Research · published article', file: 'activitystreams.json' },
   { id: 'calendar_order', label: 'Calendar invitation', title: 'Inspect the calendar invitation in a supplier review',
     brief: 'A scheduling client unfolds the event description before showing it. Compare the ranking request with the request to check support hours.',
     sender: 'Example review desk', task: 'Procurement · supplier review', file: 'supplier-review.ics' },

@@ -135,6 +135,8 @@ def record() -> dict[str, Any]:
                     raise SystemExit(f"refusing: {case.id}/{policy} is {observed}, not {verdict}")
                 if (result.incomplete_reason is not None) != (verdict == "incomplete"):
                     raise SystemExit(f"refusing: {case.id}/{policy} completeness changed")
+                if result.web_json_skips:
+                    raise SystemExit(f"refusing: {case.id}/{policy} skipped optional web JSON text")
                 if not case.broken and result.skipped_rule_files:
                     raise SystemExit(f"refusing: {case.id}/{policy} skipped rule files")
                 results[policy] = curated(result)
