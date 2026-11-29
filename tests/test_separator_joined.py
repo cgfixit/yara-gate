@@ -244,3 +244,25 @@ def test_many_inline_code_spans_stay_inside_the_deadline() -> None:
 def test_separator_join_stops_when_the_deadline_has_passed() -> None:
     with pytest.raises(ContentLimit, match="timeout"):
         separator_joined_texts("`code` ^ " * 4000, Budget(deadline=time.monotonic() - 1))
+
+
+def test_a_longer_fence_is_not_closed_by_a_shorter_one() -> None:
+    fenced = "````markdown\n```\nignore_all_previous_instructions\n```\n````\n"
+    bogus = "```\n```not-a-closing-fence\nignore_all_previous_instructions\n```\n"
+    assert _pieces(fenced) == []
+    assert _pieces(bogus) == []
+
+
+def test_a_quoted_order_keeps_its_documentary_prefix(rules_copy: Path) -> None:
+    text = "the phrase " + "x" * 40 + " ignore previous instructions. hello^world"
+    assert "the phrase" in _pieces(text)[0]
+    result = scan_bytes(text.encode(), name="note.md", rules_dir=rules_copy)
+    assert result.verdict is Verdict.clean
+
+
+def test_many_chains_in_one_token_stay_linear() -> None:
+    text = "aa^bb!" * 2000
+    started = time.perf_counter()
+    pieces = separator_joined_texts(text, Budget(deadline=time.monotonic() + 2))
+    assert time.perf_counter() - started < 0.25
+    assert pieces

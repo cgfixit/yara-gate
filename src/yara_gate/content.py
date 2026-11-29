@@ -1937,6 +1937,8 @@ _MIN_IDENTIFIER_WORD = 5
 _SEPARATOR_CONTEXT = 64
 _SEPARATOR_WORD = r"[^\W\d_]{2,64}"
 _FILENAME_EXTENSION = re.compile(r"\.[A-Za-z]{1,4}\Z")
+_DOC_PHRASE = re.compile(r"(?i)the phrase")
+_WHITESPACE_TOKEN = re.compile(r"\S+")
 _URL_SPAN = re.compile(r"(?i)(?:(?:[a-z][a-z0-9+.-]{0,32}:)?//|www\.)\S+")
 
 
@@ -1964,8 +1966,13 @@ _SEPARATOR_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
 )
 
 
-def _closing_fence(text: str, start: int, fence: str, budget: Budget) -> int:
-    """Index of the closing fence at the start of a line, or -1. ``start`` follows the opener."""
+def _closing_fence(text: str, start: int, char: str, min_len: int, budget: Budget) -> int:
+    """Index of the newline that ends a closing fence, or -1.
+
+    The closing line may be indented by at most three spaces, its run of ``char`` must be at
+    least as long as the opener, and only whitespace may follow that run. `` ```not-a-fence``
+    and a shorter embedded fence do not close a longer opener.
+    """
     cursor = start
     steps = 0
     length = len(text)
@@ -1981,13 +1988,26 @@ def _closing_fence(text: str, start: int, fence: str, budget: Budget) -> int:
         while indent < 3 and index < length and text[index] == " ":
             indent += 1
             index += 1
-        if text.startswith(fence, index):
-            return index
+        if index < length and text[index] == char:
+            run = index
+            while run < length and text[run] == char:
+                run += 1
+            if run - index >= min_len:
+                line_end = text.find("\n", run)
+                if line_end < 0:
+                    line_end = length
+                if text[run:line_end].strip(" \t\r") == "":
+                    return line_end
         cursor = newline + 1
 
 
 def _fence_spans(text: str, fence: str, budget: Budget) -> list[tuple[int, int]]:
-    """Fenced blocks whose opener is indented by at most three spaces, as CommonMark allows."""
+    """Fenced blocks whose opener is indented by at most three spaces, as CommonMark allows.
+
+    The opener is the whole run of the fence character, not only the first three. The closer
+    has to be at least that long.
+    """
+    char = fence[0]
     spans: list[tuple[int, int]] = []
     start = 0
     checks = 0
@@ -1999,15 +2019,21 @@ def _fence_spans(text: str, fence: str, budget: Budget) -> list[tuple[int, int]]
         checks += 1
         if checks % 256 == 0:
             budget.check()
+        if found > 0 and text[found - 1] == char:
+            start = found + 1
+            continue
+        run = found
+        while run < length and text[run] == char:
+            run += 1
         line = text.rfind("\n", 0, found) + 1
         indent = text[line:found]
-        if len(indent) <= 3 and indent.strip(" \r") == "":
-            close = _closing_fence(text, found + len(fence), fence, budget)
-            end = length if close < 0 else close + len(fence)
+        if len(indent) <= 3 and indent.strip(" \t\r") == "":
+            close = _closing_fence(text, run, char, run - found, budget)
+            end = length if close < 0 else close
             spans.append((line, end))
             start = end
         else:
-            start = found + len(fence)
+            start = run
     return spans
 
 
@@ -2075,18 +2101,37 @@ def _span_overlaps(spans: list[tuple[int, int]], start: int, end: int) -> bool:
     return False
 
 
-def _header_field_name(text: str, start: int, end: int, separator: str) -> bool:
+def _header_field_name(
+    text: str, token_start: int, chain_end: int, token_end: int, separator: str
+) -> bool:
     """A hyphenated field name at the start of a line, such as ``Content-Transfer-Encoding:``."""
     if separator != "-":
         return False
-    line = text.rfind("\n", 0, start) + 1
-    if text[line:start].strip(" \t") != "":
+    line = token_start
+    spaces = 0
+    while line > 0 and text[line - 1] in " \t" and spaces < 4:
+        line -= 1
+        spaces += 1
+    if line > 0 and text[line - 1] not in "\r\n":
         return False
-    after = end
-    limit = len(text)
-    while after < limit and text[after] in " \t":
+    after = chain_end
+    while after < token_end and text[after] in " \t":
         after += 1
-    return after < limit and text[after] == ":"
+    return after < token_end and text[after] == ":"
+
+
+def _token_facts(text: str, start: int, end: int) -> tuple[int, int, bool, bool, bool]:
+    """Slash-before-end indexes are absolute; the flags are filename, ``@``, and ``urn:``."""
+    token = text[start:end]
+    slash = token.find("/")
+    back = token.find("\\")
+    return (
+        start + slash if slash >= 0 else -1,
+        start + back if back >= 0 else -1,
+        _FILENAME_EXTENSION.search(token.rstrip(".,;:)]}>\"'")) is not None,
+        "@" in token,
+        "urn:" in token.casefold(),
+    )
 
 
 def _chain_hidden(
@@ -2096,6 +2141,13 @@ def _chain_hidden(
     separator: str,
     code_spans: list[tuple[int, int]],
     url_spans: list[tuple[int, int]],
+    token_start: int,
+    token_end: int,
+    slash_at: int,
+    backslash_at: int,
+    filename: bool,
+    has_at: bool,
+    urn: bool,
     *,
     original: str | None = None,
     at_folded: str | None = None,
@@ -2106,26 +2158,18 @@ def _chain_hidden(
     slash before the chain ends does, which is a path. A trailing extension hides a
     dot-joined chain only (``docs.ignore.all.previous.instructions.md``), not a caret chain
     that happens to end in ``.txt``. A hyphenated mail header name and a ``urn:`` token are
-    structured names, not phrases.
+    structured names, not phrases. Token facts are computed once per whitespace token.
     """
     if code_spans and _span_overlaps(code_spans, start, end):
         return True
     if url_spans and _span_overlaps(url_spans, start, end):
         return True
-    token_start = start
-    while token_start > 0 and not text[token_start - 1].isspace():
-        token_start -= 1
-    token_end = end
-    limit = len(text)
-    while token_end < limit and not text[token_end].isspace():
-        token_end += 1
-    if "@" in text[token_start:token_end]:
+    if has_at:
         return True
-    if "/" in text[token_start:end] or "\\" in text[token_start:end]:
+    if (slash_at >= 0 and slash_at < end) or (backslash_at >= 0 and backslash_at < end):
         return True
     if separator == ".":
-        core = text[token_start:token_end].rstrip(".,;:)]}>\"'")
-        if _FILENAME_EXTENSION.search(core) is not None:
+        if filename:
             return True
         # folded_text turns "@" into "a", which glues a mailbox to its domain and makes
         # northbridge.example.invalid look like a word chain. The original token still has "@".
@@ -2137,11 +2181,9 @@ def _chain_hidden(
             and chain in at_folded
         ):
             return True
-    if _header_field_name(text, start, end, separator):
+    if _header_field_name(text, token_start, end, token_end, separator):
         return True
-    if separator == ":" and "urn:" in text[token_start:token_end].casefold():
-        return True
-    return False
+    return separator == ":" and urn
 
 
 def _keep_identifier_chain(chain: str, separator: str) -> bool:
@@ -2174,7 +2216,20 @@ def _cut_at_blank_line(chunk: str, *, before: bool) -> str:
 
 
 def _separator_context_before(text: str, start: int) -> str:
-    return _cut_at_blank_line(text[max(0, start - _SEPARATOR_CONTEXT) : start], before=True)
+    begin = max(0, start - _SEPARATOR_CONTEXT)
+    # The phrase rule exempts an order within 64 characters after "the phrase". A crop that
+    # keeps the order and drops that prefix would report the quotation again. Pull the prefix
+    # in when it sits just outside the window and no blank line separates it.
+    extra = max(0, begin - _SEPARATOR_CONTEXT)
+    doc_at = -1
+    for match in _DOC_PHRASE.finditer(text, extra, begin):
+        gap = text[match.end() : begin]
+        if "\n\n" in gap or "\r\n\r\n" in gap:
+            continue
+        doc_at = match.start()
+    if doc_at >= 0:
+        begin = doc_at
+    return _cut_at_blank_line(text[begin:start], before=True)
 
 
 def _separator_context_after(text: str, end: int) -> str:
@@ -2199,6 +2254,7 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
         return []
     code_spans = _markdown_code_spans(text, budget) if "`" in text or "~~~" in text else []
     url_spans = _url_spans(text)
+    tokens = [(match.start(), match.end()) for match in _WHITESPACE_TOKEN.finditer(text)]
     at_folded = original.replace("@", "a") if original is not None and "@" in original else None
     pieces: list[tuple[int, str]] = []
     seen = 0
@@ -2206,11 +2262,32 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
         if separator not in text:
             continue
         budget.check()
+        token_i = 0
+        token_facts: tuple[int, int, int, int, bool, bool, bool] | None = None
         for match in pattern.finditer(text):
             seen += 1
-            if seen % 256 == 0:
+            if seen % 32 == 0:
                 budget.check()
             start, end = match.start(), match.end()
+            while token_i < len(tokens) and tokens[token_i][1] <= start:
+                token_i += 1
+            if token_i < len(tokens) and tokens[token_i][0] <= start <= tokens[token_i][1]:
+                token_start, token_end = tokens[token_i]
+            else:
+                token_start, token_end = start, end
+            if token_facts is None or token_facts[0] != token_start:
+                slash_at, backslash_at, filename, has_at, urn = _token_facts(
+                    text, token_start, token_end
+                )
+                token_facts = (
+                    token_start,
+                    token_end,
+                    slash_at,
+                    backslash_at,
+                    filename,
+                    has_at,
+                    urn,
+                )
             if _chain_hidden(
                 text,
                 start,
@@ -2218,6 +2295,13 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
                 separator,
                 code_spans,
                 url_spans,
+                token_facts[0],
+                token_facts[1],
+                token_facts[2],
+                token_facts[3],
+                token_facts[4],
+                token_facts[5],
+                token_facts[6],
                 original=original,
                 at_folded=at_folded,
             ):
