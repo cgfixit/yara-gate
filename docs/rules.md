@@ -711,8 +711,10 @@ view, and a rule is reported once per unit and view. A Word part that holds a te
 (`w:txbxContent`) or a tracked change (`w:del`, `w:ins`) keeps that interleaved reading and
 adds further ones: the body without text boxes and without deletions, the body without text
 boxes and without insertions (so `w:delText` is read), each text box on its own, and each
-tracked region on its own with a blank line between regions. `w:moveFrom`, and field, math,
-and symbol runs, are still read one way only. More than 256 nested
+tracked region on its own with a blank line between regions. A paragraph that holds a
+line break keeps it, so two breaks around a text box stay a blank line. `w:moveFrom`, and
+field, math, and symbol runs, are still read one way only. More than 64 nested text boxes
+or tracked changes, or more than 4,096 of them, makes the scan incomplete. More than 256 nested
 elements that each declare a namespace, or more than 8 namespace defaults in a DOCTYPE,
 make the scan incomplete; no office suite writes either. See
 [verification](verification/2026-11-12-reader-boundaries.md); a change is checked against LibreOffice, pandoc, python-docx,

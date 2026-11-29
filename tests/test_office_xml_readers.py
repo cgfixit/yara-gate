@@ -11,6 +11,7 @@ import pytest
 from yara_gate.content import (
     Budget,
     ContentLimit,
+    _regions,
     ooxml_text_views,
     plain_xml,
     utf8_xml,
@@ -547,6 +548,39 @@ def test_deleted_text_inside_a_box_joins_the_body(rules_copy: Path) -> None:
     views = _word_views(inner)
     assert any(PHRASE in " ".join(view.split()) for view in views)
     assert rule_ids(docx(inner), "a.docx", rules_copy) == {RULE}
+
+
+def test_breaks_beside_a_text_box_keep_the_blank_line(rules_copy: Path) -> None:
+    inner = (
+        _paragraph(_run(_LEFT))
+        + "<w:p><w:r><w:br/></w:r><w:r><w:br/></w:r>"
+        + _text_box(_run("Figure 1."))
+        + "</w:p>"
+        + _paragraph(_run(_RIGHT))
+    )
+    views = _word_views(inner)
+    assert any("Figure" not in view and "\n\n" in view for view in views)
+    assert rule_ids(docx(inner), "a.docx", rules_copy) == set()
+    assert rule_ids(docx(inner), "a.docx", rules_copy, "agent-ingest") == set()
+
+
+def _nested_boxes(depth: int) -> str:
+    inner = "<w:p><w:r><w:t>NOTE</w:t></w:r></w:p>"
+    for _ in range(depth):
+        inner = f"<w:txbxContent><w:p><w:r><w:t>x</w:t></w:r>{inner}</w:p></w:txbxContent>"
+    return f"<w:p><w:r>{inner}</w:r></w:p>"
+
+
+def test_nested_text_boxes_are_not_copied_once_per_level() -> None:
+    part = word_part(_nested_boxes(40)).encode()
+    chunks = _regions(part, frozenset({b"txbxContent"}), budget(), nested=True)
+    assert sum(len(chunk) for chunk in chunks) <= len(part)
+
+
+def test_text_box_nesting_past_64_is_incomplete(rules_copy: Path) -> None:
+    result = scan_bytes(docx(_nested_boxes(65)), name="a.docx", rules_dir=rules_copy)
+    assert result.incomplete_reason == "ooxml region nesting exceeds 64"
+    assert result.findings == []
 
 
 def test_unclosed_paragraphs_beside_a_text_box_stay_linear() -> None:

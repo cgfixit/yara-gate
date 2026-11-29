@@ -2858,8 +2858,12 @@ _STRIPPED_MARK = b"<w:stripped/>"
 # a part of unclosed paragraphs is read once. A search that ran to the next ``</w:p>`` retried
 # from every unclosed ``<w:p>`` and was quadratic.
 _WORD_PARA_MARK = re.compile(
-    rb"<w:stripped/>|</w:p(?=[\s>])[^<>]*+>|<w:p(?=[\s/>])[^<>]*+>|<(?:w|a):t(?=[\s/>])[^<>]*+>"
+    rb"<w:stripped/>|</w:p(?=[\s>])[^<>]*+>|<w:p(?=[\s/>])[^<>]*+>"
+    rb"|<w:(?:br|cr)(?=[\s/>])[^<>]*+>|<(?:w|a):t(?=[\s/>])[^<>]*+>"
 )
+# Nested text boxes are real, and a file of them must not copy each ancestor. Past this depth,
+# or this many regions, the part is incomplete rather than held in memory.
+_MAX_WORD_REGIONS = 4096
 
 
 def _strip_word_regions(data: bytes, drop: frozenset[bytes], budget: Budget) -> bytes:
@@ -2902,6 +2906,8 @@ def _strip_word_regions(data: bytes, drop: frozenset[bytes], budget: Budget) -> 
                 output += _STRIPPED_MARK
                 position = match.end()
                 removed = True
+        elif len(stack) >= _MAX_PARAGRAPH_NESTING:
+            raise ContentLimit("ooxml region nesting exceeds 64")
         else:
             stack.append(name)
     if stack:
@@ -2913,39 +2919,70 @@ def _strip_word_regions(data: bytes, drop: frozenset[bytes], budget: Budget) -> 
     return bytes(output)
 
 
+@dataclass
+class _WordParagraph:
+    """One open Word paragraph while removed regions are being dropped."""
+
+    start: int
+    seen: bool = False
+    marked: bool = False
+    broke: bool = False
+
+
 def _drop_stripped_paragraphs(data: bytes, budget: Budget) -> bytes:
     """Drop a paragraph whose only content was a removed text box or tracked change.
 
     The paragraph would otherwise be a blank line between the paragraphs around it, and a
     sentence split by a text box of its own would stay split. A paragraph that also holds a
-    run keeps that run. An empty paragraph that never held a removed region stays, so a blank
-    line someone wrote is still a blank line. One pass over the paragraph tags; an unclosed
-    paragraph is left as it was.
+    run keeps that run. A paragraph that holds a break keeps that break, so two line breaks
+    around a text box stay a blank line. An empty paragraph that never held a removed region
+    stays, so a blank line someone wrote is still a blank line. Each tag updates only the
+    innermost open paragraph; a child tells its parent when it closes. Nesting past 64 is
+    left in place, as ``_joined_runs`` leaves it.
     """
     if _STRIPPED_MARK not in data:
         return data
     if b"<w:p" not in data:
         return data.replace(_STRIPPED_MARK, b"")
     drops: list[tuple[int, int]] = []
-    # Start offset, whether a text run was seen, whether a removed region was seen.
-    stack: list[tuple[int, bool, bool]] = []
+    stack: list[_WordParagraph] = []
+    overflow = 0
     for count, match in enumerate(_WORD_PARA_MARK.finditer(data)):
         if count % 4096 == 0:
             budget.check()
         token = match.group()
-        if token == _STRIPPED_MARK:
-            stack = [(start, seen, True) for start, seen, _seen in stack]
-        elif token.startswith(b"</w:p"):
+        if token.startswith(b"</w:p"):
+            if overflow:
+                overflow -= 1
+                continue
             if not stack:
                 continue
-            start, seen, marked = stack.pop()
-            if marked and not seen:
-                drops.append((start, match.end()))
-        elif token.startswith(b"<w:p"):
-            if not token.endswith(b"/>"):
-                stack.append((match.start(), False, False))
+            closed = stack.pop()
+            if stack:
+                parent = stack[-1]
+                parent.seen = parent.seen or closed.seen
+                parent.marked = parent.marked or closed.marked
+                parent.broke = parent.broke or closed.broke
+            if closed.marked and not closed.seen and not closed.broke:
+                drops.append((closed.start, match.end()))
+            continue
+        if token.startswith(b"<w:p"):
+            if token.endswith(b"/>"):
+                continue
+            if len(stack) >= _MAX_PARAGRAPH_NESTING:
+                overflow += 1
+            else:
+                stack.append(_WordParagraph(match.start()))
+            continue
+        if not stack:
+            continue
+        current = stack[-1]
+        if token == _STRIPPED_MARK:
+            current.marked = True
+        elif token.startswith((b"<w:br", b"<w:cr")):
+            current.broke = True
         else:
-            stack = [(start, True, marked) for start, _seen, marked in stack]
+            current.seen = True
     if not drops:
         return data.replace(_STRIPPED_MARK, b"")
     output = bytearray()
@@ -2979,14 +3016,48 @@ def _emit_joined(data: bytes, budget: Budget) -> list[str]:
     return [text for text in texts if text.strip()]
 
 
+def _without_nested_regions(data: bytes, spans: list[tuple[int, int]]) -> list[bytes]:
+    """Each span with the spans inside it removed.
+
+    The copies then add up to the bytes of the outermost spans, not to one copy of every
+    ancestor. A nested text box stays a chunk of its own.
+    """
+    if len(spans) < 2:
+        return [data[start:end] for start, end in spans]
+    children: list[list[int]] = [[] for _ in spans]
+    active: list[int] = []
+    order = sorted(range(len(spans)), key=lambda index: (spans[index][0], -spans[index][1]))
+    for index in order:
+        start, _end = spans[index]
+        while active and spans[active[-1]][1] <= start:
+            active.pop()
+        if active:
+            children[active[-1]].append(index)
+        active.append(index)
+    chunks: list[bytes] = []
+    for index, (start, end) in enumerate(spans):
+        parts: list[bytes] = []
+        cursor = start
+        for child in children[index]:
+            child_start, child_end = spans[child]
+            if cursor <= child_start and child_end <= end:
+                parts.append(data[cursor:child_start])
+                cursor = child_end
+        parts.append(data[cursor:end])
+        chunks.append(b"".join(parts))
+    return chunks
+
+
 def _regions(data: bytes, names: frozenset[bytes], budget: Budget, *, nested: bool) -> list[bytes]:
     """The inner bytes of each element in ``names``.
 
     A closer matches only the region it names. Nested elements are included when ``nested``
-    is set; otherwise only the outermost of each run of regions is. An unclosed region is
-    not returned, so its text stays with the part reading that still holds it.
+    is set, with each ancestor's nested elements removed so the copies stay within the part.
+    Otherwise only the outermost of each run of regions is included. An unclosed region is
+    not returned, so its text stays with the part reading that still holds it. Nesting past
+    64, or more than 4,096 regions, makes the scan incomplete.
     """
-    found: list[bytes] = []
+    spans: list[tuple[int, int]] = []
     stack: list[tuple[bytes, int]] = []
     for count, match in enumerate(_WORD_REGION_TAG.finditer(data)):
         if count % 4096 == 0:
@@ -2999,10 +3070,16 @@ def _regions(data: bytes, names: frozenset[bytes], budget: Budget, *, nested: bo
                 continue
             _, start = stack.pop()
             if nested or not stack:
-                found.append(data[start : match.start()])
+                if len(spans) >= _MAX_WORD_REGIONS:
+                    raise ContentLimit("ooxml regions exceed 4096")
+                spans.append((start, match.start()))
+        elif len(stack) >= _MAX_PARAGRAPH_NESTING:
+            raise ContentLimit("ooxml region nesting exceeds 64")
         else:
             stack.append((name, match.end()))
-    return found
+    if not nested:
+        return [data[start:end] for start, end in spans]
+    return _without_nested_regions(data, spans)
 
 
 def _region_view(chunks: list[bytes], budget: Budget) -> str | None:
