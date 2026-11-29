@@ -8,7 +8,7 @@ from typing import Never
 from yara_gate.content import Budget, _html_blocks
 from yara_gate.jsonbounds import JsonLimit, check_json_structure
 
-MAX_WEB_JSON_CHARS = 4 * 1024 * 1024
+MAX_WEB_JSON_CHARS = 256 * 1024
 MAX_WEB_BLOCKS = 512
 
 _FEEDS = ("https://jsonfeed.org/version/1", "https://jsonfeed.org/version/1.1")

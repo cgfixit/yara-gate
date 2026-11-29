@@ -565,7 +565,7 @@ reads the paragraphs on either side separately. Original-byte findings in a quot
 still count. A fragment with other markup, attributes or an unpaired
 Unicode surrogate gets the existing whole-response scans only. The reader never renders
 HTML or follows links. A plain-text field keeps its literal markup. The scanner's JSON
-structure budget applies before allocation. The optional reader uses at most 4 Mi decoded characters and 512
+structure budget applies before allocation. The optional reader uses at most 262,144 decoded characters and 512
 formatted blocks per scan across all content units, including duplicate blocks.
 When one of these limits stops the reader, the compact report includes a count in
 `web_json_skips` under `character_limit`, `structure_limit` or `block_limit`. Earlier

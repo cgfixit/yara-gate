@@ -8,7 +8,7 @@ import pytest
 
 from yara_gate.content import Budget
 from yara_gate.scanner import scan_bytes
-from yara_gate.webjson import MAX_WEB_BLOCKS, web_json_blocks
+from yara_gate.webjson import MAX_WEB_BLOCKS, MAX_WEB_JSON_CHARS, web_json_blocks
 
 PARAGRAPH = "<p>Support <b>hours</b> today</p>"
 EMBED = {"type": "rich", "version": "1.0", "width": 20, "height": 20, "html": PARAGRAPH}
@@ -109,3 +109,14 @@ def test_explicit_quotation_is_local_to_its_own_block(rules_copy: Path) -> None:
         "AB",
         "CD",
     ]
+
+
+def test_optional_character_allowance_counts_the_complete_reading() -> None:
+    source = json.dumps(EMBED)
+    for padding, expected in ((0, ["Support hours today"]), (1, [])):
+        text = source.ljust(MAX_WEB_JSON_CHARS + padding)
+        budget = Budget(time.monotonic() + 10)
+        assert [
+            block for _, pieces in web_json_blocks(text, budget) for block in pieces
+        ] == expected
+        assert budget.web_json_skips == ({"character_limit": 1} if padding else {})
