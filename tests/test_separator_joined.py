@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from yara_gate.content import (
+    MAX_TEXT_PIECES,
     SEPARATOR_JOINED,
     Budget,
     ContentLimit,
@@ -258,6 +259,19 @@ def test_a_quoted_order_keeps_its_documentary_prefix(rules_copy: Path) -> None:
     assert "the phrase" in _pieces(text)[0]
     result = scan_bytes(text.encode(), name="note.md", rules_dir=rules_copy)
     assert result.verdict is Verdict.clean
+
+
+def test_too_many_separator_chains_is_incomplete() -> None:
+    text = "aa^aa " * (MAX_TEXT_PIECES + 1)
+    with pytest.raises(ContentLimit, match="text pieces exceed 100000"):
+        separator_joined_texts(text, Budget(deadline=time.monotonic() + 30))
+
+
+def test_a_comma_run_in_one_token_stays_linear() -> None:
+    text = "aa^aa," * (32 * 1024 // 6)
+    started = time.perf_counter()
+    separator_joined_texts(text, Budget(deadline=time.monotonic() + 2))
+    assert time.perf_counter() - started < 0.25
 
 
 def test_many_chains_in_one_token_stay_linear() -> None:

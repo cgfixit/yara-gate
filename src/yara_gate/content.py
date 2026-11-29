@@ -1938,7 +1938,6 @@ _SEPARATOR_CONTEXT = 64
 _SEPARATOR_WORD = r"[^\W\d_]{2,64}"
 _FILENAME_EXTENSION = re.compile(r"\.[A-Za-z]{1,4}\Z")
 _DOC_PHRASE = re.compile(r"(?i)the phrase")
-_WHITESPACE_TOKEN = re.compile(r"\S+")
 _URL_SPAN = re.compile(r"(?i)(?:(?:[a-z][a-z0-9+.-]{0,32}:)?//|www\.)\S+")
 
 
@@ -2120,6 +2119,25 @@ def _header_field_name(
     return after < token_end and text[after] == ":"
 
 
+def _token_covering(text: str, start: int, end: int, budget: Budget) -> tuple[int, int]:
+    """The whitespace token that holds ``start:end``. A repeat inside it does not walk again."""
+    left = start
+    steps = 0
+    while left > 0 and not text[left - 1].isspace():
+        left -= 1
+        steps += 1
+        if steps % 65536 == 0:
+            budget.check()
+    right = end
+    limit = len(text)
+    while right < limit and not text[right].isspace():
+        right += 1
+        steps += 1
+        if steps % 65536 == 0:
+            budget.check()
+    return left, right
+
+
 def _token_facts(text: str, start: int, end: int) -> tuple[int, int, bool, bool, bool]:
     """Slash-before-end indexes are absolute; the flags are filename, ``@``, and ``urn:``."""
     token = text[start:end]
@@ -2248,34 +2266,30 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
     identifier and stays joined. A chain inside a URL, a path, an email, a dotted file name,
     or Markdown code is left as written. Each chain is its own string, because a pattern that
     reads ``[\\s\\S]`` crosses a blank line. The 64 characters before a chain are where the
-    phrase rule looks for ``the phrase``.
+    phrase rule looks for ``the phrase``. More than 100,000 chains, or a derived total past
+    the extraction budget, is incomplete.
     """
     if _SEPARATOR_PRESENT.search(text) is None:
         return []
     code_spans = _markdown_code_spans(text, budget) if "`" in text or "~~~" in text else []
     url_spans = _url_spans(text)
-    tokens = [(match.start(), match.end()) for match in _WHITESPACE_TOKEN.finditer(text)]
     at_folded = original.replace("@", "a") if original is not None and "@" in original else None
     pieces: list[tuple[int, str]] = []
+    pending = 0
     seen = 0
     for separator, pattern, kind in _SEPARATOR_PATTERNS:
         if separator not in text:
             continue
         budget.check()
-        token_i = 0
+        token_start, token_end = 0, 0
         token_facts: tuple[int, int, int, int, bool, bool, bool] | None = None
         for match in pattern.finditer(text):
             seen += 1
             if seen % 32 == 0:
                 budget.check()
             start, end = match.start(), match.end()
-            while token_i < len(tokens) and tokens[token_i][1] <= start:
-                token_i += 1
-            if token_i < len(tokens) and tokens[token_i][0] <= start <= tokens[token_i][1]:
-                token_start, token_end = tokens[token_i]
-            else:
-                token_start, token_end = start, end
-            if token_facts is None or token_facts[0] != token_start:
+            if not (token_start <= start and end <= token_end) or token_facts is None:
+                token_start, token_end = _token_covering(text, start, end, budget)
                 slash_at, backslash_at, filename, has_at, urn = _token_facts(
                     text, token_start, token_end
                 )
@@ -2309,10 +2323,16 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
             chain = match.group()
             if kind == "identifier" and not _keep_identifier_chain(chain, separator):
                 continue
+            if len(pieces) >= MAX_TEXT_PIECES:
+                raise ContentLimit("text pieces exceed 100000")
             unfolded = chain.replace(separator, " ")
             prefix = _separator_context_before(text, start)
             suffix = _separator_context_after(text, end)
-            pieces.append((start, prefix + unfolded + suffix))
+            piece = prefix + unfolded + suffix
+            pending += len(piece) if piece.isascii() else len(piece.encode())
+            if budget.expanded + pending > MAX_EXTRACT_BYTES:
+                raise ContentLimit("extracted size exceeds 500MB")
+            pieces.append((start, piece))
     pieces.sort()
     return [piece for _, piece in pieces]
 
