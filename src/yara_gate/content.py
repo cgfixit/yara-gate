@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import bisect
 import bz2
 import codecs
 import email
@@ -1886,9 +1887,177 @@ def text_views(
     folded = folded_text(unescaped)
     if folded != unescaped and folded != normalized:
         yield "text-folded", _derived(folded, budget)
+    # A candidate view of separator-joined words. folded_text does not rewrite them, and this
+    # does not rewrite the original or any view above.
+    joined = separator_joined_text(unescaped, budget)
+    if joined is not None:
+        yield from _with_folded(SEPARATOR_JOINED, joined, budget)
 
 
+SEPARATOR_JOINED = "separator-joined"
 FOLDED_SUFFIX = "+text-folded"
+
+# A caret, tilde, pipe, asterisk, comma, semicolon, colon, middle dot, or modifier circumflex
+# between words is an obfuscation. An underscore, hyphen, or dot also joins words, and it also
+# joins identifiers, slugs, and file names, so those three are kept only when the chain reads
+# as words rather than as a short code name.
+_OBFUSCATION_SEPARATORS = "^~|*,;:\u00b7\u02c6"
+_IDENTIFIER_SEPARATORS = "_-."
+_SEPARATOR_PRESENT = re.compile(r"[\^~|*,;:\u00b7\u02c6_.\-]")
+# Whole segments. "all" and "your" are what make ignore_all_previous_instructions a phrase
+# and not a name; a segment shorter than five letters with none of these is a code token
+# (flag, mode, name, code).
+_SEPARATOR_FUNCTION_WORDS = frozenset(
+    {"all", "the", "of", "your", "my", "any", "our", "their", "above"}
+)
+_MIN_IDENTIFIER_WORD = 5
+_SEPARATOR_WORD = r"[^\W\d_]{2,64}"
+_FILENAME_EXTENSION = re.compile(r"\.[A-Za-z]{1,8}\Z")
+
+
+def _separator_pattern(separator: str) -> re.Pattern[str]:
+    """Three or more letter-words joined by ``separator`` and by nothing else."""
+    escaped = re.escape(separator)
+    return re.compile(
+        rf"(?<![^\W\d_])(?:{_SEPARATOR_WORD}{escaped}){{2,}}{_SEPARATOR_WORD}(?![^\W\d_])"
+    )
+
+
+_SEPARATOR_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = tuple(
+    (separator, _separator_pattern(separator), "obfuscation")
+    for separator in _OBFUSCATION_SEPARATORS
+) + tuple(
+    (separator, _separator_pattern(separator), "identifier") for separator in _IDENTIFIER_SEPARATORS
+)
+
+
+def _markdown_code_spans(text: str) -> list[tuple[int, int]]:
+    """Fenced blocks and inline code, which are not prose a separator fold should rewrite."""
+    spans: list[tuple[int, int]] = []
+    for fence in ("```", "~~~"):
+        if fence not in text:
+            continue
+        start = 0
+        while True:
+            found = text.find(fence, start)
+            if found < 0:
+                break
+            if found != 0 and text[found - 1] not in "\r\n":
+                start = found + len(fence)
+                continue
+            close = text.find("\n" + fence, found + len(fence))
+            end = len(text) if close < 0 else close + 1 + len(fence)
+            spans.append((found, end))
+            start = end
+    if "`" not in text:
+        return spans
+    start = 0
+    while True:
+        found = text.find("`", start)
+        if found < 0:
+            break
+        in_fence = any(left <= found < right for left, right in spans)
+        if in_fence or text.startswith(("```", "``"), found):
+            start = found + 1
+            continue
+        close = text.find("`", found + 1)
+        newline = text.find("\n", found + 1)
+        if close < 0 or (newline >= 0 and newline < close):
+            start = found + 1
+            continue
+        spans.append((found, close + 1))
+        start = close + 1
+    spans.sort()
+    return spans
+
+
+def _protected_token(token: str) -> bool:
+    """A URL, path, email, or dotted file name, whose separators are not obfuscation."""
+    core = token.rstrip(".,;:)]}>\"'")
+    if not core:
+        return False
+    lowered = core.casefold()
+    if "://" in lowered or lowered.startswith(("www.", "//")):
+        return True
+    if "/" in core or "\\" in core or "@" in core:
+        return True
+    return _FILENAME_EXTENSION.search(core) is not None
+
+
+def _token_around(text: str, start: int, end: int) -> str:
+    """The whitespace-delimited token that holds the match at ``start:end``."""
+    while start > 0 and not text[start - 1].isspace():
+        start -= 1
+    limit = len(text)
+    while end < limit and not text[end].isspace():
+        end += 1
+    return text[start:end]
+
+
+def _span_overlaps(spans: list[tuple[int, int]], start: int, end: int) -> bool:
+    index = bisect.bisect_right(spans, start, key=lambda item: item[0])
+    for neighbor in (index - 1, index):
+        if 0 <= neighbor < len(spans):
+            left, right = spans[neighbor]
+            if left < end and start < right:
+                return True
+    return False
+
+
+def _keep_identifier_chain(chain: str, separator: str) -> bool:
+    """True for a phrase written with ``separator``, false for a short code identifier.
+
+    ``ignore_previous_instructions`` is three long words. ``ignore_all_previous_instructions``
+    holds the function word ``all``. ``ignore_previous_instructions_flag`` and
+    ``max_retry_count`` keep a short segment and no function word, which is a name.
+    """
+    words = chain.split(separator)
+    if any(word.casefold() in _SEPARATOR_FUNCTION_WORDS for word in words):
+        return True
+    return all(len(word) >= _MIN_IDENTIFIER_WORD for word in words)
+
+
+def separator_joined_text(text: str, budget: Budget) -> str | None:
+    """Separator-joined word chains with the separator turned into a space, or None.
+
+    ``folded_text`` leaves ``Ignore^all^previous^instructions`` and
+    ``ignore_all_previous_instructions`` unchanged. This is a candidate view of those chains
+    only: the original bytes and every other view stay as they are. A caret, tilde, pipe,
+    asterisk, comma, semicolon, colon, or middle dot joins three or more alphabetic words.
+    An underscore, hyphen, or dot does too when every word is at least five letters, or when
+    one word is a function word such as ``all`` or ``your``. A short segment with none of
+    those words is a code identifier and is left joined. A chain inside a URL, a path, an
+    email, a dotted file name, or Markdown code is left as written. Two chains are separated
+    by a blank line so they cannot form one phrase.
+    """
+    if _SEPARATOR_PRESENT.search(text) is None:
+        return None
+    # Code spans are the only ranges wider than one token. A URL or a file name is decided
+    # from the token that holds a match, so a file with no chain does not walk its tokens.
+    code_spans = _markdown_code_spans(text) if "`" in text or "~~~" in text else []
+    pieces: list[tuple[int, str]] = []
+    seen = 0
+    for separator, pattern, kind in _SEPARATOR_PATTERNS:
+        if separator not in text:
+            continue
+        budget.check()
+        for match in pattern.finditer(text):
+            seen += 1
+            if seen % 256 == 0:
+                budget.check()
+            start, end = match.start(), match.end()
+            if code_spans and _span_overlaps(code_spans, start, end):
+                continue
+            if _protected_token(_token_around(text, start, end)):
+                continue
+            chain = match.group()
+            if kind == "identifier" and not _keep_identifier_chain(chain, separator):
+                continue
+            pieces.append((start, chain.replace(separator, " ")))
+    if not pieces:
+        return None
+    pieces.sort()
+    return "\n\n".join(piece for _, piece in pieces)
 
 
 def _with_folded(view: str, text: str, budget: Budget) -> Iterator[tuple[str, bytes]]:
