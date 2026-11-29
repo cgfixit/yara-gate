@@ -547,6 +547,31 @@ the stored strings and applies the bounded HTML block reader to each output
 independently. No cell runs and no resources load. Plain output and source code
 keep their existing readings. [Notebook format](https://nbformat.readthedocs.io/en/latest/format_description.html).
 
+## Formatted web JSON
+
+The gate scans the original response and adds a view for supported HTML fields in strict JSON
+objects. Each view scans the text of one block split by inline formatting. Items, paragraphs
+and metadata fields are separate.
+
+| Response | HTML field and view |
+| --- | --- |
+| [JSON Feed 1 or 1.1](https://www.jsonfeed.org/version/1.1/) with a title and an items array | An item with a string ID supplies `content_html` to `json-feed-html`. |
+| [oEmbed 1.0](https://oembed.com/) with type `rich` or `video` and positive integer dimensions | The top-level `html` supplies `oembed-html`. |
+| [ActivityStreams](https://www.w3.org/TR/activitystreams-vocabulary/#dfn-content) with the standard string context and type `Note` or `Article` | The top-level `content` supplies `activitystreams-html` when `mediaType` is absent or exactly `text/html`. |
+
+The supported fragment uses attribute-free paragraphs, divisions, block quotes, headings,
+line breaks and inline formatting. The added reading skips explicit block quotations and
+reads the paragraphs on either side separately. Original-byte findings in a quotation
+still count. A fragment with other markup, attributes or an unpaired
+Unicode surrogate gets the existing whole-response scans only. The reader never renders
+HTML or follows links. A plain-text field keeps its literal markup. The scanner's JSON
+structure budget applies before allocation. The optional reader uses at most 4 Mi decoded characters and 512
+formatted blocks per scan across all content units, including duplicate blocks.
+When one of these limits stops the reader, the compact report includes a count in
+`web_json_skips` under `character_limit`, `structure_limit` or `block_limit`. Earlier
+findings still count. A clean result with skipped readings leaves some formatted content
+unverified. Required readers and the shared scanner deadline retain their incomplete verdicts.
+
 ## PDF text strings
 
 `pdf-string` reads the other text strings a PDF reader shows ([#239](https://github.com/cgfixit/yara-gate/issues/239)):

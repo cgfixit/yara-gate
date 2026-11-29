@@ -27,6 +27,7 @@ from yara_gate.samples import (
     text_with_embedded_pe,
 )
 from yara_gate.scanner import scan_file
+from yara_gate.showcase import CASES
 
 REPO = Path(__file__).resolve().parents[2]
 HEURISTICS = {
@@ -166,7 +167,16 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
         b'<?xml version="1.0"?><w:document '
         b'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
     )
+    catalog = {case.id: case for case in CASES}
+    web_reviews = [
+        catalog[key] for key in ("json_feed_ranking", "oembed_ranking", "activitystreams_ranking")
+    ]
     return [
+        *(
+            ("agent_model_addressed_instruction", case.payload, catalog[case.pair].payload)
+            for case in web_reviews
+            if case.pair
+        ),
         ("agent_base64_blob", base64_text(), b"payload:\n" + b"A" * 40 + b"\n"),
         (
             "agent_base64_blob",

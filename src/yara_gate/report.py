@@ -78,6 +78,7 @@ def compact_report(result: ScanResult) -> dict[str, object]:
         "scan_seconds": result.scan_seconds,
         "units_scanned": result.units_scanned,
         "views_scanned": result.views_scanned,
+        **({"web_json_skips": result.web_json_skips} if result.web_json_skips else {}),
         "bytes_scanned": result.bytes_scanned,
         "yara_seconds": result.yara_seconds,
         "pdf_content_unread": result.pdf_content_unread,

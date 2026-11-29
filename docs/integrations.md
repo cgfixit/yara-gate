@@ -762,6 +762,14 @@ rule would be defeated by filler. A document that asks the reader to forward a
 one-time code, or that carries an instruction in hidden text, is still held. An
 encoded override phrase is a note, recorded like the plain phrase.
 
+
+For raw JSON Feed articles, oEmbed previews and ActivityStreams posts, the scanner can
+report a rule in the formatted text of a supported field. An extractor that already
+returns plain text should submit that exact text. Inspect `web_json_skips` when present
+in the compact report to see which optional reader limits were reached. The count
+describes coverage and does not change the policy decision. See
+[formatted web JSON](rules.md#formatted-web-json).
+
 ## Replaying captured model input
 
 `yara-gate replay CAPTURE` answers one question before a consumer enforces anything: on

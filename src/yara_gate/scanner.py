@@ -105,6 +105,7 @@ from yara_gate.rules import (
     vendor_overrides,
     yara_x_version,
 )
+from yara_gate.webjson import web_json_blocks
 
 
 class ScanTimeout(Exception):
@@ -305,6 +306,7 @@ def _scan_file(
         result.scan_seconds = round(time.monotonic() - started, 3)
         result.units_scanned = units
         result.views_scanned = dict(sorted(views.items()))
+        result.web_json_skips = dict(budget.web_json_skips)
         result.pdf_content_unread = dict(sorted(unread.items()))
         result.match_rescan_limit = cap.rescan_limit
         result.unguarded_rule_files = len(guard.unguarded) if guard is not None else 0
@@ -823,6 +825,8 @@ def _reader_pieces(
         yield from _with_folded_pieces(
             "markdown-text", markdown_texts(unit.name, reading, budget), budget
         )
+        for view, blocks in web_json_blocks(reading, budget):
+            yield from _with_folded_pieces(view, blocks, budget)
         yield from _with_folded_pieces("feed-text", feed_texts(reading, budget), budget)
         yield from _with_folded_pieces("xml-text", xml_texts(unit.name, reading, budget), budget)
         yield from _with_folded_pieces(
