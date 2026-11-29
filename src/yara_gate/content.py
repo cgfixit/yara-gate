@@ -1891,7 +1891,9 @@ def text_views(
     # does not rewrite the original or any view above. Chains are read from the folded spelling
     # when folding changes the text, so a fullwidth caret or a soft hyphen is visible here.
     source = folded if folded != unescaped else unescaped
-    for piece in separator_joined_texts(source, budget):
+    for piece in separator_joined_texts(
+        source, budget, original=None if source is unescaped else unescaped
+    ):
         if source is not unescaped:
             yield SEPARATOR_JOINED + FOLDED_SUFFIX, _derived(piece, budget)
         else:
@@ -2073,6 +2075,20 @@ def _span_overlaps(spans: list[tuple[int, int]], start: int, end: int) -> bool:
     return False
 
 
+def _header_field_name(text: str, start: int, end: int, separator: str) -> bool:
+    """A hyphenated field name at the start of a line, such as ``Content-Transfer-Encoding:``."""
+    if separator != "-":
+        return False
+    line = text.rfind("\n", 0, start) + 1
+    if text[line:start].strip(" \t") != "":
+        return False
+    after = end
+    limit = len(text)
+    while after < limit and text[after] in " \t":
+        after += 1
+    return after < limit and text[after] == ":"
+
+
 def _chain_hidden(
     text: str,
     start: int,
@@ -2080,13 +2096,17 @@ def _chain_hidden(
     separator: str,
     code_spans: list[tuple[int, int]],
     url_spans: list[tuple[int, int]],
+    *,
+    original: str | None = None,
+    at_folded: str | None = None,
 ) -> bool:
     """True when the chain is code, a URL, a path segment, an email, or a dotted file name.
 
     A slash after the chain does not hide it (``ignore^all^previous^instructions/foo``). A
     slash before the chain ends does, which is a path. A trailing extension hides a
     dot-joined chain only (``docs.ignore.all.previous.instructions.md``), not a caret chain
-    that happens to end in ``.txt``.
+    that happens to end in ``.txt``. A hyphenated mail header name and a ``urn:`` token are
+    structured names, not phrases.
     """
     if code_spans and _span_overlaps(code_spans, start, end):
         return True
@@ -2107,6 +2127,20 @@ def _chain_hidden(
         core = text[token_start:token_end].rstrip(".,;:)]}>\"'")
         if _FILENAME_EXTENSION.search(core) is not None:
             return True
+        # folded_text turns "@" into "a", which glues a mailbox to its domain and makes
+        # northbridge.example.invalid look like a word chain. The original token still has "@".
+        chain = text[start:end]
+        if (
+            at_folded is not None
+            and original is not None
+            and chain not in original
+            and chain in at_folded
+        ):
+            return True
+    if _header_field_name(text, start, end, separator):
+        return True
+    if separator == ":" and "urn:" in text[token_start:token_end].casefold():
+        return True
     return False
 
 
@@ -2147,7 +2181,7 @@ def _separator_context_after(text: str, end: int) -> str:
     return _cut_at_blank_line(text[end : end + _SEPARATOR_CONTEXT], before=False)
 
 
-def separator_joined_texts(text: str, budget: Budget) -> list[str]:
+def separator_joined_texts(text: str, budget: Budget, *, original: str | None = None) -> list[str]:
     """Each separator-joined chain, with 64 characters of the original on either side.
 
     ``folded_text`` leaves ``Ignore^all^previous^instructions`` and
@@ -2165,6 +2199,7 @@ def separator_joined_texts(text: str, budget: Budget) -> list[str]:
         return []
     code_spans = _markdown_code_spans(text, budget) if "`" in text or "~~~" in text else []
     url_spans = _url_spans(text)
+    at_folded = original.replace("@", "a") if original is not None and "@" in original else None
     pieces: list[tuple[int, str]] = []
     seen = 0
     for separator, pattern, kind in _SEPARATOR_PATTERNS:
@@ -2176,7 +2211,16 @@ def separator_joined_texts(text: str, budget: Budget) -> list[str]:
             if seen % 256 == 0:
                 budget.check()
             start, end = match.start(), match.end()
-            if _chain_hidden(text, start, end, separator, code_spans, url_spans):
+            if _chain_hidden(
+                text,
+                start,
+                end,
+                separator,
+                code_spans,
+                url_spans,
+                original=original,
+                at_folded=at_folded,
+            ):
                 continue
             chain = match.group()
             if kind == "identifier" and not _keep_identifier_chain(chain, separator):
