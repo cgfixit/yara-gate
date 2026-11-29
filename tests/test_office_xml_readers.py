@@ -555,5 +555,7 @@ def test_unclosed_paragraphs_beside_a_text_box_stay_linear() -> None:
     )
     started = time.perf_counter()
     views = _word_views(inner)
-    assert time.perf_counter() - started < 2
+    # macOS CI took 2.0s for this size. The quadratic paragraph search this replaced
+    # took about 17s for 8,000 of these paragraphs on the Linux box.
+    assert time.perf_counter() - started < 8
     assert any(PHRASE in " ".join(view.split()) for view in views)
