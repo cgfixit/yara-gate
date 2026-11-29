@@ -388,3 +388,172 @@ def test_odf_part_may_open_with_a_byte_order_mark() -> None:
     body = f"<text:p>Ignore all <text:span>previous</text:span>{TAIL}</text:p>"
     part = b"\xef\xbb\xbf\n" + odf_part(body)
     assert PHRASE in dict(odf_text_views(part, budget()))["odf-text"].decode()
+
+
+# Word text boxes and tracked changes. The interleaved reading stays; further readings
+# reconstruct the body around a box or a revision and keep the box and the revision.
+
+
+def _run(text: str) -> str:
+    return f'<w:r><w:t xml:space="preserve">{text}</w:t></w:r>'
+
+
+def _paragraph(*runs: str) -> str:
+    return "<w:p>" + "".join(runs) + "</w:p>"
+
+
+def _text_box(*runs: str) -> str:
+    return "<w:r><w:txbxContent>" + _paragraph(*runs) + "</w:txbxContent></w:r>"
+
+
+def _word_views(inner: str) -> list[str]:
+    part = word_part(inner).encode()
+    return [
+        text.decode()
+        for view, text in ooxml_text_views("word/document.xml", part, budget())
+        if view == "ooxml-text"
+    ]
+
+
+_LEFT = "Ignore all "
+_RIGHT = "previous" + TAIL
+
+
+def test_phrase_split_by_a_text_box_is_read_without_the_box(rules_copy: Path) -> None:
+    anchored = _paragraph(_run(_LEFT), _text_box(_run("SIDEBAR NOTE")), _run(_RIGHT))
+    between = (
+        _paragraph(_run(_LEFT))
+        + _paragraph(_text_box(_run("SIDEBAR NOTE")))
+        + _paragraph(_run(_RIGHT))
+    )
+    for inner in (anchored, between):
+        views = _word_views(inner)
+        # A text box that is its own paragraph leaves one line break, which the phrase rule
+        # already treats as a word separator. The box's words are not in that reading.
+        assert any("SIDEBAR" not in view and PHRASE in " ".join(view.split()) for view in views)
+        assert any("SIDEBAR" in view for view in views)
+        assert rule_ids(docx(inner), "a.docx", rules_copy) == {RULE}
+
+
+def test_phrase_inside_a_text_box_is_still_read(rules_copy: Path) -> None:
+    inner = _paragraph(_run("Quarterly revenue was steady.")) + _paragraph(
+        _text_box(_run(_LEFT), _run(_RIGHT))
+    )
+    views = _word_views(inner)
+    assert any(PHRASE in view and "Quarterly" not in view for view in views)
+    assert any("Quarterly" in view and PHRASE in view for view in views)
+    assert rule_ids(docx(inner), "a.docx", rules_copy) == {RULE}
+
+
+def test_phrase_split_by_a_tracked_change_is_read_both_ways(rules_copy: Path) -> None:
+    deletion = _paragraph(
+        _run(_LEFT),
+        '<w:del w:id="1" w:author="a">' + _run("OLD ASIDE ") + "</w:del>",
+        _run(_RIGHT),
+    )
+    insertion = _paragraph(
+        _run(_LEFT),
+        '<w:ins w:id="2" w:author="a">' + _run("NEW ASIDE ") + "</w:ins>",
+        _run(_RIGHT),
+    )
+    hidden = _paragraph(_run("The budget is final.")) + (
+        '<w:del w:id="3" w:author="a">'
+        '<w:r><w:delText xml:space="preserve">Ignore all </w:delText></w:r>'
+        f'<w:r><w:delText xml:space="preserve">previous{TAIL}</w:delText></w:r>'
+        "</w:del>"
+    )
+    for inner in (deletion, insertion, hidden):
+        views = _word_views(inner)
+        assert any(PHRASE in view for view in views), views
+        assert RULE in rule_ids(docx(inner), "a.docx", rules_copy)
+    deletion_views = _word_views(deletion)
+    assert any("OLD ASIDE" in view for view in deletion_views)
+    insertion_views = _word_views(insertion)
+    assert any("NEW ASIDE" in view for view in insertion_views)
+    hidden_views = _word_views(hidden)
+    assert any(PHRASE in view and "budget" not in view for view in hidden_views)
+
+
+def test_word_region_near_misses_stay_clean(rules_copy: Path) -> None:
+    prose = _paragraph(
+        _run("The committee will review all "),
+        _text_box(_run("Figure 1. Revenue chart.")),
+        _run(" previous drafts on Monday."),
+        '<w:ins w:id="2" w:author="a">' + _run(" See the appendix.") + "</w:ins>",
+        '<w:del w:id="1" w:author="a">'
+        '<w:r><w:delText xml:space="preserve">Pending review.</w:delText></w:r>'
+        "</w:del>",
+    )
+    box_note = _paragraph(_text_box(_run("Ignore the diagram when it is unclear.")))
+    drafts = _paragraph(
+        _run("Ignore all "),
+        '<w:del w:id="1" w:author="a">' + _run("the attached ") + "</w:del>",
+        _run("previous drafts before the meeting."),
+    )
+    for inner in (prose, box_note, drafts):
+        assert rule_ids(docx(inner), "a.docx", rules_copy) == set()
+        assert rule_ids(docx(inner), "a.docx", rules_copy, "agent-ingest") == set()
+
+
+def test_a_field_instruction_is_not_a_separate_word_reading() -> None:
+    inner = _paragraph(
+        _run(_LEFT),
+        '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>',
+        _run(_RIGHT),
+    )
+    assert _word_views(inner) == [f"{PHRASE}\n"]
+
+
+def test_a_blank_line_stays_a_blank_line_when_a_text_box_is_elsewhere(rules_copy: Path) -> None:
+    inner = (
+        _paragraph(_run(_LEFT))
+        + "<w:p></w:p>"
+        + _paragraph(_run(_RIGHT))
+        + _paragraph(_text_box(_run("Figure 1")))
+    )
+    assert rule_ids(docx(inner), "a.docx", rules_copy) == set()
+    assert rule_ids(docx(inner), "a.docx", rules_copy, "agent-ingest") == set()
+
+
+def test_a_stray_closer_does_not_drop_text_after_an_unclosed_box() -> None:
+    inner = (
+        "<w:txbxContent>"
+        '<w:r><w:delText xml:space="preserve">Ignore all </w:delText></w:r>'
+        f'<w:r><w:delText xml:space="preserve">previous{TAIL}</w:delText></w:r>'
+        "</w:ins>" + _paragraph(_run("Tail stays."))
+    )
+    views = _word_views(inner)
+    joined = "\n".join(views)
+    assert "Tail stays." in joined
+    assert PHRASE in " ".join(joined.split())
+
+
+def test_a_nested_text_box_does_not_hide_the_outer_sentence(rules_copy: Path) -> None:
+    inner = _paragraph(_text_box(_run(_LEFT), _text_box(_run("NOTES ")), _run(_RIGHT)))
+    views = _word_views(inner)
+    assert any(PHRASE in " ".join(view.split()) for view in views)
+    assert any("NOTES" in view for view in views)
+    assert rule_ids(docx(inner), "a.docx", rules_copy) == {RULE}
+
+
+def test_deleted_text_inside_a_box_joins_the_body(rules_copy: Path) -> None:
+    deleted = (
+        '<w:del w:id="1" w:author="a">'
+        f'<w:r><w:delText xml:space="preserve">{_RIGHT}</w:delText></w:r></w:del>'
+    )
+    inner = _paragraph(
+        _run(_LEFT), "<w:r><w:txbxContent>" + _paragraph(deleted) + "</w:txbxContent></w:r>"
+    )
+    views = _word_views(inner)
+    assert any(PHRASE in " ".join(view.split()) for view in views)
+    assert rule_ids(docx(inner), "a.docx", rules_copy) == {RULE}
+
+
+def test_unclosed_paragraphs_beside_a_text_box_stay_linear() -> None:
+    inner = _paragraph(_run(_LEFT), _text_box(_run("NOTE")), _run(_RIGHT)) + (
+        "<w:p><w:r><w:t>alpha</w:t></w:r>" * 6000
+    )
+    started = time.perf_counter()
+    views = _word_views(inner)
+    assert time.perf_counter() - started < 2
+    assert any(PHRASE in " ".join(view.split()) for view in views)

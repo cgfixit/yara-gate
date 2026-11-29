@@ -707,10 +707,14 @@ part with the usual prefixes is not rewritten. A DrawingML `<a:br/>` is a line b
 space is allowed before the `>` of an end tag, a text tag's attributes have no length
 limit, and a phonetic run is left out of a shared string. Where readers take a part
 differently (resolved or as written, a break or a join) each reading is its own `ooxml-text`
-view, at most four, and a rule is reported once per unit and view. More than 256 nested
+view, and a rule is reported once per unit and view. A Word part that holds a text box
+(`w:txbxContent`) or a tracked change (`w:del`, `w:ins`) keeps that interleaved reading and
+adds further ones: the body without text boxes and without deletions, the body without text
+boxes and without insertions (so `w:delText` is read), each text box on its own, and each
+tracked region on its own with a blank line between regions. `w:moveFrom`, and field, math,
+and symbol runs, are still read one way only. More than 256 nested
 elements that each declare a namespace, or more than 8 namespace defaults in a DOCTYPE,
-make the scan incomplete; no office suite writes either. Tracked changes, text boxes
-anchored between two words, and field, math, and symbol runs are read one way only. See
+make the scan incomplete; no office suite writes either. See
 [verification](verification/2026-11-12-reader-boundaries.md); a change is checked against LibreOffice, pandoc, python-docx,
 and python-pptx with [`probe_ooxml_reader_agreement.py`](research/probe_ooxml_reader_agreement.py).
 
