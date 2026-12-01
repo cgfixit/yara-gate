@@ -714,9 +714,11 @@ boxes and without insertions (so `w:delText` is read), each text box on its own,
 tracked region on its own with a blank line between regions. A paragraph that holds a
 line break keeps it, so two breaks around a text box stay a blank line. `w:moveFrom`, and
 field, math, and symbol runs, are still read one way only. More than 64 nested text boxes
-or tracked changes makes the scan incomplete. More than 16,384 of them side by side does
-too; an empty region is not counted. The copies of the ones that are read stay within the
-part. More than 256 nested
+or tracked changes makes the scan incomplete. A region with no text is not copied, and a
+part that holds no text skips those readings. Each copied region is charged to the shared
+extraction budget as it closes, its bytes plus a small overhead, and the copies stay within
+the part. The scan deadline bounds the walk. How many regions sit side by side is not a
+count. More than 256 nested
 elements that each declare a namespace, or more than 8 namespace defaults in a DOCTYPE,
 make the scan incomplete; no office suite writes either. See
 [verification](verification/2026-11-12-reader-boundaries.md); a change is checked against LibreOffice, pandoc, python-docx,

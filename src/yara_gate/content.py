@@ -2861,10 +2861,15 @@ _WORD_PARA_MARK = re.compile(
     rb"<w:stripped/>|</w:p(?=[\s>])[^<>]*+>|<w:p(?=[\s/>])[^<>]*+>"
     rb"|<w:(?:br|cr)(?=[\s/>])[^<>]*+>|<(?:w|a):t(?=[\s/>])[^<>]*+>"
 )
-# Nested text boxes must not be copied once per ancestor. A redline of a few thousand revisions
-# stays complete. More regions than this are incomplete, and the check happens as each region
-# closes, before the spans are copied or parsed again. An empty region is not counted.
-_MAX_WORD_REGIONS = 16384
+# A text element with something other than white space, or the same in deleted text. A region
+# that has neither adds no reading, so it is not copied. Possessive, and the text byte is
+# required, so an empty tag or ``w:txbxContent`` is not text.
+_REGION_TEXT = re.compile(
+    rb"<(?:(?:w|a):)?t(?:\s[^<>]*+)?>\s*+[^<\s]|<w:delText(?:\s[^<>]*+)?>\s*+[^<\s]"
+)
+# The bytes-object header and the list slot. Charged with the copied bytes as the region
+# closes, before the copy, so the copy counts toward the shared extraction budget.
+_REGION_OVERHEAD = 64
 
 
 def _strip_word_regions(data: bytes, drop: frozenset[bytes], budget: Budget) -> bytes:
@@ -3055,10 +3060,10 @@ def _regions(data: bytes, names: frozenset[bytes], budget: Budget, *, nested: bo
     A closer matches only the region it names. Nested elements are included when ``nested``
     is set, with each ancestor's nested elements removed so the copies stay within the part.
     Otherwise only the outermost of each run of regions is included. An unclosed region is
-    not returned, so its text stays with the part reading that still holds it. An empty
-    region is skipped. Nesting past 64, or more than 16,384 regions with anything inside
-    them, makes the scan incomplete. The check is made as each region closes, before the
-    spans are copied or parsed again.
+    not returned, so its text stays with the part reading that still holds it. A region
+    with no text is not copied. Each region that is copied is charged, bytes plus a small
+    overhead, to ``budget`` as it closes and before the copy. Nesting past 64 makes the
+    scan incomplete.
     """
     spans: list[tuple[int, int]] = []
     stack: list[tuple[bytes, int]] = []
@@ -3072,10 +3077,13 @@ def _regions(data: bytes, names: frozenset[bytes], budget: Budget, *, nested: bo
             if not stack or stack[-1][0] != name:
                 continue
             _, start = stack.pop()
-            if (nested or not stack) and match.start() != start:
-                if len(spans) >= _MAX_WORD_REGIONS:
-                    raise ContentLimit("ooxml regions exceed 16384")
-                spans.append((start, match.start()))
+            end = match.start()
+            if (not nested and stack) or _REGION_TEXT.search(data, start, end) is None:
+                continue
+            budget.expanded += (end - start) + _REGION_OVERHEAD
+            if budget.expanded > MAX_EXTRACT_BYTES:
+                raise ContentLimit("extracted size exceeds 500MB")
+            spans.append((start, end))
         elif len(stack) >= _MAX_PARAGRAPH_NESTING:
             raise ContentLimit("ooxml region nesting exceeds 64")
         else:
@@ -3113,9 +3121,10 @@ def _word_separated_views(data: bytes, budget: Budget) -> list[str]:
     it stands, including inside a text box, so a sentence split between the body and a
     deletion is one sentence. Each text box, nested ones included, is read both of the body
     ways, and a box nested in another is not left inside it. Each ``w:del`` and ``w:ins`` is
-    also read on its own, with a blank line between regions.
+    also read on its own, with a blank line between regions. A part whose regions hold no
+    text is left to the interleaved reading, because these readings would be empty.
     """
-    if _WORD_REGION_PRESENT.search(data) is None:
+    if _WORD_REGION_PRESENT.search(data) is None or _REGION_TEXT.search(data) is None:
         return []
     found: list[str] = []
 
