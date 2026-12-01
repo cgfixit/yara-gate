@@ -4,10 +4,25 @@ import codecs
 import re
 import unicodedata
 from collections.abc import Callable
+from enum import StrEnum
 from pathlib import Path
 from typing import Literal
 
 OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+
+
+class Package(StrEnum):
+    """A packaging convention a zip follows, by the part it lists. An office suite reaches a
+    member of such a zip through a reference its document names, not by the member's name."""
+
+    # Open Packaging Conventions (Word, Excel, PowerPoint): ``[Content_Types].xml``.
+    OPC = "opc"
+    # OpenDocument (LibreOffice and others): ``META-INF/manifest.xml``. LibreOffice 24.2
+    # imports an embedded object from a package without ``mimetype`` but not from one
+    # without the manifest.
+    ODF = "odf"
+
+
 ZIP = b"PK\x03\x04"
 ZIP_EMPTY = b"PK\x05\x06"
 PDF = b"%PDF"

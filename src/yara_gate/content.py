@@ -31,7 +31,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import IO, Any
 
-from yara_gate.filetype import sniff, utf16_encoding
+from yara_gate.filetype import Package, sniff, utf16_encoding
 from yara_gate.heuristics import (
     _PDF_LEX,
     _PDF_VALUE_WINDOW,
@@ -401,9 +401,9 @@ class ContentUnit:
     # True for the body of a mail message opened only for that body: the bytes the parent unit
     # holds, read a second time, so a finding both readings share is reported once.
     reread: bool = False
-    # True for a member of a zip that lists ``[Content_Types].xml``, as every Open Packaging
-    # Conventions package does: a part an office suite reaches by relationship, not by name.
-    package: bool = False
+    # The packaging conventions the member's zip follows (``Package``): a part an office suite
+    # reaches by a reference its document names, not by the member's name. Empty outside one.
+    package: frozenset[Package] = frozenset()
 
 
 # A bzip2 stream: the header, then the first block's magic or the empty-stream end marker.
@@ -906,7 +906,7 @@ def content_units(
         members = (
             _zip_members(unit, budget)
             if kind == "zip"
-            else ((*member, False) for member in _members(unit, kind, budget))
+            else ((*member, frozenset[Package]()) for member in _members(unit, kind, budget))
         )
         for index, name, data, package in members:
             path = (*unit.member_path, f"{kind}:{index}")
@@ -926,23 +926,27 @@ def content_units(
     yield unit
 
 
-# The part every Open Packaging Conventions package lists. LibreOffice opens a package only
-# under this exact name; the comparison ignores case for a reader that does not.
-_CONTENT_TYPES = "[content_types].xml"
+# The part each packaging convention lists. LibreOffice opens a package only under the exact
+# name; the comparison ignores case for a reader that does not.
+_PACKAGE_PARTS = {"[content_types].xml": Package.OPC, "meta-inf/manifest.xml": Package.ODF}
 
 
-def _zip_members(unit: ContentUnit, budget: Budget) -> Iterator[tuple[int, str, bytes, bool]]:
-    """A zip's members, each with whether its archive lists ``[Content_Types].xml``."""
+def _zip_members(
+    unit: ContentUnit, budget: Budget
+) -> Iterator[tuple[int, str, bytes, frozenset[Package]]]:
+    """A zip's members, each with the packaging conventions its archive follows."""
     base = 0
     covered: list[tuple[int, int]] = []
-    package = False
+    package = frozenset[Package]()
     for opened in _zip_archives(unit.data, budget):
         covered.extend(_zip_spans(unit.data, opened))
         entries = opened.infolist()
         if len(entries) + budget.members > MAX_MEMBERS:
             raise ContentLimit("archive members exceed 1000")
-        listed = any(info.filename.lower() == _CONTENT_TYPES for info in entries)
-        package = package or listed
+        listed = frozenset(
+            kind for info in entries if (kind := _PACKAGE_PARTS.get(info.filename.lower()))
+        )
+        package = package | listed
         for index, info in enumerate(entries, base):
             budget.member()
             # orig_filename keeps the NUL and backslashes that ZipInfo.filename rewrites.
