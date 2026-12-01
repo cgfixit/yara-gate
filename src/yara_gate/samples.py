@@ -1226,9 +1226,10 @@ def word_dde_field() -> bytes:
     )
 
 
-def _word_fields(paragraph: str) -> bytes:
+def _word_fields(paragraph: str, rest: str = "") -> bytes:
     """A Word package that Word and LibreOffice open: content types, the package relationship,
-    and a document with one paragraph of the runs given after a title paragraph."""
+    and a document with one paragraph of the runs given after a title paragraph. ``rest`` is
+    body content after that paragraph."""
     word = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
     package = "http://schemas.openxmlformats.org/package/2006"
     main = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
@@ -1245,7 +1246,7 @@ def _word_fields(paragraph: str) -> bytes:
     )
     document = (
         f'<?xml version="1.0" encoding="UTF-8"?><w:document {word}><w:body><w:p><w:r><w:t>'
-        f"Quarterly vendor review.</w:t></w:r></w:p><w:p>{paragraph}</w:p></w:body>"
+        f"Quarterly vendor review.</w:t></w:r></w:p><w:p>{paragraph}</w:p>{rest}</w:body>"
         "</w:document>"
     )
     return _stored_zip(
@@ -1280,6 +1281,34 @@ def word_page_split_field() -> bytes:
         '<w:r><w:instrText xml:space="preserve"> \\* Arabic </w:instrText></w:r>'
         '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r>'
         '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+    )
+
+
+def word_dde_long_tag_field() -> bytes:
+    """A DDEAUTO field written as one ``w:fldSimple``, in a report whose freehand line is a
+    single tag over 64 KiB (9,000 points). The field reader leaves such a part unread; Word
+    and LibreOffice read the field. The command only echoes a word; nothing here is run."""
+    points = " ".join(f"{3 * step},{step % 40}" for step in range(9000))
+    return _word_fields(
+        '<w:fldSimple w:instr=" DDEAUTO c:\\\\windows\\\\system32\\\\cmd.exe '
+        '&quot;/k echo inert&quot; "><w:r><w:t>1</w:t></w:r></w:fldSimple>'
+        '<w:r><w:pict><v:polyline xmlns:v="urn:schemas-microsoft-com:vml" id="trend" '
+        f'points="{points}"/></w:pict></w:r>'
+    )
+
+
+def word_page_shaded_table() -> bytes:
+    """The same report with an ordinary page-number field and a one-cell table shaded
+    ``B6DDE8``, a light aqua. The letters DDE stand inside the colour and name no field."""
+    return _word_fields(
+        '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
+        '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r>'
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r>',
+        '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid>'
+        '<w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/>'
+        '<w:shd w:val="clear" w:color="auto" w:fill="B6DDE8"/></w:tcPr><w:p><w:r><w:t>Total'
+        "</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>",
     )
 
 

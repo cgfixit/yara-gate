@@ -86,6 +86,7 @@ class DemoResponse(BaseModel):
     units_scanned: int
     views_scanned: dict[str, int]
     web_json_skips: dict[str, int]
+    office_field_skips: dict[str, int]
     bytes_scanned: int
     scan_seconds: float | None
 
@@ -110,6 +111,7 @@ def view_result(result: ScanResult) -> DemoResponse:
         units_scanned=result.units_scanned,
         views_scanned=result.views_scanned,
         web_json_skips=result.web_json_skips,
+        office_field_skips=result.office_field_skips,
         bytes_scanned=result.bytes_scanned,
         scan_seconds=result.scan_seconds,
         findings=[

@@ -137,6 +137,9 @@ def record() -> dict[str, Any]:
                     raise SystemExit(f"refusing: {case.id}/{policy} completeness changed")
                 if result.web_json_skips:
                     raise SystemExit(f"refusing: {case.id}/{policy} skipped optional web JSON text")
+                if case.kind == "control" and result.office_field_skips:
+                    # The page shows a control as clean; an unread part would sit behind that.
+                    raise SystemExit(f"refusing: {case.id}/{policy} left a Word field part unread")
                 if not case.broken and result.skipped_rule_files:
                     raise SystemExit(f"refusing: {case.id}/{policy} skipped rule files")
                 results[policy] = curated(result)

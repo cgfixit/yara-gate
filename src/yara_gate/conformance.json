@@ -1777,6 +1777,90 @@
    "source": "showcase"
   },
   {
+   "bytes": 76525,
+   "channel": "Attachment",
+   "expected": {
+    "agent-document": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "heuristic_ooxml_dde"
+     ],
+     "verdict": "block",
+     "views": [
+      "raw"
+     ]
+    },
+    "agent-ingest": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "heuristic_ooxml_dde"
+     ],
+     "verdict": "block",
+     "views": [
+      "raw"
+     ]
+    },
+    "default": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "heuristic_ooxml_dde"
+     ],
+     "verdict": "block",
+     "views": [
+      "raw"
+     ]
+    }
+   },
+   "id": "word_dde_long_tag_field",
+   "kind": "detection",
+   "name": "report.docx",
+   "pair": "word_page_shaded_table",
+   "sha256": "9938f8ba5ca908c3c45a50ad0b4f9b4f7fc7adda5d159b52788eecc58356261a",
+   "source": "showcase"
+  },
+  {
+   "bytes": 1760,
+   "channel": "Attachment",
+   "expected": {
+    "agent-document": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "agent-ingest": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    }
+   },
+   "id": "word_page_shaded_table",
+   "kind": "control",
+   "name": "report.docx",
+   "pair": "word_dde_long_tag_field",
+   "sha256": "70eccb2581e8fb6a761087fbe6536f2cadab2f60eaf6d01c0c26f60374ea12d8",
+   "source": "showcase"
+  },
+  {
    "bytes": 6144,
    "channel": "Repository",
    "expected": {

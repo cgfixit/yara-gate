@@ -970,6 +970,53 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
                 ).encode("utf-16-le"),
             ),
         ),
+        # The byte test reads DDE as a word. A quoted type is held by that test alone; the
+        # letters inside a shading colour, a revision id, or a longer word name no field.
+        (
+            "heuristic_ooxml_dde",
+            zipped(
+                "word/document.xml",
+                docx_xml + b'<w:shd w:fill="B6DDE8"/><w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+                b"<w:r><w:instrText> &quot;DDEAUTO&quot; inert inert </w:instrText></w:r>"
+                b'<w:r><w:fldChar w:fldCharType="end"/></w:r></w:document>',
+            ),
+            zipped(
+                "word/document.xml",
+                docx_xml + b'<w:shd w:fill="B6DDE8"/><w:p w:rsidR="00DDE4A1"><w:r><w:t>ADDENDUM'
+                b'</w:t></w:r></w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+                b"<w:r><w:instrText> PAGE </w:instrText></w:r>"
+                b'<w:r><w:fldChar w:fldCharType="end"/></w:r></w:document>',
+            ),
+        ),
+        # A part the field reader does not read (a tag over 64 KiB, a DOCTYPE) is left to the
+        # byte test, which then counts a simple field too.
+        (
+            "heuristic_ooxml_dde",
+            zipped(
+                "word/document.xml",
+                docx_xml + b'<w:fldSimple w:instr=" DDEAUTO &quot;inert&quot; &quot;inert&quot; "/>'
+                b'<w:pict points="' + b"0,0 " * 17000 + b'"/></w:document>',
+            ),
+            zipped(
+                "word/document.xml",
+                docx_xml + b'<w:fldSimple w:instr=" PAGE "/>'
+                b'<w:pict points="' + b"0,0 " * 17000 + b'"/></w:document>',
+            ),
+        ),
+        (
+            "heuristic_ooxml_dde",
+            zipped(
+                "word/document.xml",
+                docx_xml.replace(b"?>", b"?><!DOCTYPE w:document>", 1)
+                + b'<w:fldSimple w:instr=" DDEAUTO &quot;inert&quot; &quot;inert&quot; "/>'
+                b"</w:document>",
+            ),
+            zipped(
+                "word/document.xml",
+                docx_xml.replace(b"?>", b"?><!DOCTYPE w:document>", 1)
+                + b'<w:fldSimple w:instr=" PAGE "/></w:document>',
+            ),
+        ),
         # A stored zip holds its parts' bytes. In a Strict document the namespace address in
         # [Content_Types].xml and the field in document.xml meet only in the outer file.
         (

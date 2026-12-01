@@ -62,8 +62,11 @@ def heuristic_findings(
     data: bytes,
     objects: PdfObjectLookup | None = None,
     check: Callable[[], None] | None = None,
+    field_skips: dict[str, int] | None = None,
 ) -> tuple[list[Finding], str | None]:
-    """Structural findings and an incomplete reason; ``check`` enforces the scan deadline."""
+    """Structural findings and an incomplete reason; ``check`` enforces the scan deadline.
+
+    ``field_skips`` counts, by reason, each unit the Word field reader left unread."""
     findings = pdf_findings(data, objects, check)
     findings.extend(embedded_findings(data, check))
     pickled, pickle_error = pickle_reduce_findings(data, check)
@@ -71,7 +74,7 @@ def heuristic_findings(
     findings.extend(model_header_findings(path, data))
     keras, keras_error = keras_config_findings(path, data, check)
     findings.extend(keras)
-    findings.extend(ooxml_structure_findings(path, data, check))
+    findings.extend(ooxml_structure_findings(path, data, check, field_skips))
     mcp, mcp_error = mcp_tool_findings(path, data, check)
     findings.extend(mcp)
     office, error = office_findings(path, data)
@@ -1375,7 +1378,10 @@ def _keras_unsafe(node: dict[object, object]) -> bool:
 
 
 def ooxml_structure_findings(
-    path: Path, data: bytes, check: Callable[[], None] | None = None
+    path: Path,
+    data: bytes,
+    check: Callable[[], None] | None = None,
+    field_skips: dict[str, int] | None = None,
 ) -> list[Finding]:
     name = path.as_posix().lower()
     findings: list[Finding] = []
@@ -1389,7 +1395,7 @@ def ooxml_structure_findings(
     # Each field's instruction is read (``dde_field``), which holds a DDE field whose bytes the
     # test below does not see: a Strict, UTF-16, or character-referenced part names no
     # transitional address.
-    field = dde_field(data, check)
+    field = dde_field(data, check, field_skips)
     if b"http://schemas.openxmlformats.org" not in data:
         if field:
             findings.append(_block("heuristic_ooxml_dde"))
@@ -1400,10 +1406,14 @@ def ooxml_structure_findings(
     # optional byte order mark and white space. Text that opens with anything else, such as a
     # DDE detector's own source, is not a part Word can read. A container is still read whole:
     # a stored zip holds its parts' bytes, and the namespace address can stand in one part and
-    # the field in another.
+    # the field in another. Where ``dde_field`` read the unit, DDE counts as a word: the letters
+    # inside a longer run (a table shaded ``B6DDE8``, a revision id, ``ADDENDUM``) name no
+    # field type. A part it did not read (None) keeps the letters anywhere, and is the one
+    # place a simple field's ``w:instr`` is seen by nothing else.
+    unread = field is None
     if field or (
-        b"DDE" in data
-        and (b"instrText" in data or b"fldChar" in data)
+        (b"DDE" in data if unread else _DDE_BYTES.search(data) is not None)
+        and (b"instrText" in data or b"fldChar" in data or (unread and b"fldSimple" in data))
         and (data.lstrip(_BEFORE_XML_PART)[:1] == b"<" or sniff(data) != "text")
     ):
         findings.append(_block("heuristic_ooxml_dde"))
@@ -1424,6 +1434,10 @@ _DDE_TYPE = re.compile(r"[\s ]*+dde(?:auto)?(?![0-9A-Za-z_])", re.IGNORECASE)
 # DDE or DDEAUTO as a word anywhere in an instruction, for a field whose type is a nested
 # field's result.
 _DDE_WORD = re.compile(r"(?<![0-9A-Za-z_])dde(?:auto)?(?![0-9A-Za-z_])", re.IGNORECASE)
+# The same word in a part's bytes, for the byte test: ``DDE`` in capitals as that test has
+# always read it, ``AUTO`` in any case. The letters lead the pattern so the search can skip
+# to them; what stands before them is tested after.
+_DDE_BYTES = re.compile(rb"DDE(?<![0-9A-Za-z_]DDE)(?:[Aa][Uu][Tt][Oo])?(?![0-9A-Za-z_])")
 _FIELD_MAX_DEPTH = 64
 _FIELD_MAX_TEXT = 1 << 20
 # How much of a field's instruction, nested ones included, is kept to look for the word in.
@@ -1442,6 +1456,12 @@ class _FieldStop(Exception):
         self.found = found
 
 
+def _field_unread(skips: dict[str, int] | None, reason: str) -> None:
+    """Count one unit ``dde_field`` left to the byte test."""
+    if skips is not None:
+        skips[reason] = skips.get(reason, 0) + 1
+
+
 @dataclass
 class _Field:
     instruction: list[str]
@@ -1452,7 +1472,11 @@ class _Field:
     written: bool = False
 
 
-def dde_field(data: bytes, check: Callable[[], None] | None = None) -> bool | None:
+def dde_field(
+    data: bytes,
+    check: Callable[[], None] | None = None,
+    skips: dict[str, int] | None = None,
+) -> bool | None:
     """Whether an XML part holds a Word field whose type is DDE or DDEAUTO.
 
     The part is parsed with expat, namespaces resolved, and each field's instruction is read
@@ -1465,7 +1489,8 @@ def dde_field(data: bytes, check: Callable[[], None] | None = None) -> bool | No
     with a tag after a byte order mark and white space is no part Word reads and is False. None
     when the part has a DOCTYPE, is not well-formed, or holds more fields or instruction text
     than the reader follows, is over 16 MiB, or holds a tag over 64 KiB: the byte test
-    decides those.
+    decides those, and ``skips`` counts each under ``doctype``, ``not_well_formed``,
+    ``field_limit``, ``part_size``, or ``long_tag``.
     """
     head = data
     if data[:2] in (b"\xff\xfe", b"\xfe\xff") or data[:4] in (b"<\x00?\x00", b"\x00<\x00?"):
@@ -1479,12 +1504,17 @@ def dde_field(data: bytes, check: Callable[[], None] | None = None) -> bool | No
     # expat holds an unfinished start tag and builds every attribute of a tag before the
     # handler sees it, and calls Python once per element: a part past these sizes is left
     # to the byte test rather than parsed.
-    if (
-        len(head) > _FIELD_MAX_PART
-        or b"<!DOCTYPE" in head
-        or b"<!doctype" in head
-        or _FIELD_LONG_TAG.search(head) is not None
-    ):
+    unread = (
+        "part_size"
+        if len(head) > _FIELD_MAX_PART
+        else "doctype"
+        if b"<!DOCTYPE" in head or b"<!doctype" in head
+        else "long_tag"
+        if _FIELD_LONG_TAG.search(head) is not None
+        else None
+    )
+    if unread is not None:
+        _field_unread(skips, unread)
         return None
     fields: list[_Field] = []
     kinds: list[str] = []
@@ -1581,8 +1611,12 @@ def dde_field(data: bytes, check: Callable[[], None] | None = None) -> bool | No
         for field in reversed(fields):
             decide(field)
     except _FieldStop as stop:
-        return True if stop.found else None
+        if stop.found:
+            return True
+        _field_unread(skips, "field_limit")
+        return None
     except (expat.ExpatError, ValueError):
+        _field_unread(skips, "not_well_formed")
         return None
     return False
 

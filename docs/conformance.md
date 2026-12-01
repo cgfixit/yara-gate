@@ -19,7 +19,7 @@ or moved, and no gate home is used.
 yara-gate conform
 ```
 
-It builds 130 inert fixtures from the installed package: every pair of the
+It builds 132 inert fixtures from the installed package: every pair of the
 [demo catalog](../src/yara_gate/showcase.py) (an attack beside a benign near-twin, across
 messages, web pages, PDFs, Office files, archives, tool results, and repository files), the
 catalog's two scans that cannot finish (a JSON tool document past the structure limit and a 7z
@@ -42,7 +42,7 @@ page content the gate cannot decode, for the
 | 2 | The kit could not run or did not finish: a fixture's bytes changed, the manifest or the bundled rules are missing or damaged, a scan that should answer was incomplete, an agreement line gave no record, standard output could not be written, or an error the kit did not expect (`incomplete: <Type>`) |
 
 Standard output is JSON Lines; standard error carries one line for a person
-(`CONFORM PASS: 130 fixtures, 390 checks, …`).
+(`CONFORM PASS: 132 fixtures, 396 checks, …`).
 
 | Record | When | Fails the run |
 | --- | --- | --- |
@@ -153,3 +153,4 @@ shows.
 | 2026-11-28 | `68392f1c22354e22` | Two fixtures added, no fixture moved: `word_dde_split_field`, a Word report whose DDEAUTO field type is split across three runs with a comment and a character reference (`heuristic_ooxml_dde`, a block), and its near-twin `word_page_split_field`, the same report with a page-number field split the same way, clean under every policy. A gate older than this manifest reports the attack as clean; the [record](verification/2026-11-28-dde-field-instructions.md) has the change |
 | 2026-11-28 | `2ecb04746b013e5a` | Two fixtures added, no fixture moved: `extracted_ole_object`, a compound file named `oleObject1.bin` whose one stream packages an inert note (`heuristic_ooxml_oleobject`, an advisory: held by both agent policies), and its near-twin `office_menu_oleobject`, an office suite's popup-menu file named `oleobject.xml`, clean under every policy. On `0480d67` the near-twin was advisory and held by both agent policies, because the check read the name alone. |
 | 2026-11-28 | `c83ba368832a05bc` | Added three web response pairs. The JSON Feed, oEmbed and ActivityStreams ranking requests produce an advisory in their respective HTML views. Their factual comparisons are clean under all three policies. |
+| 2026-12-01 | `e2a177f85f0a61ba` | Two fixtures added, no fixture moved: `word_dde_long_tag_field`, a Word report whose DDEAUTO field is one simple field beside a single tag of 9,000 points (`heuristic_ooxml_dde`, a block), and its near-twin `word_page_shaded_table`, the same report with a page-number field and a cell shaded `B6DDE8`, clean under every policy. A gate older than this manifest reports the attack as clean and the twin as `heuristic_ooxml_dde`; the [record](verification/2026-12-01-office-dde-word-and-unread-parts.md) has the change |

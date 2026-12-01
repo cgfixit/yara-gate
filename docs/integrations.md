@@ -770,6 +770,13 @@ in the compact report to see which optional reader limits were reached. The coun
 describes coverage and does not change the policy decision. See
 [formatted web JSON](rules.md#formatted-web-json).
 
+`office_field_skips`, when present, counts the units that hold a Word field element and that
+the field reader did not parse, by reason: `doctype`, `not_well_formed`, `part_size` (over
+16 MiB), `long_tag` (a tag over 64 KiB), or `field_limit`. A simpler byte test decided those
+units alone. The count describes coverage and does not change the verdict or the policy
+decision: a consumer that must not admit a Word file with unread fields holds on the count
+itself. See the [record](verification/2026-12-01-office-dde-word-and-unread-parts.md).
+
 ## Replaying captured model input
 
 `yara-gate replay CAPTURE` answers one question before a consumer enforces anything: on

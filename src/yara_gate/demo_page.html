@@ -561,6 +561,8 @@
       if (data.skipped_rule_files) warnings.push(data.skipped_rule_files + " rule file(s) skipped. Review the configured rules before relying on this result.");
       const webSkips = Object.entries(data.web_json_skips || {});
       if (webSkips.length) warnings.push("The optional web JSON reader reached its inspection limit. It could not finish checking for formatted web text.");
+      const fieldSkips = Object.keys(data.office_field_skips || {});
+      if (fieldSkips.length) warnings.push("The Word field reader did not read every part of this file. A simpler check decided those parts, so a field written to avoid it may be unreported.");
       $("coverage-warning").hidden = !warnings.length;
       $("coverage-warning").textContent = warnings.join(" ");
       $("findings-title").textContent = findings.length ? "What triggered the decision" : "Findings";
