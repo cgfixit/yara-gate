@@ -3359,6 +3359,322 @@ def _joined_runs(data: bytes, budget: Budget) -> tuple[list[str], int]:
     return readings, runs
 
 
+# A Word text box or a tracked change, after ``_office_prefixes`` has put WordprocessingML
+# under ``w``. The lookahead keeps ``w:delText``, ``w:delInstrText``, and ``w:instrText`` out:
+# those are text or field instructions, not the region that contains them.
+_WORD_REGION_TAG = re.compile(rb"<(/?)w:(txbxContent|del|ins)(?=[\s/>])[^<>]*+>")
+_WORD_REGION_PRESENT = re.compile(rb"<w:(?:txbxContent|del|ins)(?=[\s/>])")
+# Stands where a text box or a tracked change was removed, so a paragraph that held only that
+# region can be told from a paragraph that was empty. ``_joined_runs`` does not read it.
+_STRIPPED_MARK = b"<w:stripped/>"
+# Paragraph bounds, text-run start tags, and the removal marker. Each alternative is one tag, so
+# a part of unclosed paragraphs is read once. A search that ran to the next ``</w:p>`` retried
+# from every unclosed ``<w:p>`` and was quadratic.
+_WORD_PARA_MARK = re.compile(
+    rb"<w:stripped/>|</w:p(?=[\s>])[^<>]*+>|<w:p(?=[\s/>])[^<>]*+>"
+    rb"|<w:(?:br|cr)(?=[\s/>])[^<>]*+>|<(?:w|a):t(?=[\s/>])[^<>]*+>"
+)
+# A text element with something other than white space, or the same in deleted text. A region
+# that has neither adds no reading, so it is not copied. Possessive, and the text byte is
+# required, so an empty tag or ``w:txbxContent`` is not text.
+_REGION_TEXT = re.compile(
+    rb"<(?:(?:w|a):)?t(?:\s[^<>]*+)?>\s*+[^<\s]|<w:delText(?:\s[^<>]*+)?>\s*+[^<\s]"
+)
+# The bytes-object header and the list slot. Charged with the copied bytes as the region
+# closes, before the copy, so the copy counts toward the shared extraction budget.
+_REGION_OVERHEAD = 64
+
+
+def _strip_word_regions(data: bytes, drop: frozenset[bytes], budget: Budget) -> bytes:
+    """``data`` with each whole element in ``drop`` replaced by an empty marker.
+
+    A closer matches only the region it names, so ``</w:ins>`` does not end an unclosed text
+    box. A region that never closes is left in place from its start tag, and the tail of the
+    part stays. Closed regions earlier in the part are still removed.
+    """
+    if not any(b"<w:" + name in data for name in drop):
+        return data
+    output = bytearray()
+    position = 0
+    stack: list[bytes] = []
+    open_at = 0
+    removed = False
+    for count, match in enumerate(_WORD_REGION_TAG.finditer(data)):
+        if count % 4096 == 0:
+            budget.check()
+        name = match.group(2)
+        if name not in drop:
+            continue
+        closing = bool(match.group(1))
+        empty = match.group().endswith(b"/>")
+        if not stack and not closing:
+            output += data[position : match.start()]
+            if empty:
+                output += _STRIPPED_MARK
+                position = match.end()
+                removed = True
+                continue
+            open_at = match.start()
+            stack.append(name)
+            continue
+        if not stack or empty or (closing and stack[-1] != name):
+            continue
+        if closing:
+            stack.pop()
+            if not stack:
+                output += _STRIPPED_MARK
+                position = match.end()
+                removed = True
+        elif len(stack) >= _MAX_PARAGRAPH_NESTING:
+            raise ContentLimit("ooxml region nesting exceeds 64")
+        else:
+            stack.append(name)
+    if stack:
+        output += data[open_at:]
+        return bytes(output)
+    if not removed:
+        return data
+    output += data[position:]
+    return bytes(output)
+
+
+@dataclass
+class _WordParagraph:
+    """One open Word paragraph while removed regions are being dropped."""
+
+    start: int
+    seen: bool = False
+    marked: bool = False
+    broke: bool = False
+
+
+def _drop_stripped_paragraphs(data: bytes, budget: Budget) -> bytes:
+    """Drop a paragraph whose only content was a removed text box or tracked change.
+
+    The paragraph would otherwise be a blank line between the paragraphs around it, and a
+    sentence split by a text box of its own would stay split. A paragraph that also holds a
+    run keeps that run. A paragraph that holds a break keeps that break, so two line breaks
+    around a text box stay a blank line. An empty paragraph that never held a removed region
+    stays, so a blank line someone wrote is still a blank line. Each tag updates only the
+    innermost open paragraph; a child tells its parent when it closes. Nesting past 64 is
+    left in place, as ``_joined_runs`` leaves it.
+    """
+    if _STRIPPED_MARK not in data:
+        return data
+    if b"<w:p" not in data:
+        return data.replace(_STRIPPED_MARK, b"")
+    drops: list[tuple[int, int]] = []
+    stack: list[_WordParagraph] = []
+    overflow = 0
+    for count, match in enumerate(_WORD_PARA_MARK.finditer(data)):
+        if count % 4096 == 0:
+            budget.check()
+        token = match.group()
+        if token.startswith(b"</w:p"):
+            if overflow:
+                overflow -= 1
+                continue
+            if not stack:
+                continue
+            closed = stack.pop()
+            if stack:
+                parent = stack[-1]
+                parent.seen = parent.seen or closed.seen
+                parent.marked = parent.marked or closed.marked
+                parent.broke = parent.broke or closed.broke
+            if closed.marked and not closed.seen and not closed.broke:
+                drops.append((closed.start, match.end()))
+            continue
+        if token.startswith(b"<w:p"):
+            if token.endswith(b"/>"):
+                continue
+            if len(stack) >= _MAX_PARAGRAPH_NESTING:
+                overflow += 1
+            else:
+                stack.append(_WordParagraph(match.start()))
+            continue
+        if not stack:
+            continue
+        current = stack[-1]
+        if token == _STRIPPED_MARK:
+            current.marked = True
+        elif token.startswith((b"<w:br", b"<w:cr")):
+            current.broke = True
+        else:
+            current.seen = True
+    if not drops:
+        return data.replace(_STRIPPED_MARK, b"")
+    output = bytearray()
+    cursor = 0
+    for start, end in sorted(drops):
+        if start < cursor:
+            continue
+        output += data[cursor:start]
+        cursor = end
+    output += data[cursor:]
+    return bytes(output).replace(_STRIPPED_MARK, b"")
+
+
+def _deltext_as_run(data: bytes) -> bytes:
+    """Deleted text as an ordinary ``w:t`` run.
+
+    Word writes the text of a deletion in ``w:delText``, which the run join does not read.
+    Renaming the element is local to the reading being built; the part's own bytes are scanned
+    as they are.
+    """
+    if b"w:delText" not in data:
+        return data
+    return data.replace(b"<w:delText", b"<w:t").replace(b"</w:delText", b"</w:t")
+
+
+def _emit_joined(data: bytes, budget: Budget) -> list[str]:
+    """The readings ``_joined_runs`` gives for ``data`` when it holds two or more runs."""
+    texts, runs = _joined_runs(data, budget)
+    if runs < 2:
+        return []
+    return [text for text in texts if text.strip()]
+
+
+def _without_nested_regions(data: bytes, spans: list[tuple[int, int]]) -> list[bytes]:
+    """Each span with the spans inside it removed.
+
+    The copies then add up to the bytes of the outermost spans, not to one copy of every
+    ancestor. A nested text box stays a chunk of its own.
+    """
+    if len(spans) < 2:
+        return [data[start:end] for start, end in spans]
+    children: list[list[int]] = [[] for _ in spans]
+    active: list[int] = []
+    order = sorted(range(len(spans)), key=lambda index: (spans[index][0], -spans[index][1]))
+    for index in order:
+        start, _end = spans[index]
+        while active and spans[active[-1]][1] <= start:
+            active.pop()
+        if active:
+            children[active[-1]].append(index)
+        active.append(index)
+    chunks: list[bytes] = []
+    for index, (start, end) in enumerate(spans):
+        parts: list[bytes] = []
+        cursor = start
+        for child in children[index]:
+            child_start, child_end = spans[child]
+            if cursor <= child_start and child_end <= end:
+                parts.append(data[cursor:child_start])
+                cursor = child_end
+        parts.append(data[cursor:end])
+        chunks.append(b"".join(parts))
+    return chunks
+
+
+def _regions(data: bytes, names: frozenset[bytes], budget: Budget, *, nested: bool) -> list[bytes]:
+    """The inner bytes of each element in ``names``.
+
+    A closer matches only the region it names. Nested elements are included when ``nested``
+    is set, with each ancestor's nested elements removed so the copies stay within the part.
+    Otherwise only the outermost of each run of regions is included. An unclosed region is
+    not returned, so its text stays with the part reading that still holds it. A region
+    with no text is not copied. Each region that is copied is charged, bytes plus a small
+    overhead, to ``budget`` as it closes and before the copy. Nesting past 64 makes the
+    scan incomplete.
+    """
+    spans: list[tuple[int, int]] = []
+    stack: list[tuple[bytes, int]] = []
+    for count, match in enumerate(_WORD_REGION_TAG.finditer(data)):
+        if count % 4096 == 0:
+            budget.check()
+        name = match.group(2)
+        if name not in names or match.group().endswith(b"/>"):
+            continue
+        if match.group(1):
+            if not stack or stack[-1][0] != name:
+                continue
+            _, start = stack.pop()
+            end = match.start()
+            if (not nested and stack) or _REGION_TEXT.search(data, start, end) is None:
+                continue
+            budget.expanded += (end - start) + _REGION_OVERHEAD
+            if budget.expanded > MAX_EXTRACT_BYTES:
+                raise ContentLimit("extracted size exceeds 500MB")
+            spans.append((start, end))
+        elif len(stack) >= _MAX_PARAGRAPH_NESTING:
+            raise ContentLimit("ooxml region nesting exceeds 64")
+        else:
+            stack.append((name, match.end()))
+    if not nested:
+        return [data[start:end] for start, end in spans]
+    return _without_nested_regions(data, spans)
+
+
+def _region_view(chunks: list[bytes], budget: Budget) -> str | None:
+    """One reading of ``chunks``, with a blank line between them so two regions do not join."""
+    pieces: list[str] = []
+    runs = 0
+    for chunk in chunks:
+        texts, count = _joined_runs(chunk, budget)
+        runs += count
+        if texts and texts[0].strip():
+            pieces.append(texts[0].strip())
+    if runs < 2 or not pieces:
+        return None
+    return "\n\n".join(pieces) + "\n"
+
+
+def _word_separated_views(data: bytes, budget: Budget) -> list[str]:
+    """Further readings of a Word part that holds a text box or a tracked change.
+
+    The reading ``_joined_runs`` gives is kept: it is the text in document order, which is
+    what a reader shows when it takes a text box or a revision inline. These are the other
+    readings, each scanned on its own, and only when the text differs.
+
+    The accepted body leaves out ``w:txbxContent`` and ``w:del``, so two runs a text box or a
+    deletion sits between are one sentence. The original body leaves out ``w:txbxContent`` and
+    ``w:ins`` and reads ``w:delText``, so a sentence an insertion sits between is one sentence
+    again and a deletion is not dropped. The part is also read with ``w:delText`` left where
+    it stands, including inside a text box, so a sentence split between the body and a
+    deletion is one sentence. Each text box, nested ones included, is read both of the body
+    ways, and a box nested in another is not left inside it. Each ``w:del`` and ``w:ins`` is
+    also read on its own, with a blank line between regions. A part whose regions hold no
+    text is left to the interleaved reading, because these readings would be empty.
+    """
+    if _WORD_REGION_PRESENT.search(data) is None or _REGION_TEXT.search(data) is None:
+        return []
+    found: list[str] = []
+
+    def add(texts: list[str]) -> None:
+        for text in texts:
+            if text not in found:
+                found.append(text)
+
+    def prepare(blob: bytes, drop: frozenset[bytes]) -> bytes:
+        return _drop_stripped_paragraphs(_strip_word_regions(blob, drop, budget), budget)
+
+    boxes = _regions(data, frozenset({b"txbxContent"}), budget, nested=True)
+    add(_emit_joined(prepare(data, frozenset({b"txbxContent", b"del"})), budget))
+    add(_emit_joined(prepare(_deltext_as_run(data), frozenset({b"txbxContent", b"ins"})), budget))
+    # Deletions shown where they stand, text boxes included. A deletion inside a box stays
+    # with the runs around it.
+    if b"w:delText" in data:
+        add(_emit_joined(_deltext_as_run(data), budget))
+    box_drop = frozenset({b"txbxContent", b"del"})
+    box_original_drop = frozenset({b"txbxContent", b"ins"})
+    for drop, rename in ((box_drop, False), (box_original_drop, True)):
+        chunks = [prepare(_deltext_as_run(box) if rename else box, drop) for box in boxes]
+        view = _region_view(chunks, budget)
+        if view is not None:
+            add([view])
+    tracked = _region_view(
+        [
+            _deltext_as_run(region)
+            for region in _regions(data, frozenset({b"del", b"ins"}), budget, nested=False)
+        ],
+        budget,
+    )
+    if tracked is not None:
+        add([tracked])
+    return found
+
+
 def ooxml_text_views(name: str, data: bytes, budget: Budget) -> Iterator[tuple[str, bytes]]:
     """Join the text runs of a Word, Excel, or PowerPoint XML part into an ``ooxml-text`` view.
 
@@ -3374,7 +3690,8 @@ def ooxml_text_views(name: str, data: bytes, budget: Budget) -> Iterator[tuple[s
 
     Nearly every part has one reading and so one view. A part that readers take differently
     (``_joined_runs``), or whose prefixes had to be resolved (``_office_readings``), gives one
-    view for each distinct reading, all named ``ooxml-text``.
+    view for each distinct reading, all named ``ooxml-text``. A Word part with a text box or a
+    tracked change adds the readings ``_word_separated_views`` gives, each under the same name.
     """
     part = _office_part(name, data, budget)
     if not _TEXT_ROLES.intersection(part.roles) or not _holds_markup(_part_text(part)):
@@ -3386,6 +3703,9 @@ def ooxml_text_views(name: str, data: bytes, budget: Budget) -> Iterator[tuple[s
             texts, runs = _joined_runs(reading, budget)
             if runs >= 2:
                 views += [lines for lines in texts if lines not in views]
+            for lines in _word_separated_views(reading, budget):
+                if lines not in views:
+                    views.append(lines)
     for lines in views:
         yield from _with_folded("ooxml-text", lines, budget)
 
