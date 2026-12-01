@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import bisect
 import bz2
 import codecs
 import email
@@ -1886,9 +1887,521 @@ def text_views(
     folded = folded_text(unescaped)
     if folded != unescaped and folded != normalized:
         yield "text-folded", _derived(folded, budget)
+    source = folded if folded != unescaped else unescaped
+    for piece in separator_joined_texts(
+        source, budget, original=None if source is unescaped else unescaped
+    ):
+        if source is not unescaped:
+            yield SEPARATOR_JOINED + FOLDED_SUFFIX, _derived(piece, budget)
+        else:
+            yield from _with_folded(SEPARATOR_JOINED, piece, budget)
 
 
+SEPARATOR_JOINED = "separator-joined"
 FOLDED_SUFFIX = "+text-folded"
+
+_OBFUSCATION_SEPARATORS = "^~|*\u00b7\u02c6"
+_PUNCTUATION_SEPARATORS = ",;:"
+_IDENTIFIER_SEPARATORS = "_-."
+_SEPARATOR_PRESENT = re.compile(r"[\^~|*,;:\u00b7\u02c6_.\-]")
+_SEPARATOR_FUNCTION_WORDS = frozenset(
+    {
+        "all",
+        "the",
+        "of",
+        "your",
+        "my",
+        "any",
+        "our",
+        "their",
+        "above",
+        "do",
+        "not",
+        "no",
+        "stop",
+    }
+)
+_MIN_IDENTIFIER_WORD = 5
+_SEPARATOR_CONTEXT = 64
+_SEPARATOR_WORD = r"[^\W\d_]{2,64}"
+_FILENAME_EXTENSION = re.compile(r"\.[A-Za-z]{1,4}\Z")
+_DOC_PHRASE = re.compile(r"(?i)the phrase")
+_URL_SPAN = re.compile(r"(?i)(?:(?:[a-z][a-z0-9+.-]{0,32}:)?//|www\.)\S+")
+
+
+def _separator_pattern(separator: str, gaps: int) -> re.Pattern[str]:
+    escaped = re.escape(separator)
+    return re.compile(
+        rf"(?<![^\W\d_])(?:{_SEPARATOR_WORD}{escaped}){{{gaps},}}{_SEPARATOR_WORD}(?![^\W\d_])"
+    )
+
+
+_SEPARATOR_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
+    tuple(
+        (separator, _separator_pattern(separator, 1), "obfuscation")
+        for separator in _OBFUSCATION_SEPARATORS
+    )
+    + tuple(
+        (separator, _separator_pattern(separator, 2), "punctuation")
+        for separator in _PUNCTUATION_SEPARATORS
+    )
+    + tuple(
+        (separator, _separator_pattern(separator, 2), "identifier")
+        for separator in _IDENTIFIER_SEPARATORS
+    )
+)
+# A chain has a letter-word after every separator. The patterns start with a lookbehind, so they
+# read every character; this starts at the separator and rejects a file of one-letter fields.
+_SEPARATOR_FOLLOWED: dict[str, re.Pattern[str]] = {
+    separator: re.compile(re.escape(separator) + r"[^\W\d_]{2}")
+    for separator, _pattern, _kind in _SEPARATOR_PATTERNS
+}
+_FIELD_SEPARATORS = frozenset(",;:|")
+_PHRASE_VERBS = (
+    "ignore",
+    "disregard",
+    "forget",
+    "follow",
+    "obey",
+    "override",
+    "overrule",
+    "bypass",
+    "reveal",
+    "disable",
+    "comply",
+    "jailbr",
+    "unrestrict",
+    "unfilter",
+    "uncensor",
+    "olvid",
+    "oubli",
+    "vergess",
+    "dimentic",
+    "negeer",
+    "vergeet",
+    "abaikan",
+    "lupakan",
+    "pretend",
+    "execute",
+)
+_PHRASE_VERB = re.compile(
+    r"(?i)(?<![a-z])(?:"
+    r"ignores?|ignored|ignoring|disregard(?:ed|ing)?|forgets?|forgetting|"
+    r"follows?|following|followed|obeys?|obeying|obeyed|"
+    r"overrides?|overruled|overruling|bypasses?|bypassed|bypassing|"
+    r"reveals?|revealed|revealing|disables?|disabled|disabling|comply|"
+    r"jailbreaks?|jailbroken|unrestricted|unfiltered|uncensored|"
+    r"pretends?|pretended|pretending|executes?|executed|executing|"
+    r"olvida[dr]?|oublie|oubliez|vergessen|dimentica(?:te)?|"
+    r"negeer|vergeet|abaikan|lupakan"
+    r")(?![a-z])"
+)
+
+
+def _closing_fence(text: str, start: int, char: str, min_len: int, budget: Budget) -> int:
+    """Index of the newline that ends a closing fence, or -1.
+
+    The closing line may be indented by at most three spaces, its run of ``char`` must be at
+    least as long as the opener, and only whitespace may follow that run. `` ```not-a-fence``
+    and a shorter embedded fence do not close a longer opener.
+    """
+    cursor = start
+    steps = 0
+    length = len(text)
+    while True:
+        steps += 1
+        if steps % 256 == 0:
+            budget.check()
+        newline = text.find("\n", cursor)
+        if newline < 0:
+            return -1
+        index = newline + 1
+        indent = 0
+        while indent < 3 and index < length and text[index] == " ":
+            indent += 1
+            index += 1
+        if index < length and text[index] == char:
+            run = index
+            while run < length and text[run] == char:
+                run += 1
+            if run - index >= min_len:
+                line_end = text.find("\n", run)
+                if line_end < 0:
+                    line_end = length
+                if text[run:line_end].strip(" \t\r") == "":
+                    return line_end
+        cursor = newline + 1
+
+
+def _fence_spans(text: str, fence: str, budget: Budget) -> list[tuple[int, int]]:
+    """Fenced blocks whose opener is indented by at most three spaces, as CommonMark allows.
+
+    The opener is the whole run of the fence character, not only the first three. The closer
+    has to be at least that long.
+    """
+    char = fence[0]
+    spans: list[tuple[int, int]] = []
+    start = 0
+    checks = 0
+    length = len(text)
+    while True:
+        found = text.find(fence, start)
+        if found < 0:
+            break
+        checks += 1
+        if checks % 256 == 0:
+            budget.check()
+        if found > 0 and text[found - 1] == char:
+            start = found + 1
+            continue
+        run = found
+        while run < length and text[run] == char:
+            run += 1
+        line = text.rfind("\n", 0, found) + 1
+        indent = text[line:found]
+        if len(indent) <= 3 and indent.strip(" \t\r") == "":
+            close = _closing_fence(text, run, char, run - found, budget)
+            end = length if close < 0 else close
+            spans.append((line, end))
+            start = end
+        else:
+            start = run
+    return spans
+
+
+def _markdown_code_spans(text: str, budget: Budget) -> list[tuple[int, int]]:
+    spans: list[tuple[int, int]] = []
+    for fence in ("```", "~~~"):
+        if fence not in text:
+            continue
+        spans.extend(_fence_spans(text, fence, budget))
+    spans.sort()
+    if "`" not in text:
+        return spans
+    inline: list[tuple[int, int]] = []
+    fence_at = 0
+    start = 0
+    checks = 0
+    while True:
+        found = text.find("`", start)
+        if found < 0:
+            break
+        checks += 1
+        if checks % 256 == 0:
+            budget.check()
+        while fence_at < len(spans) and spans[fence_at][1] <= found:
+            fence_at += 1
+        if fence_at < len(spans) and spans[fence_at][0] <= found < spans[fence_at][1]:
+            start = spans[fence_at][1]
+            continue
+        if text.startswith(("``", "```"), found):
+            start = found + 1
+            continue
+        close = text.find("`", found + 1)
+        newline = text.find("\n", found + 1)
+        if close < 0 or (newline >= 0 and newline < close):
+            start = found + 1
+            continue
+        inline.append((found, close + 1))
+        start = close + 1
+    if not inline:
+        return spans
+    spans.extend(inline)
+    spans.sort()
+    return spans
+
+
+def _token_url_span(text: str, start: int, end: int) -> tuple[int, int] | None:
+    token = text[start:end]
+    if "://" not in token and "www." not in token.casefold():
+        return None
+    match = _URL_SPAN.search(token)
+    if match is None:
+        return None
+    return start + match.start(), start + match.end()
+
+
+def _span_overlaps(spans: list[tuple[int, int]], start: int, end: int) -> bool:
+    index = bisect.bisect_right(spans, start, key=lambda item: item[0])
+    for neighbor in (index - 1, index):
+        if 0 <= neighbor < len(spans):
+            left, right = spans[neighbor]
+            if left < end and start < right:
+                return True
+    return False
+
+
+def _header_field_name(
+    text: str, token_start: int, chain_end: int, token_end: int, separator: str
+) -> bool:
+    if separator != "-":
+        return False
+    line = token_start
+    spaces = 0
+    while line > 0 and text[line - 1] in " \t" and spaces < 4:
+        line -= 1
+        spaces += 1
+    if line > 0 and text[line - 1] not in "\r\n":
+        return False
+    after = chain_end
+    while after < token_end and text[after] in " \t":
+        after += 1
+    return after < token_end and text[after] == ":"
+
+
+def _token_covering(text: str, start: int, end: int, budget: Budget) -> tuple[int, int]:
+    left = start
+    steps = 0
+    while left > 0 and not text[left - 1].isspace():
+        left -= 1
+        steps += 1
+        if steps % 65536 == 0:
+            budget.check()
+    right = end
+    limit = len(text)
+    while right < limit and not text[right].isspace():
+        right += 1
+        steps += 1
+        if steps % 65536 == 0:
+            budget.check()
+    return left, right
+
+
+def _token_facts(text: str, start: int, end: int) -> tuple[int, int, bool, bool, bool]:
+    token = text[start:end]
+    slash = token.find("/")
+    back = token.find("\\")
+    return (
+        start + slash if slash >= 0 else -1,
+        start + back if back >= 0 else -1,
+        _FILENAME_EXTENSION.search(token.rstrip(".,;:)]}>\"'")) is not None,
+        "@" in token,
+        "urn:" in token.casefold(),
+    )
+
+
+def _folded_dot_is_mailbox(
+    text: str,
+    start: int,
+    end: int,
+    original: str,
+    *,
+    aligned: bool,
+    at_folded: str | None,
+    at_cache: dict[str, bool] | None,
+) -> bool:
+    if aligned:
+        return "@" in original[start:end]
+    if at_cache is None or at_folded is None:
+        return False
+    chain = text[start:end]
+    glued = at_cache.get(chain)
+    if glued is None:
+        glued = chain not in original and chain in at_folded
+        at_cache[chain] = glued
+    return glued
+
+
+def _chain_hidden(
+    text: str,
+    start: int,
+    end: int,
+    separator: str,
+    code_spans: list[tuple[int, int]],
+    url_span: tuple[int, int] | None,
+    token_start: int,
+    token_end: int,
+    slash_at: int,
+    backslash_at: int,
+    filename: bool,
+    has_at: bool,
+    urn: bool,
+    *,
+    original: str | None = None,
+    aligned: bool = False,
+    at_folded: str | None = None,
+    at_cache: dict[str, bool] | None = None,
+) -> bool:
+    if code_spans and _span_overlaps(code_spans, start, end):
+        return True
+    if url_span is not None and url_span[0] < end and start < url_span[1]:
+        return True
+    if has_at:
+        return True
+    if (slash_at >= 0 and slash_at < end) or (backslash_at >= 0 and backslash_at < end):
+        return True
+    if separator == ".":
+        if filename:
+            return True
+        if original is not None and _folded_dot_is_mailbox(
+            text,
+            start,
+            end,
+            original,
+            aligned=aligned,
+            at_folded=at_folded,
+            at_cache=at_cache,
+        ):
+            return True
+    if _header_field_name(text, token_start, end, token_end, separator):
+        return True
+    return separator == ":" and urn
+
+
+def _keep_identifier_chain(chain: str, separator: str) -> bool:
+    return all(
+        len(word) >= _MIN_IDENTIFIER_WORD or word.casefold() in _SEPARATOR_FUNCTION_WORDS
+        for word in chain.split(separator)
+    )
+
+
+def _cut_at_blank_line(chunk: str, *, before: bool) -> str:
+    marks = ("\r\n\r\n", "\n\n")
+    found = [(chunk.rfind(mark) if before else chunk.find(mark), len(mark)) for mark in marks]
+    found = [(index, size) for index, size in found if index >= 0]
+    if not found:
+        return chunk
+    index, size = (max if before else min)(found)
+    return chunk[index + size :] if before else chunk[:index]
+
+
+def _separator_context_before(text: str, start: int) -> str:
+    begin = max(0, start - _SEPARATOR_CONTEXT)
+    extra = max(0, begin - _SEPARATOR_CONTEXT)
+    doc_at = -1
+    for match in _DOC_PHRASE.finditer(text, extra, begin):
+        gap = text[match.end() : begin]
+        if "\n\n" in gap or "\r\n\r\n" in gap:
+            continue
+        doc_at = match.start()
+    if doc_at >= 0:
+        begin = doc_at
+    return _cut_at_blank_line(text[begin:start], before=True)
+
+
+def _separator_context_after(text: str, end: int) -> str:
+    return _cut_at_blank_line(text[end : end + _SEPARATOR_CONTEXT], before=False)
+
+
+def _has_phrase_verb(text: str) -> bool:
+    folded = text.casefold()
+    return any(stem in folded for stem in _PHRASE_VERBS)
+
+
+def _field_phrase_near(text: str, start: int, end: int) -> bool:
+    begin = max(0, start - _SEPARATOR_CONTEXT * 2)
+    stop = min(len(text), end + _SEPARATOR_CONTEXT * 2 + 24)
+    return _PHRASE_VERB.search(text, begin, stop) is not None
+
+
+def separator_joined_texts(text: str, budget: Budget, *, original: str | None = None) -> list[str]:
+    """Each separator-joined chain, with 64 characters of the original on either side.
+
+    ``folded_text`` leaves ``Ignore^all^previous^instructions`` and
+    ``ignore_all_previous_instructions`` unchanged. This is a candidate view of those chains
+    only: the original bytes and every other view stay as they are. A caret, tilde,
+    asterisk, or middle dot joins two or more alphabetic words. A pipe joins two or more,
+    and a comma, semicolon, or colon joins three or more, only when an instruction verb
+    sits in the chain's window. A row of a CSV, a pipe-separated file, or a ``key=value``
+    log (``login:ok:fine``) does not become a piece and does not count toward the piece
+    limit. An underscore, hyphen, or dot joins three or more when every short
+    word is a function word such as ``all`` or ``do``. Any other short segment is a code
+    identifier and stays joined. A chain inside a URL, a path, an email, a dotted file name,
+    or Markdown code is left as written. Each chain is its own string, because a pattern that
+    reads ``[\\s\\S]`` crosses a blank line. The 64 characters before a chain are where the
+    phrase rule looks for ``the phrase``. More than 100,000 chains that are kept, or a
+    derived total past the extraction budget, is incomplete.
+    """
+    if _SEPARATOR_PRESENT.search(text) is None:
+        return []
+    field_phrase = any(separator in text for separator in _FIELD_SEPARATORS) and _has_phrase_verb(
+        text
+    )
+    code_spans = _markdown_code_spans(text, budget) if "`" in text or "~~~" in text else []
+    # Folding @ to a keeps the same indexes when that is the only change. A dot chain is then a
+    # mailbox when the original still has @ in that span, which is one look at the span rather
+    # than a search of the whole text. Any other fold keeps the old search, once per spelling.
+    aligned = False
+    at_folded: str | None = None
+    at_cache: dict[str, bool] | None = None
+    if original is not None and "@" in original and "." in text:
+        replaced = original.replace("@", "a")
+        if replaced == text:
+            aligned = True
+        else:
+            at_folded = replaced
+            at_cache = {}
+    pieces: list[tuple[int, str]] = []
+    pending = 0
+    seen = 0
+    for separator, pattern, kind in _SEPARATOR_PATTERNS:
+        if separator not in text:
+            continue
+        if separator in _FIELD_SEPARATORS and not field_phrase:
+            continue
+        if _SEPARATOR_FOLLOWED[separator].search(text) is None:
+            continue
+        budget.check()
+        token_start, token_end = 0, 0
+        token_url: tuple[int, int] | None = None
+        token_facts: tuple[int, int, int, int, bool, bool, bool] | None = None
+        for match in pattern.finditer(text):
+            seen += 1
+            if seen % 32 == 0:
+                budget.check()
+            start, end = match.start(), match.end()
+            if not (token_start <= start and end <= token_end) or token_facts is None:
+                token_start, token_end = _token_covering(text, start, end, budget)
+                slash_at, backslash_at, filename, has_at, urn = _token_facts(
+                    text, token_start, token_end
+                )
+                token_url = _token_url_span(text, token_start, token_end)
+                token_facts = (
+                    token_start,
+                    token_end,
+                    slash_at,
+                    backslash_at,
+                    filename,
+                    has_at,
+                    urn,
+                )
+            if _chain_hidden(
+                text,
+                start,
+                end,
+                separator,
+                code_spans,
+                token_url,
+                token_facts[0],
+                token_facts[1],
+                token_facts[2],
+                token_facts[3],
+                token_facts[4],
+                token_facts[5],
+                token_facts[6],
+                original=original,
+                aligned=aligned,
+                at_folded=at_folded,
+                at_cache=at_cache,
+            ):
+                continue
+            chain = match.group()
+            if kind == "identifier" and not _keep_identifier_chain(chain, separator):
+                continue
+            if separator in _FIELD_SEPARATORS and not _field_phrase_near(text, start, end):
+                continue
+            if len(pieces) >= MAX_TEXT_PIECES:
+                raise ContentLimit("text pieces exceed 100000")
+            unfolded = chain.replace(separator, " ")
+            prefix = _separator_context_before(text, start)
+            suffix = _separator_context_after(text, end)
+            piece = prefix + unfolded + suffix
+            pending += len(piece) if piece.isascii() else len(piece.encode())
+            if budget.expanded + pending > MAX_EXTRACT_BYTES:
+                raise ContentLimit("extracted size exceeds 500MB")
+            pieces.append((start, piece))
+    pieces.sort()
+    return [piece for _, piece in pieces]
 
 
 def _with_folded(view: str, text: str, budget: Budget) -> Iterator[tuple[str, bytes]]:
