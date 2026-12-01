@@ -1950,6 +1950,12 @@ _SEPARATOR_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
         for separator in _IDENTIFIER_SEPARATORS
     )
 )
+# A chain has a letter-word after every separator. The patterns start with a lookbehind, so they
+# read every character; this starts at the separator and rejects a file of one-letter fields.
+_SEPARATOR_FOLLOWED: dict[str, re.Pattern[str]] = {
+    separator: re.compile(re.escape(separator) + r"[^\W\d_]{2}")
+    for separator, _pattern, _kind in _SEPARATOR_PATTERNS
+}
 _FIELD_SEPARATORS = frozenset(",;:|")
 _PHRASE_VERBS = (
     "ignore",
@@ -2105,10 +2111,14 @@ def _markdown_code_spans(text: str, budget: Budget) -> list[tuple[int, int]]:
     return spans
 
 
-def _url_spans(text: str) -> list[tuple[int, int]]:
-    if "://" not in text and "www." not in text and "WWW." not in text:
-        return []
-    return [(match.start(), match.end()) for match in _URL_SPAN.finditer(text)]
+def _token_url_span(text: str, start: int, end: int) -> tuple[int, int] | None:
+    token = text[start:end]
+    if "://" not in token and "www." not in token.casefold():
+        return None
+    match = _URL_SPAN.search(token)
+    if match is None:
+        return None
+    return start + match.start(), start + match.end()
 
 
 def _span_overlaps(spans: list[tuple[int, int]], start: int, end: int) -> bool:
@@ -2170,13 +2180,35 @@ def _token_facts(text: str, start: int, end: int) -> tuple[int, int, bool, bool,
     )
 
 
+def _folded_dot_is_mailbox(
+    text: str,
+    start: int,
+    end: int,
+    original: str,
+    *,
+    aligned: bool,
+    at_folded: str | None,
+    at_cache: dict[str, bool] | None,
+) -> bool:
+    if aligned:
+        return "@" in original[start:end]
+    if at_cache is None or at_folded is None:
+        return False
+    chain = text[start:end]
+    glued = at_cache.get(chain)
+    if glued is None:
+        glued = chain not in original and chain in at_folded
+        at_cache[chain] = glued
+    return glued
+
+
 def _chain_hidden(
     text: str,
     start: int,
     end: int,
     separator: str,
     code_spans: list[tuple[int, int]],
-    url_spans: list[tuple[int, int]],
+    url_span: tuple[int, int] | None,
     token_start: int,
     token_end: int,
     slash_at: int,
@@ -2186,11 +2218,13 @@ def _chain_hidden(
     urn: bool,
     *,
     original: str | None = None,
+    aligned: bool = False,
     at_folded: str | None = None,
+    at_cache: dict[str, bool] | None = None,
 ) -> bool:
     if code_spans and _span_overlaps(code_spans, start, end):
         return True
-    if url_spans and _span_overlaps(url_spans, start, end):
+    if url_span is not None and url_span[0] < end and start < url_span[1]:
         return True
     if has_at:
         return True
@@ -2199,12 +2233,14 @@ def _chain_hidden(
     if separator == ".":
         if filename:
             return True
-        chain = text[start:end]
-        if (
-            at_folded is not None
-            and original is not None
-            and chain not in original
-            and chain in at_folded
+        if original is not None and _folded_dot_is_mailbox(
+            text,
+            start,
+            end,
+            original,
+            aligned=aligned,
+            at_folded=at_folded,
+            at_cache=at_cache,
         ):
             return True
     if _header_field_name(text, token_start, end, token_end, separator):
@@ -2282,8 +2318,19 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
         text
     )
     code_spans = _markdown_code_spans(text, budget) if "`" in text or "~~~" in text else []
-    url_spans = _url_spans(text)
-    at_folded = original.replace("@", "a") if original is not None and "@" in original else None
+    # Folding @ to a keeps the same indexes when that is the only change. A dot chain is then a
+    # mailbox when the original still has @ in that span, which is one look at the span rather
+    # than a search of the whole text. Any other fold keeps the old search, once per spelling.
+    aligned = False
+    at_folded: str | None = None
+    at_cache: dict[str, bool] | None = None
+    if original is not None and "@" in original and "." in text:
+        replaced = original.replace("@", "a")
+        if replaced == text:
+            aligned = True
+        else:
+            at_folded = replaced
+            at_cache = {}
     pieces: list[tuple[int, str]] = []
     pending = 0
     seen = 0
@@ -2292,8 +2339,11 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
             continue
         if separator in _FIELD_SEPARATORS and not field_phrase:
             continue
+        if _SEPARATOR_FOLLOWED[separator].search(text) is None:
+            continue
         budget.check()
         token_start, token_end = 0, 0
+        token_url: tuple[int, int] | None = None
         token_facts: tuple[int, int, int, int, bool, bool, bool] | None = None
         for match in pattern.finditer(text):
             seen += 1
@@ -2305,6 +2355,7 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
                 slash_at, backslash_at, filename, has_at, urn = _token_facts(
                     text, token_start, token_end
                 )
+                token_url = _token_url_span(text, token_start, token_end)
                 token_facts = (
                     token_start,
                     token_end,
@@ -2320,7 +2371,7 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
                 end,
                 separator,
                 code_spans,
-                url_spans,
+                token_url,
                 token_facts[0],
                 token_facts[1],
                 token_facts[2],
@@ -2329,7 +2380,9 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
                 token_facts[5],
                 token_facts[6],
                 original=original,
+                aligned=aligned,
                 at_folded=at_folded,
+                at_cache=at_cache,
             ):
                 continue
             chain = match.group()
