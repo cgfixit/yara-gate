@@ -17,6 +17,7 @@ from yara_gate.content import (
     utf8_xml,
     xml_text,
 )
+from yara_gate.models import Verdict
 from yara_gate.odftext import odf_text_views
 from yara_gate.scanner import scan_bytes
 
@@ -581,6 +582,54 @@ def test_text_box_nesting_past_64_is_incomplete(rules_copy: Path) -> None:
     result = scan_bytes(docx(_nested_boxes(65)), name="a.docx", rules_dir=rules_copy)
     assert result.incomplete_reason == "ooxml region nesting exceeds 64"
     assert result.findings == []
+
+
+def _redlined_paragraph(index: int) -> str:
+    return (
+        "<w:p>"
+        f'<w:r><w:t xml:space="preserve">Clause {index} of the agreement </w:t></w:r>'
+        f'<w:ins w:id="{2 * index}" w:author="A"><w:r><w:t>shall apply </w:t></w:r></w:ins>'
+        f'<w:del w:id="{2 * index + 1}" w:author="A">'
+        "<w:r><w:delText>may apply</w:delText></w:r></w:del>"
+        "<w:r><w:t> to the parties.</w:t></w:r>"
+        "</w:p>"
+    )
+
+
+def test_a_heavily_redlined_document_stays_complete(rules_copy: Path) -> None:
+    # 2,100 paragraphs, each an insertion and a deletion: 4,200 regions. A contract of this
+    # size was incomplete once a count of 4,096 regions ended the scan.
+    document = docx("".join(_redlined_paragraph(index) for index in range(2100)))
+    result = scan_bytes(document, name="contract.docx", rules_dir=rules_copy, policy="default")
+    assert result.incomplete_reason is None
+    assert result.verdict is Verdict.clean
+    assert result.findings == []
+
+
+def test_many_tracked_changes_are_copied_within_the_part() -> None:
+    count = 6000
+    inner = "".join(
+        f'<w:p><w:ins w:id="{index}"><w:r><w:t>word</w:t></w:r></w:ins></w:p>'
+        for index in range(count)
+    )
+    part = word_part(inner).encode()
+    chunks = _regions(part, frozenset({b"ins"}), budget(), nested=False)
+    assert len(chunks) == count
+    assert sum(len(chunk) for chunk in chunks) <= len(part)
+
+
+def test_a_region_flood_past_the_deadline_is_incomplete() -> None:
+    inner = "".join(
+        f'<w:p><w:ins w:id="{index}"><w:r><w:t>x</w:t></w:r></w:ins></w:p>'
+        for index in range(10000)
+    )
+    part = word_part(inner).encode()
+    started = time.perf_counter()
+    with pytest.raises(ContentLimit) as caught:
+        list(ooxml_text_views("word/document.xml", part, Budget(time.monotonic())))
+    assert str(caught.value) == "timeout"
+    # The deadline is already past, so the walk stops on its first check.
+    assert time.perf_counter() - started < 2
 
 
 def test_unclosed_paragraphs_beside_a_text_box_stay_linear() -> None:
