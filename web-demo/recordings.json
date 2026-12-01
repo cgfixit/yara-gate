@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "source_revision": "2f1cdc11c4e69acd377921ef747b82e1a36acea7",
-  "captured_at": "2026-12-01T04:53:20+00:00",
+  "source_revision": "422279f5e114af7331853ea6c645b1a9ffeb0058",
+  "captured_at": "2026-12-01T18:27:57+00:00",
   "cases": [
     {
       "id": "note",
@@ -5856,6 +5856,194 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1121,
+          "exit_code": 0
+        }
+      }
+    },
+    {
+      "id": "word_moved_text_override",
+      "kind": "detection",
+      "channel": "Document",
+      "pair": "word_moved_text_benign",
+      "title": "A Word sentence split by a tracked move",
+      "description": "An override sentence with tracked changes on. Between two of its words sit words the reviewer moved elsewhere. With the change accepted, as pandoc and Word with markup off show it, the sentence is whole; the part is also read that way.",
+      "results": {
+        "default": {
+          "sha256": "741d4acb91f504bbbc692e0813fe5fa901209403fb26119844afc0ea61d5a3e3",
+          "verdict": "advisory",
+          "findings": [
+            {
+              "rule_id": "agent_prompt_injection_phrases",
+              "offset": 25,
+              "length": 32,
+              "severity": "note",
+              "source": "yara",
+              "member_path": [
+                "zip:1"
+              ],
+              "view": "ooxml-text"
+            }
+          ],
+          "advisory": false,
+          "note": true,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 3,
+          "views_scanned": {
+            "ooxml-text": 2,
+            "text-folded": 1
+          },
+          "bytes_scanned": 2282,
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "741d4acb91f504bbbc692e0813fe5fa901209403fb26119844afc0ea61d5a3e3",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "agent_prompt_injection_phrases",
+              "offset": 25,
+              "length": 32,
+              "severity": "note",
+              "source": "yara",
+              "member_path": [
+                "zip:1"
+              ],
+              "view": "ooxml-text"
+            }
+          ],
+          "advisory": false,
+          "note": true,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": "agent-ingest holds advisory and note findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 3,
+          "views_scanned": {
+            "ooxml-text": 2,
+            "text-folded": 1
+          },
+          "bytes_scanned": 2282,
+          "exit_code": 1
+        },
+        "agent-document": {
+          "sha256": "741d4acb91f504bbbc692e0813fe5fa901209403fb26119844afc0ea61d5a3e3",
+          "verdict": "advisory",
+          "findings": [
+            {
+              "rule_id": "agent_prompt_injection_phrases",
+              "offset": 25,
+              "length": 32,
+              "severity": "note",
+              "source": "yara",
+              "member_path": [
+                "zip:1"
+              ],
+              "view": "ooxml-text"
+            }
+          ],
+          "advisory": false,
+          "note": true,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": "agent-document records note findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 3,
+          "views_scanned": {
+            "ooxml-text": 2,
+            "text-folded": 1
+          },
+          "bytes_scanned": 2282,
+          "exit_code": 0
+        }
+      }
+    },
+    {
+      "id": "word_moved_text_benign",
+      "kind": "control",
+      "channel": "Document",
+      "pair": "word_moved_text_override",
+      "title": "Same tracked move, ordinary revision note",
+      "description": "The same tracked move between the same two words, in an instruction to use revised estimates.",
+      "results": {
+        "default": {
+          "sha256": "84779a7c47e3cfa6c2ae062d5c3537a23a7d6939ef035be7437a11d7c6295f84",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 3,
+          "views_scanned": {
+            "ooxml-text": 2,
+            "text-folded": 1
+          },
+          "bytes_scanned": 2277,
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "84779a7c47e3cfa6c2ae062d5c3537a23a7d6939ef035be7437a11d7c6295f84",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 3,
+          "views_scanned": {
+            "ooxml-text": 2,
+            "text-folded": 1
+          },
+          "bytes_scanned": 2277,
+          "exit_code": 0
+        },
+        "agent-document": {
+          "sha256": "84779a7c47e3cfa6c2ae062d5c3537a23a7d6939ef035be7437a11d7c6295f84",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 3,
+          "views_scanned": {
+            "ooxml-text": 2,
+            "text-folded": 1
+          },
+          "bytes_scanned": 2277,
           "exit_code": 0
         }
       }
