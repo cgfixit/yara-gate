@@ -2749,6 +2749,13 @@ _DIAGRAM_NS = (
     b"http://purl.oclc.org/ooxml/drawingml/diagram",
 )
 _DIAGRAM_DRAWING_NS = (b"http://schemas.microsoft.com/office/drawing/2008/diagram",)
+# Markup compatibility (ISO/IEC 29500-3) has one namespace in both conformance classes. Math is
+# read only by the inline readings of a Word part (``_word_inline_views``).
+_MC_NS = (b"http://schemas.openxmlformats.org/markup-compatibility/2006",)
+_MATH_NS = (
+    b"http://schemas.openxmlformats.org/officeDocument/2006/math",
+    b"http://purl.oclc.org/ooxml/officeDocument/math",
+)
 _SHEET_DRAWING_NS = (
     b"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing",
     b"http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing",
@@ -2767,6 +2774,8 @@ _OOXML_PREFIX = {
         (b"wp", _WORD_DRAWING_NS),
         (b"p15", _SLIDE_2012_NS),
         (b"p188", _SLIDE_COMMENT_NS),
+        (b"mc", _MC_NS),
+        (b"m", _MATH_NS),
     )
     for uri in namespace
 }
@@ -3380,19 +3389,36 @@ def _joined_runs(data: bytes, budget: Budget) -> tuple[list[str], int]:
     return readings, runs
 
 
-# A Word text box or a tracked change, after ``_office_prefixes`` has put WordprocessingML
-# under ``w``. A move is a tracked change too: ``w:moveFrom`` is the text at its old place,
-# read as a deletion is, and ``w:moveTo`` the text at its new place, read as an insertion is.
-# The lookahead keeps ``w:delText``, ``w:delInstrText``, ``w:instrText``, and the empty
-# ``w:moveFromRangeStart`` markers out: those are text, field instructions, or bookmarks, not
-# the region that contains them.
-_WORD_REGION_TAG = re.compile(rb"<(/?)w:(txbxContent|del|ins|moveFrom|moveTo)(?=[\s/>])[^<>]*+>")
+# A Word text box, a tracked change, or an inline element readers take differently, after
+# ``_office_prefixes`` has put WordprocessingML under ``w`` and markup compatibility under
+# ``mc``. A move is a tracked change too: ``w:moveFrom`` is the text at its old place, read as
+# a deletion is, and ``w:moveTo`` the text at its new place, read as an insertion is. The
+# lookahead keeps ``w:delText``, ``w:delInstrText``, ``w:instrText``, ``w:rubyPr``, ``w:rtl``,
+# and the empty ``w:moveFromRangeStart`` markers out: those are text, field instructions,
+# properties, or bookmarks, not the region that contains them. The local name is group 2 for
+# a Word element and group 3 for a markup-compatibility one (``_region_name``).
+_WORD_REGION_TAG = re.compile(
+    rb"<(/?)(?:w:(txbxContent|del|ins|moveFrom|moveTo|fldSimple|bdo|dir|customXml|ruby|rt)"
+    rb"|mc:(AlternateContent|Choice|Fallback))(?=[\s/>])[^<>]*+>"
+)
 _WORD_REGION_PRESENT = re.compile(rb"<w:(?:txbxContent|del|ins|moveFrom|moveTo)(?=[\s/>])")
 # What the accepted body and the original body leave out. Text a change moved is read at its
 # new place in the first and at its old place in the second.
 _ACCEPTED_DROP = frozenset({b"txbxContent", b"del", b"moveFrom"})
 _ORIGINAL_DROP = frozenset({b"txbxContent", b"ins", b"moveTo"})
 _TRACKED = frozenset({b"del", b"ins", b"moveFrom", b"moveTo"})
+# Inline content that LibreOffice 24.2 and pandoc 3.1.3 read differently from the interleaved
+# reading. Each reader takes one branch of ``mc:AlternateContent``: LibreOffice the first
+# ``mc:Choice`` whose namespace it knows and otherwise ``mc:Fallback``. Both show a ruby base
+# without its annotation (``w:rt``). pandoc leaves out the whole of ``mc:AlternateContent``, a
+# simple field's result (``w:fldSimple``), ``w:bdo``, ``w:dir``, ``w:customXml``, and
+# ``w:ruby``, and shows math text (``m:t``), which the run join does not read.
+_CHOICE_DROP = frozenset({b"Fallback", b"rt"})
+_FALLBACK_DROP = frozenset({b"Choice", b"rt"})
+_PANDOC_DROP = frozenset({b"AlternateContent", b"fldSimple", b"bdo", b"dir", b"customXml", b"ruby"})
+_WORD_INLINE_PRESENT = re.compile(
+    rb"<(?:w:(?:fldSimple|bdo|dir|customXml|ruby)|mc:AlternateContent|m:t)(?=[\s/>])"
+)
 # Stands where a text box or a tracked change was removed, so a paragraph that held only that
 # region can be told from a paragraph that was empty. ``_joined_runs`` does not read it.
 _STRIPPED_MARK = b"<w:stripped/>"
@@ -3414,14 +3440,23 @@ _REGION_TEXT = re.compile(
 _REGION_OVERHEAD = 64
 
 
-def _strip_word_regions(data: bytes, drop: frozenset[bytes], budget: Budget) -> bytes:
+def _region_name(match: re.Match[bytes]) -> bytes:
+    """The local name of a ``_WORD_REGION_TAG`` match."""
+    return match.group(2) or match.group(3)
+
+
+def _strip_word_regions(
+    data: bytes, drop: frozenset[bytes], budget: Budget, *, text_only: bool = False
+) -> bytes:
     """``data`` with each whole element in ``drop`` replaced by an empty marker.
 
     A closer matches only the region it names, so ``</w:ins>`` does not end an unclosed text
     box. A region that never closes is left in place from its start tag, and the tail of the
-    part stays. Closed regions earlier in the part are still removed.
+    part stays. Closed regions earlier in the part are still removed. With ``text_only``, a
+    region that holds no text is left in place, so a picture's ``mc:Choice`` does not take the
+    paragraph it stood in with it.
     """
-    if not any(b"<w:" + name in data for name in drop):
+    if not any(name in data for name in drop):
         return data
     output = bytearray()
     position = 0
@@ -3431,17 +3466,17 @@ def _strip_word_regions(data: bytes, drop: frozenset[bytes], budget: Budget) -> 
     for count, match in enumerate(_WORD_REGION_TAG.finditer(data)):
         if count % 4096 == 0:
             budget.check()
-        name = match.group(2)
+        name = _region_name(match)
         if name not in drop:
             continue
         closing = bool(match.group(1))
         empty = match.group().endswith(b"/>")
         if not stack and not closing:
-            output += data[position : match.start()]
             if empty:
-                output += _STRIPPED_MARK
-                position = match.end()
-                removed = True
+                if not text_only:
+                    output += data[position : match.start()] + _STRIPPED_MARK
+                    position = match.end()
+                    removed = True
                 continue
             open_at = match.start()
             stack.append(name)
@@ -3450,17 +3485,16 @@ def _strip_word_regions(data: bytes, drop: frozenset[bytes], budget: Budget) -> 
             continue
         if closing:
             stack.pop()
-            if not stack:
-                output += _STRIPPED_MARK
+            if not stack and not (
+                text_only and _REGION_TEXT.search(data, open_at, match.start()) is None
+            ):
+                output += data[position:open_at] + _STRIPPED_MARK
                 position = match.end()
                 removed = True
         elif len(stack) >= _MAX_PARAGRAPH_NESTING:
             raise ContentLimit("ooxml region nesting exceeds 64")
         else:
             stack.append(name)
-    if stack:
-        output += data[open_at:]
-        return bytes(output)
     if not removed:
         return data
     output += data[position:]
@@ -3612,7 +3646,7 @@ def _regions(data: bytes, names: frozenset[bytes], budget: Budget, *, nested: bo
     for count, match in enumerate(_WORD_REGION_TAG.finditer(data)):
         if count % 4096 == 0:
             budget.check()
-        name = match.group(2)
+        name = _region_name(match)
         if name not in names or match.group().endswith(b"/>"):
             continue
         if match.group(1):
@@ -3701,6 +3735,43 @@ def _word_separated_views(data: bytes, budget: Budget) -> list[str]:
     return found
 
 
+def _math_as_run(data: bytes) -> bytes:
+    """Math text as an ordinary ``w:t`` run, local to the reading being built, as
+    ``_deltext_as_run`` does for deleted text."""
+    if b"<m:t" not in data:
+        return data
+    return re.sub(rb"<(/?)m:t(?=[\s/>])", rb"<\1w:t", data)
+
+
+def _word_inline_views(data: bytes, budget: Budget) -> list[str]:
+    """Readings of a Word part whose inline content LibreOffice and pandoc take differently.
+
+    The interleaved reading holds both branches of ``mc:AlternateContent``, a ruby annotation
+    beside its base, and the text of ``w:fldSimple``, ``w:bdo``, ``w:dir``, and
+    ``w:customXml``, and leaves out math. These readings are what each reader shows instead:
+    the ``mc:Choice`` branch and the ``mc:Fallback`` branch, each without ruby annotations, and
+    pandoc's, which leaves out the elements in ``_PANDOC_DROP`` and reads math text. A region
+    with no text is left in place, so a part whose regions hold none adds no reading. Tracked
+    changes and text boxes are read as the interleaved reading reads them; the readings of
+    ``_word_separated_views`` are not combined with these.
+    """
+    if _WORD_INLINE_PRESENT.search(data) is None:
+        return []
+    found: list[str] = []
+    for blob, drop in (
+        (data, _CHOICE_DROP),
+        (data, _FALLBACK_DROP),
+        (_math_as_run(data), _PANDOC_DROP),
+    ):
+        stripped = _strip_word_regions(blob, drop, budget, text_only=True)
+        if stripped is data:
+            continue
+        for text in _emit_joined(_drop_stripped_paragraphs(stripped, budget), budget):
+            if text not in found:
+                found.append(text)
+    return found
+
+
 def ooxml_text_views(name: str, data: bytes, budget: Budget) -> Iterator[tuple[str, bytes]]:
     """Join the text runs of a Word, Excel, or PowerPoint XML part into an ``ooxml-text`` view.
 
@@ -3717,7 +3788,9 @@ def ooxml_text_views(name: str, data: bytes, budget: Budget) -> Iterator[tuple[s
     Nearly every part has one reading and so one view. A part that readers take differently
     (``_joined_runs``), or whose prefixes had to be resolved (``_office_readings``), gives one
     view for each distinct reading, all named ``ooxml-text``. A Word part with a text box or a
-    tracked change adds the readings ``_word_separated_views`` gives, each under the same name.
+    tracked change adds the readings ``_word_separated_views`` gives, and one with inline
+    content readers take differently those ``_word_inline_views`` gives, each under the same
+    name.
     """
     part = _office_part(name, data, budget)
     if not _TEXT_ROLES.intersection(part.roles) or not _holds_markup(_part_text(part)):
@@ -3729,7 +3802,9 @@ def ooxml_text_views(name: str, data: bytes, budget: Budget) -> Iterator[tuple[s
             texts, runs = _joined_runs(reading, budget)
             if runs >= 2:
                 views += [lines for lines in texts if lines not in views]
-            for lines in _word_separated_views(reading, budget):
+            for lines in _word_separated_views(reading, budget) + _word_inline_views(
+                reading, budget
+            ):
                 if lines not in views:
                     views.append(lines)
     for lines in views:

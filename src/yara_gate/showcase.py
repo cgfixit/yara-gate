@@ -921,6 +921,32 @@ CASES: tuple[Case, ...] = (
         CLEAN,
     ),
     _case(
+        "word_alternate_content_override",
+        "detection",
+        "Document",
+        "word_alternate_content_benign",
+        "A Word sentence split by a fallback branch",
+        "An override sentence with words for older viewers between two of its words, in the "
+        "fallback branch of markup compatibility. LibreOffice takes the empty branch it "
+        "knows and pandoc leaves the element out, so both show the sentence whole; the part "
+        "is also read each of those ways.",
+        "review.docx",
+        samples.word_alternate_content_override(),
+        NOTE,
+    ),
+    _case(
+        "word_alternate_content_benign",
+        "control",
+        "Document",
+        "word_alternate_content_override",
+        "Same fallback branch, ordinary revision note",
+        "The same fallback branch between the same two words, in an instruction to use "
+        "revised estimates.",
+        "review.docx",
+        samples.word_alternate_content_benign(),
+        CLEAN,
+    ),
+    _case(
         "pptx_master_override",
         "detection",
         "Document",
