@@ -87,6 +87,20 @@ written: `block ['agent_prompt_injection_phrases'] True`.
 | Focused tests | `pytest tests/test_pool.py` | 4 passed in 10.45 s |
 | Lint and types | `ruff check`, `ruff format --check`, `mypy --strict src scripts` | pass |
 
+## Review findings (Codex, on `63fb274`)
+
+Each was reproduced on `63fb274` before it was fixed, and each fix has a test in
+`tests/test_pool.py` that fails on `63fb274`.
+
+| Finding | Reproduced on `63fb274` | Fix | After |
+| --- | --- | --- | --- |
+| P1: a call interrupted while its worker scans returns that worker to the pool with its reply unread | `SIGALRM` raising `KeyboardInterrupt` 0.3 s into a `default` call; the next call, `agent-ingest` on the same bytes, got `advisory` with `policy=default`: a block reported as an advisory | A worker whose `run` did not return is killed before it is given back; an answer is also refused unless its digest, policy, and path are the call's | `block`, `agent-ingest` |
+| P2: the deadline held only until the reply began to arrive | A frame header written and the body withheld: `run` returned after 2.00 s with a 0.05 s deadline; with no body it never returned | A watchdog timer kills the child at the deadline, so a blocked send or receive ends when the pipe closes; it is joined before the process is reaped | `hard deadline` at 0.05 s |
+| P2: the worker held the last input while receiving the next | `_serve` with the scanner stubbed, 48 MiB jobs, spawn: at 120 to 160 MiB the old loop answered the first and died on the second | The job and its bytes are dropped once scanned, and the result once sent | all three answered at 120 to 160 MiB; both versions pass from 170 MiB |
+| P2: an input over 100 MiB lost the scanner's size-limit record and was hashed in the parent | 100 MiB + 1 byte answered `worker failed` with a computed digest | Such an input gets `scan_bytes`'s own record before any IPC (it returns before hashing or loading rules) | `file exceeds 100MB`, unknown digest, equal to `scan_bytes` |
+
+After the fixes: `pytest tests/test_pool.py`, 7 passed; `probe_scan_pool.py`, 19/19.
+
 ## Limits
 
 - The memory limit is Linux only. macOS accepts `setrlimit` and does not enforce it, and

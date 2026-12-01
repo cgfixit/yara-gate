@@ -39,6 +39,7 @@ from pathlib import Path, PurePosixPath
 from types import TracebackType
 from typing import Any
 
+from yara_gate.content import MAX_FILE_BYTES
 from yara_gate.models import ScanPolicy, ScanResult, result_from_findings
 
 HARD_DEADLINE = "hard deadline"
@@ -88,9 +89,15 @@ def _serve(conn: Connection, rules_dir: Path | None, memory_bytes: int | None) -
         if job is None:
             return
         name, policy, timeout_s, data = job
-        conn.send(
-            scan_bytes(data, name=name, timeout_s=timeout_s, rules_dir=rules_dir, policy=policy)
+        del job
+        result = scan_bytes(
+            data, name=name, timeout_s=timeout_s, rules_dir=rules_dir, policy=policy
         )
+        # Under a memory limit, the next job's bytes arrive while these are still referenced
+        # unless they are dropped first.
+        del data
+        conn.send(result)
+        del result
 
 
 class _Worker:
@@ -126,19 +133,40 @@ class _Worker:
         return parent
 
     def run(self, job: tuple[str, str, int, bytes], seconds: float) -> ScanResult | str:
-        """The worker's answer to ``job``, or why there is none."""
+        """The worker's answer to ``job``, or why there is none.
+
+        A watchdog kills the child ``seconds`` after the job is handed over, so the deadline
+        holds through sending the job and through receiving the whole reply, not only until
+        the reply starts to arrive. Its death closes the pipe and ends a blocked send or
+        receive here."""
         conn = self._conn if self._process is not None else self._start()
-        if conn is None:
+        process = self._process
+        if conn is None or process is None:
             return WORKER_FAILED
+        expired = threading.Event()
+
+        def expire() -> None:
+            expired.set()
+            process.kill()
+
+        watchdog = threading.Timer(seconds, expire)
+        watchdog.daemon = True
+        watchdog.start()
+        answer: object = None
         try:
             conn.send(job)
-            if not conn.poll(seconds):
-                self.stop(kill=True)
-                return HARD_DEADLINE
             answer = conn.recv()
-        except (EOFError, OSError):
+        except Exception:
+            # Any broken reply from the child (EOF, a closed pipe, a bad frame) is a failed scan.
+            answer = None
+        finally:
+            watchdog.cancel()
+            # The watchdog must have finished before this worker's process is reaped, so a
+            # late kill never reaches a reused pid.
+            watchdog.join()
+        if expired.is_set():
             self.stop(kill=True)
-            return WORKER_FAILED
+            return HARD_DEADLINE
         self.scans += 1
         if not isinstance(answer, ScanResult):
             self.stop(kill=True)
@@ -230,19 +258,42 @@ class ScanPool:
         label = PurePosixPath(str(name).replace("\\", "/")).name or "input"
         if self._closed:
             raise PoolClosed("scan pool is closed")
+        if len(payload) > MAX_FILE_BYTES:
+            # The scanner refuses these before hashing or loading rules; its own record (the
+            # size limit, the unknown digest) is returned without sending the bytes anywhere.
+            from yara_gate.scanner import scan_bytes
+
+            return scan_bytes(
+                payload,
+                name=label,
+                timeout_s=self.timeout_s,
+                rules_dir=self.rules_dir,
+                policy=chosen,
+            )
         if not self._room.acquire(blocking=False):
             raise PoolBusy("scan pool is full")
         try:
             worker = self._borrow()
+            answered = False
             try:
                 job = (label, chosen.value, self.timeout_s, payload)
                 answer = worker.run(job, self.kill_after_s)
+                answered = True
             finally:
+                # A call interrupted while the worker scans (KeyboardInterrupt, a signal
+                # handler) leaves a reply in the pipe that the next call would read as its own.
+                if not answered:
+                    worker.stop(kill=True)
                 self._give_back(worker)
         finally:
             self._room.release()
         digest = hashlib.sha256(payload).hexdigest()
-        if isinstance(answer, ScanResult) and answer.sha256 == digest:
+        if (
+            isinstance(answer, ScanResult)
+            and answer.sha256 == digest
+            and answer.policy is chosen
+            and answer.path == label
+        ):
             return answer
         reason = answer if isinstance(answer, str) else WORKER_FAILED
         failed = result_from_findings(

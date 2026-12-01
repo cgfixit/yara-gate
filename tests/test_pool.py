@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import multiprocessing
+import os
+import signal
 import sys
 import threading
 import time
+from multiprocessing.connection import Connection
 from pathlib import Path
 
 import pytest
@@ -63,3 +67,74 @@ def test_a_scan_past_the_memory_limit_is_incomplete(rules_copy: Path) -> None:
         result = pool.scan(sixty, name="big.txt")
         assert result.verdict.value == "incomplete"
         assert pool.scan(_ATTACK, name="a.txt").verdict.value == "advisory"
+
+
+def test_an_oversized_input_gets_the_scanner_size_limit_record(rules_copy: Path) -> None:
+    huge = b"x" * (100 * 1024 * 1024 + 1)
+    with ScanPool(rules_dir=rules_copy, workers=1) as pool:
+        got = pool.scan(huge, name="huge.txt", policy="agent-ingest")
+    want = scan_bytes(huge, name="huge.txt", rules_dir=rules_copy, policy="agent-ingest")
+    assert got.model_dump(exclude=_TIMES) == want.model_dump(exclude=_TIMES)
+    assert got.incomplete_reason == "file exceeds 100MB"
+
+
+@pytest.mark.skipif(not hasattr(signal, "setitimer"), reason="needs a POSIX interval timer")
+def test_an_interrupted_call_does_not_hand_its_reply_to_the_next(rules_copy: Path) -> None:
+    def interrupt(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    data = _ATTACK + b" " + _SLOW
+    with ScanPool(rules_dir=rules_copy, workers=1) as pool:
+        pool.scan(b"warm", name="w.txt")
+        previous = signal.signal(signal.SIGALRM, interrupt)
+        signal.setitimer(signal.ITIMER_REAL, 0.3)
+        try:
+            with pytest.raises(KeyboardInterrupt):
+                pool.scan(data, name="a.txt", policy="default")
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, previous)
+        held = pool.scan(data, name="a.txt", policy="agent-ingest")
+    assert (held.verdict.value, held.policy.value) == ("block", "agent-ingest")
+
+
+class _StoppedChild:
+    """The child process: its death closes its end of the pipe, as a real child's does."""
+
+    def __init__(self, end: Connection) -> None:
+        self.end, self.alive = end, True
+
+    def is_alive(self) -> bool:
+        return self.alive
+
+    def kill(self) -> None:
+        if self.alive:
+            self.alive = False
+            self.end.close()
+
+    def join(self, timeout: float | None = None) -> None:
+        return None
+
+
+def test_the_deadline_holds_while_a_reply_is_half_sent(rules_copy: Path) -> None:
+    pool = ScanPool(rules_dir=rules_copy, workers=1)
+    worker = pool._workers[0]
+    parent, child = multiprocessing.Pipe()
+    worker._process, worker._conn = _StoppedChild(child), parent  # type: ignore[assignment]
+
+    def half_reply() -> None:
+        child.recv()
+        os.write(child.fileno(), (1 << 20).to_bytes(4, "big"))  # a frame header, no body
+
+    threading.Thread(target=half_reply, daemon=True).start()
+    # Run on a thread joined with a timeout, so a deadline that fails to hold fails the test
+    # instead of hanging it.
+    answers: list[object] = []
+    caller = threading.Thread(
+        target=lambda: answers.append(worker.run(("a.txt", "default", 30, b"x"), 0.2)),
+        daemon=True,
+    )
+    caller.start()
+    caller.join(10)
+    assert answers == [HARD_DEADLINE]
+    pool.close()
