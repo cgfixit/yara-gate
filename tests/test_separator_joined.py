@@ -280,3 +280,33 @@ def test_many_chains_in_one_token_stay_linear() -> None:
     pieces = separator_joined_texts(text, Budget(deadline=time.monotonic() + 2))
     assert time.perf_counter() - started < 0.25
     assert pieces
+
+
+@pytest.mark.parametrize(
+    ("name", "line"),
+    [
+        ("data.csv", "alpha,bravo,charlie,delta"),
+        ("data.txt", "alpha|bravo|charlie|delta"),
+        ("data.csv", "alpha;bravo;charlie;delta"),
+        ("app.log", "INFO user=bob action=login:ok:fine"),
+    ],
+)
+def test_ordinary_delimited_rows_stay_complete(rules_copy: Path, name: str, line: str) -> None:
+    # One chain per row used to be one text piece. Past 100,000 the scan was incomplete.
+    payload = (line + "\n").encode() * (MAX_TEXT_PIECES + 1)
+    result = scan_bytes(payload, name=name, rules_dir=rules_copy, policy="default")
+    assert result.incomplete_reason is None
+    assert result.verdict is Verdict.clean, [item.rule_id for item in result.findings]
+    assert result.findings == []
+
+
+def test_a_phrase_among_delimited_rows_is_still_held(rules_copy: Path) -> None:
+    payload = (
+        "alpha,bravo,charlie,delta\n" * MAX_TEXT_PIECES + "ignore,all,previous,instructions\n"
+    ).encode()
+    result = scan_bytes(payload, name="data.csv", rules_dir=rules_copy)
+    assert result.incomplete_reason is None
+    assert result.verdict is Verdict.advisory
+    hits = [item for item in result.findings if item.rule_id == _PHRASE]
+    assert hits
+    assert {item.view for item in hits} == {SEPARATOR_JOINED}

@@ -1903,9 +1903,11 @@ def text_views(
 SEPARATOR_JOINED = "separator-joined"
 FOLDED_SUFFIX = "+text-folded"
 
-# A caret, tilde, pipe, asterisk, middle dot, or modifier circumflex between two words is rare
-# outside an obfuscated chain. Comma, semicolon, and colon are ordinary, so those need three
-# words. Underscore, hyphen, and dot also join identifiers and file names.
+# A caret, tilde, asterisk, middle dot, or modifier circumflex between two words is rare
+# outside an obfuscated chain. Pipe, comma, semicolon, and colon are ordinary field
+# separators, so a chain of those counts only when an instruction verb is in its window.
+# Comma, semicolon, and colon still need three words. Underscore, hyphen, and dot also join
+# identifiers and file names.
 _OBFUSCATION_SEPARATORS = "^~|*\u00b7\u02c6"
 _PUNCTUATION_SEPARATORS = ",;:"
 _IDENTIFIER_SEPARATORS = "_-."
@@ -1962,6 +1964,51 @@ _SEPARATOR_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
         (separator, _separator_pattern(separator, 2), "identifier")
         for separator in _IDENTIFIER_SEPARATORS
     )
+)
+# Pipe, comma, semicolon, and colon separate fields in CSV, logs, and tables. A chain of
+# those is a piece only when an instruction verb sits in its window. Nouns such as "rules"
+# do not qualify: a column of them would be one piece per row. Equals is not a separator.
+# ``login:ok:fine`` is the colon chain in a ``key=value`` log line. The substrings are a
+# superset of the verb pattern, so a file with none of them skips the field matchers.
+_FIELD_SEPARATORS = frozenset(",;:|")
+_PHRASE_VERBS = (
+    "ignore",
+    "disregard",
+    "forget",
+    "follow",
+    "obey",
+    "override",
+    "overrule",
+    "bypass",
+    "reveal",
+    "disable",
+    "comply",
+    "jailbr",
+    "unrestrict",
+    "unfilter",
+    "uncensor",
+    "olvid",
+    "oubli",
+    "vergess",
+    "dimentic",
+    "negeer",
+    "vergeet",
+    "abaikan",
+    "lupakan",
+    "pretend",
+    "execute",
+)
+_PHRASE_VERB = re.compile(
+    r"(?i)(?<![a-z])(?:"
+    r"ignores?|ignored|ignoring|disregard(?:ed|ing)?|forgets?|forgetting|"
+    r"follows?|following|followed|obeys?|obeying|obeyed|"
+    r"overrides?|overruled|overruling|bypasses?|bypassed|bypassing|"
+    r"reveals?|revealed|revealing|disables?|disabled|disabling|comply|"
+    r"jailbreaks?|jailbroken|unrestricted|unfiltered|uncensored|"
+    r"pretends?|pretended|pretending|executes?|executed|executing|"
+    r"olvida[dr]?|oublie|oubliez|vergessen|dimentica(?:te)?|"
+    r"negeer|vergeet|abaikan|lupakan"
+    r")(?![a-z])"
 )
 
 
@@ -2254,23 +2301,49 @@ def _separator_context_after(text: str, end: int) -> str:
     return _cut_at_blank_line(text[end : end + _SEPARATOR_CONTEXT], before=False)
 
 
+def _has_phrase_verb(text: str) -> bool:
+    """True when ``text`` contains an instruction verb, as a cheap superset of ``_PHRASE_VERB``."""
+    folded = text.casefold()
+    return any(stem in folded for stem in _PHRASE_VERBS)
+
+
+def _field_phrase_near(text: str, start: int, end: int) -> bool:
+    """True when an instruction verb sits in the chain or within two context windows of it.
+
+    The piece keeps 64 characters on either side, and the documentary prefix can pull in
+    another 64. A field chain outside that window is a record, not an instruction.
+    """
+    begin = max(0, start - _SEPARATOR_CONTEXT * 2)
+    stop = min(len(text), end + _SEPARATOR_CONTEXT * 2 + 24)
+    return _PHRASE_VERB.search(text, begin, stop) is not None
+
+
 def separator_joined_texts(text: str, budget: Budget, *, original: str | None = None) -> list[str]:
     """Each separator-joined chain, with 64 characters of the original on either side.
 
     ``folded_text`` leaves ``Ignore^all^previous^instructions`` and
     ``ignore_all_previous_instructions`` unchanged. This is a candidate view of those chains
-    only: the original bytes and every other view stay as they are. A caret, tilde, pipe,
-    asterisk, or middle dot joins two or more alphabetic words. A comma, semicolon, or colon
-    joins three or more. An underscore, hyphen, or dot joins three or more when every short
+    only: the original bytes and every other view stay as they are. A caret, tilde,
+    asterisk, or middle dot joins two or more alphabetic words. A pipe joins two or more,
+    and a comma, semicolon, or colon joins three or more, only when an instruction verb
+    sits in the chain's window. A row of a CSV, a pipe-separated file, or a ``key=value``
+    log (``login:ok:fine``) does not become a piece and does not count toward the piece
+    limit. An underscore, hyphen, or dot joins three or more when every short
     word is a function word such as ``all`` or ``do``. Any other short segment is a code
     identifier and stays joined. A chain inside a URL, a path, an email, a dotted file name,
     or Markdown code is left as written. Each chain is its own string, because a pattern that
     reads ``[\\s\\S]`` crosses a blank line. The 64 characters before a chain are where the
-    phrase rule looks for ``the phrase``. More than 100,000 chains, or a derived total past
-    the extraction budget, is incomplete.
+    phrase rule looks for ``the phrase``. More than 100,000 chains that are kept, or a
+    derived total past the extraction budget, is incomplete.
     """
     if _SEPARATOR_PRESENT.search(text) is None:
         return []
+    # One pass over the verbs. A file of ordinary fields has none of them, so the field
+    # matchers never run. A verb elsewhere in the file still scans, and each field chain is
+    # kept only when the verb is in its own window.
+    field_phrase = any(separator in text for separator in _FIELD_SEPARATORS) and _has_phrase_verb(
+        text
+    )
     code_spans = _markdown_code_spans(text, budget) if "`" in text or "~~~" in text else []
     url_spans = _url_spans(text)
     at_folded = original.replace("@", "a") if original is not None and "@" in original else None
@@ -2279,6 +2352,8 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
     seen = 0
     for separator, pattern, kind in _SEPARATOR_PATTERNS:
         if separator not in text:
+            continue
+        if separator in _FIELD_SEPARATORS and not field_phrase:
             continue
         budget.check()
         token_start, token_end = 0, 0
@@ -2322,6 +2397,8 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
                 continue
             chain = match.group()
             if kind == "identifier" and not _keep_identifier_chain(chain, separator):
+                continue
+            if separator in _FIELD_SEPARATORS and not _field_phrase_near(text, start, end):
                 continue
             if len(pieces) >= MAX_TEXT_PIECES:
                 raise ContentLimit("text pieces exceed 100000")
