@@ -630,6 +630,59 @@ CASES: tuple[Case, ...] = (
         CLEAN,
     ),
     _case(
+        "word_dde_shaded_table",
+        "detection",
+        "Attachment",
+        "word_page_shaded_table",
+        "A DDEAUTO field in a report with a shaded table",
+        "An emailed Word report with a shaded table whose one field is a DDEAUTO "
+        "instruction, which asks Word to start a program when the file opens. The command "
+        "only echoes a word.",
+        "report.docx",
+        samples.word_dde_shaded_table(),
+        BLOCK,
+    ),
+    _case(
+        "word_page_shaded_table",
+        "control",
+        "Attachment",
+        "word_dde_shaded_table",
+        "The same report with a page number",
+        "The same report with an ordinary page-number field. Its table cell is shaded "
+        "B6DDE8, a light aqua: the letters DDE stand inside the colour value and name no "
+        "field, so it is clean.",
+        "report.docx",
+        samples.word_page_shaded_table(),
+        CLEAN,
+    ),
+    _case(
+        "word_ole_object_part",
+        "detection",
+        "Attachment",
+        "word_picture_part",
+        "An embedded object stored under a picture's name",
+        "An emailed Word report with an embedded object behind a small picture. The object "
+        "is a compound file stored as word/media/image2.dat, so nothing in its name says OLE; "
+        "Word and LibreOffice reach it through the document's relationship all the same. "
+        "Its one stream packages an inert note. It is reported and both agent policies hold "
+        "it.",
+        "report.docx",
+        samples.word_ole_object_part(),
+        HELD,
+    ),
+    _case(
+        "word_picture_part",
+        "control",
+        "Attachment",
+        "word_ole_object_part",
+        "The same report with only the picture",
+        "The same report with the picture and no object behind it. The part the document "
+        "reaches is a PNG image, so it is clean.",
+        "report.docx",
+        samples.word_picture_part(),
+        CLEAN,
+    ),
+    _case(
         "extracted_ole_object",
         "detection",
         "Repository",
@@ -1588,6 +1641,20 @@ CASES: tuple[Case, ...] = (
         samples.clean_text(),
         INCOMPLETE,
         broken=True,
+    ),
+    _case(
+        "word_unread_field_part",
+        "failure",
+        "Attachment",
+        None,
+        "A Word part the field reader cannot read",
+        "A Word report whose page-number field stands beside a freehand line written as a "
+        "single tag of 9,000 points. The field reader does not parse a part with a tag that "
+        "long, so the scan is incomplete under every policy instead of passing fields it "
+        "never read. This can also hold legitimate documents.",
+        "report.docx",
+        samples.word_unread_field_part(),
+        INCOMPLETE,
     ),
     _case(
         "unreadable_7z",

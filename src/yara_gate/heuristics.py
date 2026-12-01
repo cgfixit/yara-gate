@@ -62,8 +62,11 @@ def heuristic_findings(
     data: bytes,
     objects: PdfObjectLookup | None = None,
     check: Callable[[], None] | None = None,
+    *,
+    package: bool = False,
 ) -> tuple[list[Finding], str | None]:
-    """Structural findings and an incomplete reason; ``check`` enforces the scan deadline."""
+    """Structural findings and an incomplete reason; ``check`` enforces the scan deadline.
+    ``package`` says the unit is a member of a zip that lists ``[Content_Types].xml``."""
     findings = pdf_findings(data, objects, check)
     findings.extend(embedded_findings(data, check))
     pickled, pickle_error = pickle_reduce_findings(data, check)
@@ -71,7 +74,8 @@ def heuristic_findings(
     findings.extend(model_header_findings(path, data))
     keras, keras_error = keras_config_findings(path, data, check)
     findings.extend(keras)
-    findings.extend(ooxml_structure_findings(path, data, check))
+    structure, field_error = ooxml_structure_findings(path, data, check, package=package)
+    findings.extend(structure)
     mcp, mcp_error = mcp_tool_findings(path, data, check)
     findings.extend(mcp)
     office, error = office_findings(path, data)
@@ -85,6 +89,8 @@ def heuristic_findings(
         error = pickle_error
     if error is None:
         error = mcp_error
+    if error is None:
+        error = field_error
     return findings, error
 
 
@@ -1375,41 +1381,63 @@ def _keras_unsafe(node: dict[object, object]) -> bool:
 
 
 def ooxml_structure_findings(
-    path: Path, data: bytes, check: Callable[[], None] | None = None
-) -> list[Finding]:
+    path: Path,
+    data: bytes,
+    check: Callable[[], None] | None = None,
+    *,
+    package: bool = False,
+) -> tuple[list[Finding], str | None]:
+    """Structural findings for an OOXML unit, and ``FIELD_UNREAD`` when the unit declares a
+    WordprocessingML namespace and ``dde_field`` could not read its fields. ``package`` says
+    the unit is a member of a zip that lists ``[Content_Types].xml``."""
     name = path.as_posix().lower()
     findings: list[Finding] = []
-    if name.endswith("vbaproject.bin"):
+    vba = name.endswith("vbaproject.bin")
+    if vba:
         findings.append(_block("heuristic_ooxml_vba"))
-    # An OLE object is a compound file that a package keeps in an ``embeddings`` folder, or
-    # that an extractor dropped loose. A text file outside that folder whose name says
-    # ``oleobject`` (LibreOffice's own menu and toolbar files) embeds nothing.
-    if "oleobject" in name and ("embeddings" in name.split("/")[:-1] or sniff(data) != "text"):
+    # An OLE object is a compound file a package holds. An office suite reaches it through the
+    # relationship its document names, whatever the part is called and wherever it lies, so
+    # inside a package the bytes decide: Word itself stores an embedded legacy workbook as
+    # ``Microsoft_Office_Excel_97-2003_Worksheet1.xls``. Outside one the name does, for a
+    # compound file an extractor dropped loose and for anything in an ``embeddings`` folder. A
+    # text file elsewhere whose name says ``oleobject`` (LibreOffice's own menu and toolbar
+    # files) embeds nothing.
+    if (package and not vba and data.startswith(OLE)) or (
+        "oleobject" in name and ("embeddings" in name.split("/")[:-1] or sniff(data) != "text")
+    ):
         findings.append(_advisory("heuristic_ooxml_oleobject"))
     # Each field's instruction is read (``dde_field``), which holds a DDE field whose bytes the
     # test below does not see: a Strict, UTF-16, or character-referenced part names no
     # transitional address.
     field = dde_field(data, check)
+    unread = field is None
+    # A field only the reader sees (small letters, a character reference, a split type) is
+    # seen by nothing in a part it did not read, so that scan cannot say the part is clean.
+    error = FIELD_UNREAD if unread and _declares_word(_field_head(data)) else None
     if b"http://schemas.openxmlformats.org" not in data:
         if field:
             findings.append(_block("heuristic_ooxml_dde"))
-        return findings
+        return findings, error
     if b"altChunk" in data:
         findings.append(_advisory("heuristic_ooxml_altchunk"))
     # Word reads a field instruction from an XML part, and an XML part opens with a tag after an
     # optional byte order mark and white space. Text that opens with anything else, such as a
     # DDE detector's own source, is not a part Word can read. A container is still read whole:
     # a stored zip holds its parts' bytes, and the namespace address can stand in one part and
-    # the field in another.
+    # the field in another. Where ``dde_field`` read the unit, DDE counts as a word: the letters
+    # inside a longer run (a table shaded ``B6DDE8``, a revision id, ``ADDENDUM``) name no
+    # field type. A unit it did not read keeps the letters anywhere.
     if field or (
-        b"DDE" in data
+        (b"DDE" in data if unread else _DDE_BYTES.search(data) is not None)
         and (b"instrText" in data or b"fldChar" in data)
         and (data.lstrip(_BEFORE_XML_PART)[:1] == b"<" or sniff(data) != "text")
     ):
         findings.append(_block("heuristic_ooxml_dde"))
-    return findings
+    return findings, error
 
 
+# The incomplete reason for a Word part whose fields were not read.
+FIELD_UNREAD = "word field part unread"
 # A UTF-8 byte order mark and white space, which may stand before a part's first tag.
 _BEFORE_XML_PART = b"\xef\xbb\xbf \t\r\n"
 _WORD_NAMESPACES = frozenset(
@@ -1424,6 +1452,18 @@ _DDE_TYPE = re.compile(r"[\s ]*+dde(?:auto)?(?![0-9A-Za-z_])", re.IGNORECASE)
 # DDE or DDEAUTO as a word anywhere in an instruction, for a field whose type is a nested
 # field's result.
 _DDE_WORD = re.compile(r"(?<![0-9A-Za-z_])dde(?:auto)?(?![0-9A-Za-z_])", re.IGNORECASE)
+# The same word in a part's bytes, for the byte test: ``DDE`` in capitals as that test has
+# always read it, ``AUTO`` in any case. The letters lead the pattern so the search can skip
+# to them; what stands before them is tested after.
+_DDE_BYTES = re.compile(rb"DDE(?<![0-9A-Za-z_]DDE)(?:[Aa][Uu][Tt][Oo])?(?![0-9A-Za-z_])")
+# A namespace declaration that names WordprocessingML, or whose value holds a reference that
+# could spell it. A prefix holds no colon and nothing here gives back what it took, so a unit
+# made of ``xmlns:`` repeated is read once, not once per repeat.
+_WORD_NAME = b"|".join(re.escape(name.encode()) for name in sorted(_WORD_NAMESPACES))
+_WORD_DECLARED = re.compile(
+    rb"""xmlns(?::[^\s=<>"':]*+)?\s*+=\s*+(?:"(?:[^"<&]*+&|(?:%b)")|'(?:[^'<&]*+&|(?:%b)'))"""
+    % (_WORD_NAME, _WORD_NAME)
+)
 _FIELD_MAX_DEPTH = 64
 _FIELD_MAX_TEXT = 1 << 20
 # How much of a field's instruction, nested ones included, is kept to look for the word in.
@@ -1452,6 +1492,22 @@ class _Field:
     written: bool = False
 
 
+def _field_head(data: bytes) -> bytes:
+    """A part's bytes as the byte tests read them: UTF-16 transcoded to UTF-8."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff") or data[:4] in (b"<\x00?\x00", b"\x00<\x00?"):
+        big = data[:2] == b"\xfe\xff" or data[:1] == b"\x00"
+        head = data.decode("utf-16-be" if big else "utf-16-le", "replace").encode("utf-8")
+        return head.removeprefix(b"\xef\xbb\xbf")
+    return data
+
+
+def _declares_word(head: bytes) -> bool:
+    """Whether a unit could bind a prefix to WordprocessingML: a declaration that names it or
+    is written through a reference, or a DOCTYPE that defines entities or attribute defaults.
+    Without one, no element in the unit is a Word field, whatever the unit mentions."""
+    return _WORD_DECLARED.search(head) is not None or b"<!ENTITY" in head or b"<!ATTLIST" in head
+
+
 def dde_field(data: bytes, check: Callable[[], None] | None = None) -> bool | None:
     """Whether an XML part holds a Word field whose type is DDE or DDEAUTO.
 
@@ -1467,11 +1523,7 @@ def dde_field(data: bytes, check: Callable[[], None] | None = None) -> bool | No
     than the reader follows, is over 16 MiB, or holds a tag over 64 KiB: the byte test
     decides those.
     """
-    head = data
-    if data[:2] in (b"\xff\xfe", b"\xfe\xff") or data[:4] in (b"<\x00?\x00", b"\x00<\x00?"):
-        big = data[:2] == b"\xfe\xff" or data[:1] == b"\x00"
-        head = data.decode("utf-16-be" if big else "utf-16-le", "replace").encode("utf-8")
-        head = head.removeprefix(b"\xef\xbb\xbf")
+    head = _field_head(data)
     if head.lstrip(_BEFORE_XML_PART)[:1] != b"<" or (
         b"instrText" not in head and b"fldSimple" not in head
     ):

@@ -891,6 +891,19 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             zipped("word/document.xml", b"<w:document/>"),
         ),
         (
+            # Inside a package the bytes decide, not the name: a compound file stored as a
+            # picture's part is an OLE object. The same file in a zip that lists no
+            # [Content_Types].xml is one attachment beside another.
+            "heuristic_ooxml_oleobject",
+            _stored_zip(
+                (
+                    ("[Content_Types].xml", b"<Types/>"),
+                    ("word/media/image2.dat", _vba_project_ole()),
+                )
+            ),
+            _stored_zip((("notes.txt", b"minutes"), ("word/media/image2.dat", _vba_project_ole()))),
+        ),
+        (
             # A compound file outside an embeddings folder is still an OLE object; a text
             # file named like LibreOffice's own popup menu is not.
             "heuristic_ooxml_oleobject",
@@ -970,6 +983,24 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
                 ).encode("utf-16-le"),
             ),
         ),
+        # The byte test reads DDE as a word. A quoted type is held by that test alone; the
+        # letters inside a shading colour, a revision id, or a longer word name no field.
+        (
+            "heuristic_ooxml_dde",
+            zipped(
+                "word/document.xml",
+                docx_xml + b'<w:shd w:fill="B6DDE8"/><w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+                b"<w:r><w:instrText> &quot;DDEAUTO&quot; inert inert </w:instrText></w:r>"
+                b'<w:r><w:fldChar w:fldCharType="end"/></w:r></w:document>',
+            ),
+            zipped(
+                "word/document.xml",
+                docx_xml + b'<w:shd w:fill="B6DDE8"/><w:p w:rsidR="00DDE4A1"><w:r><w:t>ADDENDUM'
+                b'</w:t></w:r></w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+                b"<w:r><w:instrText> PAGE </w:instrText></w:r>"
+                b'<w:r><w:fldChar w:fldCharType="end"/></w:r></w:document>',
+            ),
+        ),
         # A stored zip holds its parts' bytes. In a Strict document the namespace address in
         # [Content_Types].xml and the field in document.xml meet only in the outer file.
         (
@@ -998,7 +1029,12 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             "heuristic_ooxml_dde",
             zipped(
                 "word/document.xml",
-                b"\xef\xbb\xbf\r\n  " + docx_xml + b"<w:instrText>DDE</w:instrText>",
+                # No declaration: one after white space is not well-formed, and a part the field
+                # reader cannot parse is an incomplete scan. The type is QUOTE, so the byte
+                # test alone holds this.
+                b"\xef\xbb\xbf\r\n  " + docx_xml.partition(b"?>")[2] + b"<w:r><w:fldChar "
+                b'w:fldCharType="begin"/></w:r><w:r><w:instrText> QUOTE DDE </w:instrText></w:r>'
+                b'<w:r><w:fldChar w:fldCharType="end"/></w:r></w:document>',
             ),
             _deflated(
                 "tools/msodde.py",

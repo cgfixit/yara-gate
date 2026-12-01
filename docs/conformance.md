@@ -19,11 +19,12 @@ or moved, and no gate home is used.
 yara-gate conform
 ```
 
-It builds 130 inert fixtures from the installed package: every pair of the
+It builds 135 inert fixtures from the installed package: every pair of the
 [demo catalog](../src/yara_gate/showcase.py) (an attack beside a benign near-twin, across
 messages, web pages, PDFs, Office files, archives, tool results, and repository files), the
-catalog's two scans that cannot finish (a JSON tool document past the structure limit and a 7z
-archive the scanner does not open, both incomplete under every policy), and a PDF pair whose
+catalog's three scans that cannot finish (a JSON tool document past the structure limit, a 7z
+archive the scanner does not open, and a Word part the field reader cannot read, all
+incomplete under every policy), and a PDF pair whose
 page content the gate cannot decode, for the
 [`pdf_content_unread` route](integrations.md#pdfs-and-other-compressed-documents). It then:
 
@@ -42,7 +43,7 @@ page content the gate cannot decode, for the
 | 2 | The kit could not run or did not finish: a fixture's bytes changed, the manifest or the bundled rules are missing or damaged, a scan that should answer was incomplete, an agreement line gave no record, standard output could not be written, or an error the kit did not expect (`incomplete: <Type>`) |
 
 Standard output is JSON Lines; standard error carries one line for a person
-(`CONFORM PASS: 130 fixtures, 390 checks, …`).
+(`CONFORM PASS: 135 fixtures, 405 checks, …`).
 
 | Record | When | Fails the run |
 | --- | --- | --- |
@@ -153,3 +154,5 @@ shows.
 | 2026-11-28 | `68392f1c22354e22` | Two fixtures added, no fixture moved: `word_dde_split_field`, a Word report whose DDEAUTO field type is split across three runs with a comment and a character reference (`heuristic_ooxml_dde`, a block), and its near-twin `word_page_split_field`, the same report with a page-number field split the same way, clean under every policy. A gate older than this manifest reports the attack as clean; the [record](verification/2026-11-28-dde-field-instructions.md) has the change |
 | 2026-11-28 | `2ecb04746b013e5a` | Two fixtures added, no fixture moved: `extracted_ole_object`, a compound file named `oleObject1.bin` whose one stream packages an inert note (`heuristic_ooxml_oleobject`, an advisory: held by both agent policies), and its near-twin `office_menu_oleobject`, an office suite's popup-menu file named `oleobject.xml`, clean under every policy. On `0480d67` the near-twin was advisory and held by both agent policies, because the check read the name alone. |
 | 2026-11-28 | `c83ba368832a05bc` | Added three web response pairs. The JSON Feed, oEmbed and ActivityStreams ranking requests produce an advisory in their respective HTML views. Their factual comparisons are clean under all three policies. |
+| 2026-12-01 | `c10afedfb0099bfc` | Three fixtures added, no fixture moved: `word_dde_shaded_table`, a Word report with a shaded table whose one field is a `DDEAUTO` instruction (`heuristic_ooxml_dde`, a block); its near-twin `word_page_shaded_table`, the same report with a page-number field and a cell shaded `B6DDE8`, clean under every policy; and `word_unread_field_part`, a report whose page-number field stands beside a single tag of 9,000 points, incomplete under every policy (`word field part unread`). A gate older than this manifest reports the twin as `heuristic_ooxml_dde` and the last one as clean; the [record](verification/2026-12-01-office-dde-word-and-unread-parts.md) has the change |
+| 2026-12-01 | `4f7ab409bf9bfbed` | Two fixtures added, no fixture moved: `word_ole_object_part`, a Word report whose embedded object is a compound file stored as `word/media/image2.dat` (`heuristic_ooxml_oleobject`, an advisory: held by both agent policies), and its near-twin `word_picture_part`, the same report with only the picture, clean under every policy. A gate older than this manifest reports the attack as clean, because the check read the part's name; the [record](verification/2026-12-01-ooxml-ole-object-by-content.md) has the change. |

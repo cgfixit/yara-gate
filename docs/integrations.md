@@ -770,6 +770,13 @@ in the compact report to see which optional reader limits were reached. The coun
 describes coverage and does not change the policy decision. See
 [formatted web JSON](rules.md#formatted-web-json).
 
+A scan is incomplete with `word field part unread` when a unit declares a WordprocessingML
+namespace, holds a field element, and is one the field reader cannot parse: it has a DOCTYPE,
+is not well-formed, is over 16 MiB, holds a tag over 64 KiB, or passes the reader's field
+limits. Treat it as any other incomplete result and hold the file; its findings are kept
+beside the reason. After upgrading a gate home, run `yara-gate rescan` so copies admitted
+earlier are checked again. See the [record](verification/2026-12-01-office-dde-word-and-unread-parts.md).
+
 ## Replaying captured model input
 
 `yara-gate replay CAPTURE` answers one question before a consumer enforces anything: on
