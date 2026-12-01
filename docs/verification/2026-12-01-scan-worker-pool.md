@@ -99,7 +99,13 @@ Each was reproduced on `63fb274` before it was fixed, and each fix has a test in
 | P2: the worker held the last input while receiving the next | `_serve` with the scanner stubbed, 48 MiB jobs, spawn: at 120 to 160 MiB the old loop answered the first and died on the second | The job and its bytes are dropped once scanned, and the result once sent | all three answered at 120 to 160 MiB; both versions pass from 170 MiB |
 | P2: an input over 100 MiB lost the scanner's size-limit record and was hashed in the parent | 100 MiB + 1 byte answered `worker failed` with a computed digest | Such an input gets `scan_bytes`'s own record before any IPC (it returns before hashing or loading rules) | `file exceeds 100MB`, unknown digest, equal to `scan_bytes` |
 
-After the fixes: `pytest tests/test_pool.py`, 7 passed; `probe_scan_pool.py`, 19/19.
+| P2 (security review): the parent copied the whole input before the room and size checks | A one-worker pool with no waiting room, one scan running: refusing a 100 MiB `memoryview` took 105 ms and peaked at 100 MiB in the parent; a 300 MiB `bytearray` peaked at 302 MiB | The size is read from a `memoryview` and the room taken before any copy; an oversized input is answered from its first `MAX_FILE_BYTES + 1` bytes, the most `scan_bytes` reads | `PoolBusy` in 0 ms with 0 MiB copied; the 300 MiB input peaks at 102 MiB |
+
+The deadline finding of the security review (a 101 MiB send held the caller past a 1 ms
+deadline) is covered by the two fixes above: the watchdog includes the send, and an input
+over the limit is never sent.
+
+After the fixes: `pytest tests/test_pool.py`, 8 passed; `probe_scan_pool.py`, 19/19.
 
 ## Limits
 

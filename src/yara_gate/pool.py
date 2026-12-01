@@ -100,6 +100,13 @@ def _serve(conn: Connection, rules_dir: Path | None, memory_bytes: int | None) -
         del result
 
 
+def _first_bytes(view: memoryview, count: int) -> bytes:
+    """The first ``count`` bytes of ``view``, copying no more than that when it is contiguous."""
+    if view.c_contiguous:
+        return bytes(view.cast("B")[:count])
+    return view.tobytes()[:count]
+
+
 class _Worker:
     """One child process and its end of the pipe. Started when first needed, and again after
     it is stopped, so a worker the pool killed is never handed another job."""
@@ -253,18 +260,22 @@ class ScanPool:
         """
         if not isinstance(data, bytes | bytearray | memoryview):
             raise TypeError("ScanPool.scan needs bytes")
-        payload = bytes(data)
         chosen = ScanPolicy(policy)
         label = PurePosixPath(str(name).replace("\\", "/")).name or "input"
         if self._closed:
             raise PoolClosed("scan pool is closed")
-        if len(payload) > MAX_FILE_BYTES:
-            # The scanner refuses these before hashing or loading rules; its own record (the
-            # size limit, the unknown digest) is returned without sending the bytes anywhere.
+        # Nothing is copied before the size and the room are known: the caller's bytes are
+        # untrusted, and a full pool or an oversized input must not cost the service a copy.
+        view = memoryview(data)
+        if view.nbytes > MAX_FILE_BYTES:
+            # The scanner refuses these before hashing or loading rules, and reads no more
+            # than ``MAX_FILE_BYTES + 1`` of them; its own record (the size limit, the unknown
+            # digest) is returned without sending the bytes anywhere.
             from yara_gate.scanner import scan_bytes
 
+            head = data if type(data) is bytes else _first_bytes(view, MAX_FILE_BYTES + 1)
             return scan_bytes(
-                payload,
+                head,
                 name=label,
                 timeout_s=self.timeout_s,
                 rules_dir=self.rules_dir,
@@ -273,6 +284,7 @@ class ScanPool:
         if not self._room.acquire(blocking=False):
             raise PoolBusy("scan pool is full")
         try:
+            payload = bytes(view)
             worker = self._borrow()
             answered = False
             try:

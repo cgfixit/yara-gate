@@ -8,6 +8,7 @@ import signal
 import sys
 import threading
 import time
+import tracemalloc
 from multiprocessing.connection import Connection
 from pathlib import Path
 
@@ -138,3 +139,30 @@ def test_the_deadline_holds_while_a_reply_is_half_sent(rules_copy: Path) -> None
     caller.join(10)
     assert answers == [HARD_DEADLINE]
     pool.close()
+
+
+def test_a_full_pool_refuses_without_copying_and_an_oversized_copy_is_capped(
+    rules_copy: Path,
+) -> None:
+    pool = ScanPool(rules_dir=rules_copy, workers=1, max_pending=0)
+    pool.scan(b"warm", name="w.txt")
+    running = threading.Thread(target=pool.scan, args=(_SLOW * 3,), kwargs={"name": "b.txt"})
+    running.start()
+    time.sleep(0.3)
+    body = memoryview(bytearray(64 << 20))
+    huge = bytearray(200 << 20)
+    # Each peak is measured above what was in use just before the call: the copy it made.
+    tracemalloc.start()
+    with pytest.raises(PoolBusy):
+        pool.scan(body, name="a.txt")
+    refused_peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    running.join()
+    tracemalloc.start()
+    result = pool.scan(huge, name="huge.txt")
+    oversized_peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    pool.close()
+    assert refused_peak < 1 << 20
+    assert result.incomplete_reason == "file exceeds 100MB"
+    assert oversized_peak < (100 << 20) + (8 << 20)
