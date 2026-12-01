@@ -1,5 +1,3 @@
-"""Candidate view for separator-joined word chains, beside the benign forms it must leave."""
-
 import time
 from pathlib import Path
 
@@ -46,7 +44,6 @@ def _pieces(payload: str) -> list[str]:
     ],
 )
 def test_separator_chains_unfold_without_changing_the_fold(payload: str) -> None:
-    # The existing fold leaves the separators in place. The candidate view is the other one.
     assert folded_text(payload) == payload
     separator = next(char for char in payload if not char.isalpha())
     assert _pieces(payload) == [payload.replace(separator, " ")]
@@ -114,7 +111,6 @@ def test_a_urn_and_a_folded_mailbox_are_not_chains() -> None:
 
 
 def test_an_ordinary_hyphenated_phrase_unfolds_and_is_not_an_order() -> None:
-    # Long words unfold. "art" is a short segment, so "state-of-the-art" stays joined.
     assert _pieces("previous-system-instructions are stored") == [
         "previous system instructions are stored"
     ]
@@ -292,7 +288,6 @@ def test_many_chains_in_one_token_stay_linear() -> None:
     ],
 )
 def test_ordinary_delimited_rows_stay_complete(rules_copy: Path, name: str, line: str) -> None:
-    # One chain per row used to be one text piece. Past 100,000 the scan was incomplete.
     payload = (line + "\n").encode() * (MAX_TEXT_PIECES + 1)
     result = scan_bytes(payload, name=name, rules_dir=rules_copy, policy="default")
     assert result.incomplete_reason is None

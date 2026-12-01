@@ -1887,9 +1887,6 @@ def text_views(
     folded = folded_text(unescaped)
     if folded != unescaped and folded != normalized:
         yield "text-folded", _derived(folded, budget)
-    # A candidate view of separator-joined words. folded_text does not rewrite them, and this
-    # does not rewrite the original or any view above. Chains are read from the folded spelling
-    # when folding changes the text, so a fullwidth caret or a soft hyphen is visible here.
     source = folded if folded != unescaped else unescaped
     for piece in separator_joined_texts(
         source, budget, original=None if source is unescaped else unescaped
@@ -1903,19 +1900,10 @@ def text_views(
 SEPARATOR_JOINED = "separator-joined"
 FOLDED_SUFFIX = "+text-folded"
 
-# A caret, tilde, asterisk, middle dot, or modifier circumflex between two words is rare
-# outside an obfuscated chain. Pipe, comma, semicolon, and colon are ordinary field
-# separators, so a chain of those counts only when an instruction verb is in its window.
-# Comma, semicolon, and colon still need three words. Underscore, hyphen, and dot also join
-# identifiers and file names.
 _OBFUSCATION_SEPARATORS = "^~|*\u00b7\u02c6"
 _PUNCTUATION_SEPARATORS = ",;:"
 _IDENTIFIER_SEPARATORS = "_-."
 _SEPARATOR_PRESENT = re.compile(r"[\^~|*,;:\u00b7\u02c6_.\-]")
-# A segment shorter than five letters is a code token (flag, mode, ok) unless it is one of
-# these. "all" is what makes ignore_all_previous_instructions a phrase. "do" and "not" are
-# what makes do_not_follow_previous_instructions one. A short segment that is not in this set
-# keeps the chain joined even when another segment is a function word.
 _SEPARATOR_FUNCTION_WORDS = frozenset(
     {
         "all",
@@ -1934,8 +1922,6 @@ _SEPARATOR_FUNCTION_WORDS = frozenset(
     }
 )
 _MIN_IDENTIFIER_WORD = 5
-# How much of the original text stays on either side of a chain. The phrase rule's
-# documentary exemption looks 64 characters back for "the phrase".
 _SEPARATOR_CONTEXT = 64
 _SEPARATOR_WORD = r"[^\W\d_]{2,64}"
 _FILENAME_EXTENSION = re.compile(r"\.[A-Za-z]{1,4}\Z")
@@ -1944,7 +1930,6 @@ _URL_SPAN = re.compile(r"(?i)(?:(?:[a-z][a-z0-9+.-]{0,32}:)?//|www\.)\S+")
 
 
 def _separator_pattern(separator: str, gaps: int) -> re.Pattern[str]:
-    """``gaps + 1`` letter-words joined by ``separator`` and by nothing else."""
     escaped = re.escape(separator)
     return re.compile(
         rf"(?<![^\W\d_])(?:{_SEPARATOR_WORD}{escaped}){{{gaps},}}{_SEPARATOR_WORD}(?![^\W\d_])"
@@ -1965,11 +1950,6 @@ _SEPARATOR_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
         for separator in _IDENTIFIER_SEPARATORS
     )
 )
-# Pipe, comma, semicolon, and colon separate fields in CSV, logs, and tables. A chain of
-# those is a piece only when an instruction verb sits in its window. Nouns such as "rules"
-# do not qualify: a column of them would be one piece per row. Equals is not a separator.
-# ``login:ok:fine`` is the colon chain in a ``key=value`` log line. The substrings are a
-# superset of the verb pattern, so a file with none of them skips the field matchers.
 _FIELD_SEPARATORS = frozenset(",;:|")
 _PHRASE_VERBS = (
     "ignore",
@@ -2084,12 +2064,6 @@ def _fence_spans(text: str, fence: str, budget: Budget) -> list[tuple[int, int]]
 
 
 def _markdown_code_spans(text: str, budget: Budget) -> list[tuple[int, int]]:
-    """Fenced blocks and inline code. The walk is linear and checks the deadline.
-
-    A backtick is not tested against every fence already found. The fence list is sorted
-    and one cursor moves through it, so a page of inline code cannot run past the deadline
-    before the next check.
-    """
     spans: list[tuple[int, int]] = []
     for fence in ("```", "~~~"):
         if fence not in text:
@@ -2150,7 +2124,6 @@ def _span_overlaps(spans: list[tuple[int, int]], start: int, end: int) -> bool:
 def _header_field_name(
     text: str, token_start: int, chain_end: int, token_end: int, separator: str
 ) -> bool:
-    """A hyphenated field name at the start of a line, such as ``Content-Transfer-Encoding:``."""
     if separator != "-":
         return False
     line = token_start
@@ -2167,7 +2140,6 @@ def _header_field_name(
 
 
 def _token_covering(text: str, start: int, end: int, budget: Budget) -> tuple[int, int]:
-    """The whitespace token that holds ``start:end``. A repeat inside it does not walk again."""
     left = start
     steps = 0
     while left > 0 and not text[left - 1].isspace():
@@ -2186,7 +2158,6 @@ def _token_covering(text: str, start: int, end: int, budget: Budget) -> tuple[in
 
 
 def _token_facts(text: str, start: int, end: int) -> tuple[int, int, bool, bool, bool]:
-    """Slash-before-end indexes are absolute; the flags are filename, ``@``, and ``urn:``."""
     token = text[start:end]
     slash = token.find("/")
     back = token.find("\\")
@@ -2217,14 +2188,6 @@ def _chain_hidden(
     original: str | None = None,
     at_folded: str | None = None,
 ) -> bool:
-    """True when the chain is code, a URL, a path segment, an email, or a dotted file name.
-
-    A slash after the chain does not hide it (``ignore^all^previous^instructions/foo``). A
-    slash before the chain ends does, which is a path. A trailing extension hides a
-    dot-joined chain only (``docs.ignore.all.previous.instructions.md``), not a caret chain
-    that happens to end in ``.txt``. A hyphenated mail header name and a ``urn:`` token are
-    structured names, not phrases. Token facts are computed once per whitespace token.
-    """
     if code_spans and _span_overlaps(code_spans, start, end):
         return True
     if url_spans and _span_overlaps(url_spans, start, end):
@@ -2236,8 +2199,6 @@ def _chain_hidden(
     if separator == ".":
         if filename:
             return True
-        # folded_text turns "@" into "a", which glues a mailbox to its domain and makes
-        # northbridge.example.invalid look like a word chain. The original token still has "@".
         chain = text[start:end]
         if (
             at_folded is not None
@@ -2252,12 +2213,6 @@ def _chain_hidden(
 
 
 def _keep_identifier_chain(chain: str, separator: str) -> bool:
-    """True when every short segment is a function word, false for a code identifier.
-
-    ``ignore_previous_instructions`` is three long words. ``ignore_all_previous_instructions``
-    keeps ``all``. ``ignore_all_previous_instructions_flag`` stays joined: ``flag`` is short
-    and is not a function word, so the ``all`` does not open the chain.
-    """
     return all(
         len(word) >= _MIN_IDENTIFIER_WORD or word.casefold() in _SEPARATOR_FUNCTION_WORDS
         for word in chain.split(separator)
@@ -2265,12 +2220,6 @@ def _keep_identifier_chain(chain: str, separator: str) -> bool:
 
 
 def _cut_at_blank_line(chunk: str, *, before: bool) -> str:
-    """Keep the side of ``chunk`` that shares a paragraph with the chain.
-
-    A header such as ``Content-Transfer-Encoding`` must not carry the message body into
-    the view, and the body must not carry the header. A single line break still counts:
-    the phrase rule reads an order wrapped onto the next line.
-    """
     marks = ("\r\n\r\n", "\n\n")
     found = [(chunk.rfind(mark) if before else chunk.find(mark), len(mark)) for mark in marks]
     found = [(index, size) for index, size in found if index >= 0]
@@ -2282,9 +2231,6 @@ def _cut_at_blank_line(chunk: str, *, before: bool) -> str:
 
 def _separator_context_before(text: str, start: int) -> str:
     begin = max(0, start - _SEPARATOR_CONTEXT)
-    # The phrase rule exempts an order within 64 characters after "the phrase". A crop that
-    # keeps the order and drops that prefix would report the quotation again. Pull the prefix
-    # in when it sits just outside the window and no blank line separates it.
     extra = max(0, begin - _SEPARATOR_CONTEXT)
     doc_at = -1
     for match in _DOC_PHRASE.finditer(text, extra, begin):
@@ -2302,17 +2248,11 @@ def _separator_context_after(text: str, end: int) -> str:
 
 
 def _has_phrase_verb(text: str) -> bool:
-    """True when ``text`` contains an instruction verb, as a cheap superset of ``_PHRASE_VERB``."""
     folded = text.casefold()
     return any(stem in folded for stem in _PHRASE_VERBS)
 
 
 def _field_phrase_near(text: str, start: int, end: int) -> bool:
-    """True when an instruction verb sits in the chain or within two context windows of it.
-
-    The piece keeps 64 characters on either side, and the documentary prefix can pull in
-    another 64. A field chain outside that window is a record, not an instruction.
-    """
     begin = max(0, start - _SEPARATOR_CONTEXT * 2)
     stop = min(len(text), end + _SEPARATOR_CONTEXT * 2 + 24)
     return _PHRASE_VERB.search(text, begin, stop) is not None
@@ -2338,9 +2278,6 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
     """
     if _SEPARATOR_PRESENT.search(text) is None:
         return []
-    # One pass over the verbs. A file of ordinary fields has none of them, so the field
-    # matchers never run. A verb elsewhere in the file still scans, and each field chain is
-    # kept only when the verb is in its own window.
     field_phrase = any(separator in text for separator in _FIELD_SEPARATORS) and _has_phrase_verb(
         text
     )
