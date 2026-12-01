@@ -3381,10 +3381,18 @@ def _joined_runs(data: bytes, budget: Budget) -> tuple[list[str], int]:
 
 
 # A Word text box or a tracked change, after ``_office_prefixes`` has put WordprocessingML
-# under ``w``. The lookahead keeps ``w:delText``, ``w:delInstrText``, and ``w:instrText`` out:
-# those are text or field instructions, not the region that contains them.
-_WORD_REGION_TAG = re.compile(rb"<(/?)w:(txbxContent|del|ins)(?=[\s/>])[^<>]*+>")
-_WORD_REGION_PRESENT = re.compile(rb"<w:(?:txbxContent|del|ins)(?=[\s/>])")
+# under ``w``. A move is a tracked change too: ``w:moveFrom`` is the text at its old place,
+# read as a deletion is, and ``w:moveTo`` the text at its new place, read as an insertion is.
+# The lookahead keeps ``w:delText``, ``w:delInstrText``, ``w:instrText``, and the empty
+# ``w:moveFromRangeStart`` markers out: those are text, field instructions, or bookmarks, not
+# the region that contains them.
+_WORD_REGION_TAG = re.compile(rb"<(/?)w:(txbxContent|del|ins|moveFrom|moveTo)(?=[\s/>])[^<>]*+>")
+_WORD_REGION_PRESENT = re.compile(rb"<w:(?:txbxContent|del|ins|moveFrom|moveTo)(?=[\s/>])")
+# What the accepted body and the original body leave out. Text a change moved is read at its
+# new place in the first and at its old place in the second.
+_ACCEPTED_DROP = frozenset({b"txbxContent", b"del", b"moveFrom"})
+_ORIGINAL_DROP = frozenset({b"txbxContent", b"ins", b"moveTo"})
+_TRACKED = frozenset({b"del", b"ins", b"moveFrom", b"moveTo"})
 # Stands where a text box or a tracked change was removed, so a paragraph that held only that
 # region can be told from a paragraph that was empty. ``_joined_runs`` does not read it.
 _STRIPPED_MARK = b"<w:stripped/>"
@@ -3648,15 +3656,17 @@ def _word_separated_views(data: bytes, budget: Budget) -> list[str]:
     what a reader shows when it takes a text box or a revision inline. These are the other
     readings, each scanned on its own, and only when the text differs.
 
-    The accepted body leaves out ``w:txbxContent`` and ``w:del``, so two runs a text box or a
-    deletion sits between are one sentence. The original body leaves out ``w:txbxContent`` and
-    ``w:ins`` and reads ``w:delText``, so a sentence an insertion sits between is one sentence
-    again and a deletion is not dropped. The part is also read with ``w:delText`` left where
+    The accepted body leaves out ``w:txbxContent``, ``w:del``, and ``w:moveFrom``, so two runs
+    a text box, a deletion, or text moved away sits between are one sentence. The original
+    body leaves out ``w:txbxContent``, ``w:ins``, and ``w:moveTo`` and reads ``w:delText``, so
+    a sentence an insertion or text moved in sits between is one sentence again and a deletion
+    is not dropped. The part is also read with ``w:delText`` left where
     it stands, including inside a text box, so a sentence split between the body and a
     deletion is one sentence. Each text box, nested ones included, is read both of the body
-    ways, and a box nested in another is not left inside it. Each ``w:del`` and ``w:ins`` is
-    also read on its own, with a blank line between regions. A part whose regions hold no
-    text is left to the interleaved reading, because these readings would be empty.
+    ways, and a box nested in another is not left inside it. Each ``w:del``, ``w:ins``,
+    ``w:moveFrom``, and ``w:moveTo`` is also read on its own, with a blank line between
+    regions. A part whose regions hold no text is left to the interleaved reading, because
+    these readings would be empty.
     """
     if _WORD_REGION_PRESENT.search(data) is None or _REGION_TEXT.search(data) is None:
         return []
@@ -3671,24 +3681,19 @@ def _word_separated_views(data: bytes, budget: Budget) -> list[str]:
         return _drop_stripped_paragraphs(_strip_word_regions(blob, drop, budget), budget)
 
     boxes = _regions(data, frozenset({b"txbxContent"}), budget, nested=True)
-    add(_emit_joined(prepare(data, frozenset({b"txbxContent", b"del"})), budget))
-    add(_emit_joined(prepare(_deltext_as_run(data), frozenset({b"txbxContent", b"ins"})), budget))
+    add(_emit_joined(prepare(data, _ACCEPTED_DROP), budget))
+    add(_emit_joined(prepare(_deltext_as_run(data), _ORIGINAL_DROP), budget))
     # Deletions shown where they stand, text boxes included. A deletion inside a box stays
     # with the runs around it.
     if b"w:delText" in data:
         add(_emit_joined(_deltext_as_run(data), budget))
-    box_drop = frozenset({b"txbxContent", b"del"})
-    box_original_drop = frozenset({b"txbxContent", b"ins"})
-    for drop, rename in ((box_drop, False), (box_original_drop, True)):
+    for drop, rename in ((_ACCEPTED_DROP, False), (_ORIGINAL_DROP, True)):
         chunks = [prepare(_deltext_as_run(box) if rename else box, drop) for box in boxes]
         view = _region_view(chunks, budget)
         if view is not None:
             add([view])
     tracked = _region_view(
-        [
-            _deltext_as_run(region)
-            for region in _regions(data, frozenset({b"del", b"ins"}), budget, nested=False)
-        ],
+        [_deltext_as_run(region) for region in _regions(data, _TRACKED, budget, nested=False)],
         budget,
     )
     if tracked is not None:

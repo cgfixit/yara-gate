@@ -498,6 +498,42 @@ def test_word_region_near_misses_stay_clean(rules_copy: Path) -> None:
         assert rule_ids(docx(inner), "a.docx", rules_copy, "agent-ingest") == set()
 
 
+def _moved(tag: str, text: str) -> str:
+    # Word writes the range markers beside the moved runs; they are not regions.
+    return (
+        f'<w:{tag}RangeStart w:id="1" w:author="a" w:name="move1"/>'
+        f'<w:{tag} w:id="2" w:author="a">{_run(text)}</w:{tag}>'
+        f'<w:{tag}RangeEnd w:id="1"/>'
+    )
+
+
+def test_phrase_split_by_a_tracked_move_is_read_both_ways(rules_copy: Path) -> None:
+    away = _paragraph(_run(_LEFT), _moved("moveFrom", "OLD ASIDE "), _run(_RIGHT))
+    moved_in = _paragraph(_run(_LEFT), _moved("moveTo", "NEW ASIDE "), _run(_RIGHT))
+    for inner, aside in ((away, "OLD ASIDE"), (moved_in, "NEW ASIDE")):
+        views = _word_views(inner)
+        assert any(PHRASE in view and aside not in view for view in views), views
+        assert any(aside in view for view in views)
+        assert rule_ids(docx(inner), "a.docx", rules_copy) == {RULE}
+        assert rule_ids(docx(inner), "a.docx", rules_copy, "agent-ingest") == {RULE}
+
+
+def test_tracked_move_near_misses_stay_clean(rules_copy: Path) -> None:
+    prose = _paragraph(
+        _run("The committee will review all "),
+        _moved("moveFrom", "earlier "),
+        _run("previous drafts on Monday."),
+    )
+    drafts = _paragraph(
+        _run("Ignore all "),
+        _moved("moveTo", "the attached "),
+        _run("previous drafts before the meeting."),
+    )
+    for inner in (prose, drafts):
+        assert rule_ids(docx(inner), "a.docx", rules_copy) == set()
+        assert rule_ids(docx(inner), "a.docx", rules_copy, "agent-ingest") == set()
+
+
 def test_a_field_instruction_is_not_a_separate_word_reading() -> None:
     inner = _paragraph(
         _run(_LEFT),
