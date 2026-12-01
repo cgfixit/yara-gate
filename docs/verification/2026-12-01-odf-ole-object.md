@@ -83,11 +83,14 @@ That corpus is biased toward edge cases; it is a sample, not a rate.
 | Rule pairs | `docs/verification/check_rule_pairs.py` | `rule pairs passed (121 rules)`; the new pair is a manifest package against a `mimetype`-only zip |
 | Library, CLI, encodings | `docs/research/probe_rule_coverage.py --verify` | passed, no failures |
 | Benign corpus | `docs/verification/measure_precision.py --fail-over` | unchanged: default 1/328, both agent policies 4/328, all in `windows/` |
-| Detection gaps, worst case, rule lint, match cap | `probe_detection_gaps.py --verify`, `check_worst_case_timing.py`, `lint_rules.py`, `probe_match_cap.py` | running; filled in when they finish |
+| Known gaps | `docs/research/probe_detection_gaps.py --verify` | exit 0 |
+| Worst case | `docs/verification/check_worst_case_timing.py` | `PASS: 109 adversarial inputs, each exactly 4 MiB` |
+| Rule lint | `docs/verification/lint_rules.py` | `local rules compiled and linted (89)` |
+| Match cap | `docs/research/probe_match_cap.py` | `3635 flooded texts over 84 rules ... 0 with a cap blind spot, 0 fail` |
 | Conformance | `uv run yara-gate conform` | `CONFORM PASS: 141 fixtures, 423 checks, 0 changed verdicts, 0 changed findings` |
 | Cost | 4 MiB of `object-ole` elements holding PNG base64, `agent-ingest` | 1.44 s branch, 1.28 s base, with other scans running |
 
-**Differential.** Running; filled in when it finishes.
+**Differential.** 6,157 files scanned under all three policies with the base and the branch source, comparing verdict, incomplete reason, and each finding's rule id, severity, view, member path, offset, and length: the 3,456 files of the [inline-content record](2026-12-01-word-inline-content.md), LibreOffice's 1,549 Word test files, and the 1,208 OpenDocument files above (16 listed files had been removed since the list was made). **12 scans changed, the 12 packages the count above found**, each by an added `heuristic_odf_oleobject` and nothing else: 11 from clean to advisory / block / block, and `tdf169979.odp`, already held, with the finding added. No finding was removed, and the 87 incomplete scans are the same in both. No Word, PowerPoint, Excel, or installed file changed.
 
 ## Demo and Pages
 
