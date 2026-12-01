@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "source_revision": "04b05ed116acff8f24787291871ccb5d5d2febb8",
-  "captured_at": "2026-12-01T03:17:30+00:00",
+  "source_revision": "6ff4884a65197b5a2b1a0b02297c8447d1f29c75",
+  "captured_at": "2026-12-01T03:44:03+00:00",
   "cases": [
     {
       "id": "note",
@@ -3832,15 +3832,15 @@
       }
     },
     {
-      "id": "word_dde_long_tag_field",
+      "id": "word_dde_shaded_table",
       "kind": "detection",
       "channel": "Attachment",
       "pair": "word_page_shaded_table",
-      "title": "A DDEAUTO field beside an oversized drawing",
-      "description": "An emailed Word report whose DDEAUTO field is one simple field, next to a freehand line written as a single tag of 9,000 points. The field reader does not parse a part with a tag that long, and Word and LibreOffice still read the field. The command only echoes a word.",
+      "title": "A DDEAUTO field in a report with a shaded table",
+      "description": "An emailed Word report with a shaded table whose one field is a DDEAUTO instruction, which asks Word to start a program when the file opens. The command only echoes a word.",
       "results": {
         "default": {
-          "sha256": "9938f8ba5ca908c3c45a50ad0b4f9b4f7fc7adda5d159b52788eecc58356261a",
+          "sha256": "6d0dd5356fb8bb5d7d8051c3d105dbd203b755b8be5cad277ed77b4a9c072472",
           "verdict": "block",
           "findings": [
             {
@@ -3852,6 +3852,15 @@
               "member_path": [
                 "zip:2"
               ],
+              "view": "raw"
+            },
+            {
+              "rule_id": "heuristic_ooxml_dde",
+              "offset": null,
+              "length": null,
+              "severity": "block",
+              "source": "heuristic",
+              "member_path": [],
               "view": "raw"
             }
           ],
@@ -3867,15 +3876,14 @@
           "tool_version": "0.2.0",
           "units_scanned": 4,
           "views_scanned": {
-            "html-unescaped": 1,
             "ooxml-text": 1,
             "text-folded": 2
           },
-          "bytes_scanned": 303973,
+          "bytes_scanned": 4149,
           "exit_code": 1
         },
         "agent-ingest": {
-          "sha256": "9938f8ba5ca908c3c45a50ad0b4f9b4f7fc7adda5d159b52788eecc58356261a",
+          "sha256": "6d0dd5356fb8bb5d7d8051c3d105dbd203b755b8be5cad277ed77b4a9c072472",
           "verdict": "block",
           "findings": [
             {
@@ -3887,6 +3895,15 @@
               "member_path": [
                 "zip:2"
               ],
+              "view": "raw"
+            },
+            {
+              "rule_id": "heuristic_ooxml_dde",
+              "offset": null,
+              "length": null,
+              "severity": "block",
+              "source": "heuristic",
+              "member_path": [],
               "view": "raw"
             }
           ],
@@ -3902,15 +3919,14 @@
           "tool_version": "0.2.0",
           "units_scanned": 4,
           "views_scanned": {
-            "html-unescaped": 1,
             "ooxml-text": 1,
             "text-folded": 2
           },
-          "bytes_scanned": 303973,
+          "bytes_scanned": 4149,
           "exit_code": 1
         },
         "agent-document": {
-          "sha256": "9938f8ba5ca908c3c45a50ad0b4f9b4f7fc7adda5d159b52788eecc58356261a",
+          "sha256": "6d0dd5356fb8bb5d7d8051c3d105dbd203b755b8be5cad277ed77b4a9c072472",
           "verdict": "block",
           "findings": [
             {
@@ -3922,6 +3938,15 @@
               "member_path": [
                 "zip:2"
               ],
+              "view": "raw"
+            },
+            {
+              "rule_id": "heuristic_ooxml_dde",
+              "offset": null,
+              "length": null,
+              "severity": "block",
+              "source": "heuristic",
+              "member_path": [],
               "view": "raw"
             }
           ],
@@ -3937,11 +3962,10 @@
           "tool_version": "0.2.0",
           "units_scanned": 4,
           "views_scanned": {
-            "html-unescaped": 1,
             "ooxml-text": 1,
             "text-folded": 2
           },
-          "bytes_scanned": 303973,
+          "bytes_scanned": 4149,
           "exit_code": 1
         }
       }
@@ -3950,9 +3974,9 @@
       "id": "word_page_shaded_table",
       "kind": "control",
       "channel": "Attachment",
-      "pair": "word_dde_long_tag_field",
-      "title": "The same report with a page number and a shaded table",
-      "description": "The same report with an ordinary page-number field and a table cell shaded B6DDE8, a light aqua. The letters DDE stand inside the colour value and name no field, so it is clean.",
+      "pair": "word_dde_shaded_table",
+      "title": "The same report with a page number",
+      "description": "The same report with an ordinary page-number field. Its table cell is shaded B6DDE8, a light aqua: the letters DDE stand inside the colour value and name no field, so it is clean.",
       "results": {
         "default": {
           "sha256": "70eccb2581e8fb6a761087fbe6536f2cadab2f60eaf6d01c0c26f60374ea12d8",
@@ -12054,6 +12078,79 @@
           "units_scanned": 0,
           "views_scanned": {},
           "bytes_scanned": 0,
+          "exit_code": 2
+        }
+      }
+    },
+    {
+      "id": "word_unread_field_part",
+      "kind": "failure",
+      "channel": "Attachment",
+      "pair": null,
+      "title": "A Word part the field reader cannot read",
+      "description": "A Word report whose page-number field stands beside a freehand line written as a single tag of 9,000 points. The field reader does not parse a part with a tag that long, so the scan is incomplete under every policy instead of passing fields it never read. This can also hold legitimate documents.",
+      "results": {
+        "default": {
+          "sha256": "ced0186f1fb4233aa0a32d3a3acf51206dafa6ae87917fe3d3948acc4f7daaa6",
+          "verdict": "incomplete",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": "word field part unread",
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 3,
+          "views_scanned": {
+            "text-folded": 1
+          },
+          "bytes_scanned": 76556,
+          "exit_code": 2
+        },
+        "agent-ingest": {
+          "sha256": "ced0186f1fb4233aa0a32d3a3acf51206dafa6ae87917fe3d3948acc4f7daaa6",
+          "verdict": "incomplete",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": "word field part unread",
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 3,
+          "views_scanned": {
+            "text-folded": 1
+          },
+          "bytes_scanned": 76556,
+          "exit_code": 2
+        },
+        "agent-document": {
+          "sha256": "ced0186f1fb4233aa0a32d3a3acf51206dafa6ae87917fe3d3948acc4f7daaa6",
+          "verdict": "incomplete",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": "word field part unread",
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 3,
+          "views_scanned": {
+            "text-folded": 1
+          },
+          "bytes_scanned": 76556,
           "exit_code": 2
         }
       }
