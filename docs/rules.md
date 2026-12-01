@@ -713,8 +713,14 @@ interleaved reading and adds further ones: the body without text boxes, deletion
 moved away (`w:moveFrom`), the body without text boxes, insertions, or text moved in
 (`w:moveTo`, so `w:delText` is read), each text box on its own, and each tracked region on
 its own with a blank line between regions. A paragraph that holds a
-line break keeps it, so two breaks around a text box stay a blank line. Field, math, and
-symbol runs are still read one way only. More than 64 nested text boxes
+line break keeps it, so two breaks around a text box stay a blank line. A Word part with
+inline content readers take differently adds three more: the `mc:Choice` branch of
+`mc:AlternateContent` and its `mc:Fallback` branch, each without ruby annotations (`w:rt`),
+which is how LibreOffice reads them, and pandoc's reading, which leaves out
+`mc:AlternateContent`, `w:fldSimple`, `w:bdo`, `w:dir`, `w:customXml`, and `w:ruby` and reads
+math text (`m:t`). These are not combined with the text-box and tracked-change readings, and a
+region with no text is left in place. Complex fields and `w:sym` are read one way. More than
+64 nested text boxes
 or tracked changes makes the scan incomplete. A region with no text is not copied, and a
 part that holds no text skips those readings. Each copied region is charged to the shared
 extraction budget as it closes, its bytes plus a small overhead, and the copies stay within

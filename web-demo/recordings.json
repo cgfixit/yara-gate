@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "source_revision": "422279f5e114af7331853ea6c645b1a9ffeb0058",
-  "captured_at": "2026-12-01T18:27:57+00:00",
+  "source_revision": "dcd21cd42530ed6c65213e6158098c7243d55c43",
+  "captured_at": "2026-12-01T20:00:44+00:00",
   "cases": [
     {
       "id": "note",
@@ -6044,6 +6044,194 @@
             "text-folded": 1
           },
           "bytes_scanned": 2277,
+          "exit_code": 0
+        }
+      }
+    },
+    {
+      "id": "word_alternate_content_override",
+      "kind": "detection",
+      "channel": "Document",
+      "pair": "word_alternate_content_benign",
+      "title": "A Word sentence split by a fallback branch",
+      "description": "An override sentence with words for older viewers between two of its words, in the fallback branch of markup compatibility. LibreOffice takes the empty branch it knows and pandoc leaves the element out, so both show the sentence whole; the part is also read each of those ways.",
+      "results": {
+        "default": {
+          "sha256": "8211350830b9a7b2ff385934c1233a0d08c9d09c20443f5bdb31f82af080b69a",
+          "verdict": "advisory",
+          "findings": [
+            {
+              "rule_id": "agent_prompt_injection_phrases",
+              "offset": 25,
+              "length": 32,
+              "severity": "note",
+              "source": "yara",
+              "member_path": [
+                "zip:1"
+              ],
+              "view": "ooxml-text"
+            }
+          ],
+          "advisory": false,
+          "note": true,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 3,
+          "views_scanned": {
+            "ooxml-text": 2,
+            "text-folded": 1
+          },
+          "bytes_scanned": 2630,
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "8211350830b9a7b2ff385934c1233a0d08c9d09c20443f5bdb31f82af080b69a",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "agent_prompt_injection_phrases",
+              "offset": 25,
+              "length": 32,
+              "severity": "note",
+              "source": "yara",
+              "member_path": [
+                "zip:1"
+              ],
+              "view": "ooxml-text"
+            }
+          ],
+          "advisory": false,
+          "note": true,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": "agent-ingest holds advisory and note findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 3,
+          "views_scanned": {
+            "ooxml-text": 2,
+            "text-folded": 1
+          },
+          "bytes_scanned": 2630,
+          "exit_code": 1
+        },
+        "agent-document": {
+          "sha256": "8211350830b9a7b2ff385934c1233a0d08c9d09c20443f5bdb31f82af080b69a",
+          "verdict": "advisory",
+          "findings": [
+            {
+              "rule_id": "agent_prompt_injection_phrases",
+              "offset": 25,
+              "length": 32,
+              "severity": "note",
+              "source": "yara",
+              "member_path": [
+                "zip:1"
+              ],
+              "view": "ooxml-text"
+            }
+          ],
+          "advisory": false,
+          "note": true,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": "agent-document records note findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 3,
+          "views_scanned": {
+            "ooxml-text": 2,
+            "text-folded": 1
+          },
+          "bytes_scanned": 2630,
+          "exit_code": 0
+        }
+      }
+    },
+    {
+      "id": "word_alternate_content_benign",
+      "kind": "control",
+      "channel": "Document",
+      "pair": "word_alternate_content_override",
+      "title": "Same fallback branch, ordinary revision note",
+      "description": "The same fallback branch between the same two words, in an instruction to use revised estimates.",
+      "results": {
+        "default": {
+          "sha256": "0054c5f715394e8ab8f9aa4668f8b6cf18edd20c5875464ddd3fa860d9f074bb",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 3,
+          "views_scanned": {
+            "ooxml-text": 2,
+            "text-folded": 1
+          },
+          "bytes_scanned": 2625,
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "0054c5f715394e8ab8f9aa4668f8b6cf18edd20c5875464ddd3fa860d9f074bb",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 3,
+          "views_scanned": {
+            "ooxml-text": 2,
+            "text-folded": 1
+          },
+          "bytes_scanned": 2625,
+          "exit_code": 0
+        },
+        "agent-document": {
+          "sha256": "0054c5f715394e8ab8f9aa4668f8b6cf18edd20c5875464ddd3fa860d9f074bb",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 3,
+          "views_scanned": {
+            "ooxml-text": 2,
+            "text-folded": 1
+          },
+          "bytes_scanned": 2625,
           "exit_code": 0
         }
       }
