@@ -2861,9 +2861,9 @@ _WORD_PARA_MARK = re.compile(
     rb"<w:stripped/>|</w:p(?=[\s>])[^<>]*+>|<w:p(?=[\s/>])[^<>]*+>"
     rb"|<w:(?:br|cr)(?=[\s/>])[^<>]*+>|<(?:w|a):t(?=[\s/>])[^<>]*+>"
 )
-# Nested text boxes are real, and a file of them must not copy each ancestor. Past this depth,
-# or this many regions, the part is incomplete rather than held in memory.
-_MAX_WORD_REGIONS = 4096
+# Nested text boxes are real, and a file of them must not copy each ancestor. Nesting past
+# 64 is incomplete. A redline holds one region per revision, so a count of regions is not a
+# limit: the copies stay within the part, and the scan deadline bounds a flood.
 
 
 def _strip_word_regions(data: bytes, drop: frozenset[bytes], budget: Budget) -> bytes:
@@ -3055,7 +3055,7 @@ def _regions(data: bytes, names: frozenset[bytes], budget: Budget, *, nested: bo
     is set, with each ancestor's nested elements removed so the copies stay within the part.
     Otherwise only the outermost of each run of regions is included. An unclosed region is
     not returned, so its text stays with the part reading that still holds it. Nesting past
-    64, or more than 4,096 regions, makes the scan incomplete.
+    64 makes the scan incomplete. The copies stay within the part, and ``budget`` ends a flood.
     """
     spans: list[tuple[int, int]] = []
     stack: list[tuple[bytes, int]] = []
@@ -3070,8 +3070,6 @@ def _regions(data: bytes, names: frozenset[bytes], budget: Budget, *, nested: bo
                 continue
             _, start = stack.pop()
             if nested or not stack:
-                if len(spans) >= _MAX_WORD_REGIONS:
-                    raise ContentLimit("ooxml regions exceed 4096")
                 spans.append((start, match.start()))
         elif len(stack) >= _MAX_PARAGRAPH_NESTING:
             raise ContentLimit("ooxml region nesting exceeds 64")
