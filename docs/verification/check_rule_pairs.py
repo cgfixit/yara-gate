@@ -891,6 +891,19 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             zipped("word/document.xml", b"<w:document/>"),
         ),
         (
+            # Inside a package the bytes decide, not the name: a compound file stored as a
+            # picture's part is an OLE object. The same file in a zip that lists no
+            # [Content_Types].xml is one attachment beside another.
+            "heuristic_ooxml_oleobject",
+            _stored_zip(
+                (
+                    ("[Content_Types].xml", b"<Types/>"),
+                    ("word/media/image2.dat", _vba_project_ole()),
+                )
+            ),
+            _stored_zip((("notes.txt", b"minutes"), ("word/media/image2.dat", _vba_project_ole()))),
+        ),
+        (
             # A compound file outside an embeddings folder is still an OLE object; a text
             # file named like LibreOffice's own popup menu is not.
             "heuristic_ooxml_oleobject",

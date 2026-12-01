@@ -401,6 +401,9 @@ class ContentUnit:
     # True for the body of a mail message opened only for that body: the bytes the parent unit
     # holds, read a second time, so a finding both readings share is reported once.
     reread: bool = False
+    # True for a member of a zip that lists ``[Content_Types].xml``, as every Open Packaging
+    # Conventions package does: a part an office suite reaches by relationship, not by name.
+    package: bool = False
 
 
 # A bzip2 stream: the header, then the first block's magic or the empty-stream end marker.
@@ -900,8 +903,14 @@ def content_units(
     if depth >= MAX_ARCHIVE_DEPTH:
         raise ContentLimit("archive depth exceeds 3")
     try:
-        for index, name, data in _members(unit, kind, budget):
-            member = ContentUnit(name, data, (*unit.member_path, f"{kind}:{index}"), one_body)
+        members = (
+            _zip_members(unit, budget)
+            if kind == "zip"
+            else ((*member, False) for member in _members(unit, kind, budget))
+        )
+        for index, name, data, package in members:
+            path = (*unit.member_path, f"{kind}:{index}")
+            member = ContentUnit(name, data, path, one_body, package)
             yield from content_units(member, budget, depth + 1, inside_body=one_body)
     except (
         OSError,
@@ -917,32 +926,44 @@ def content_units(
     yield unit
 
 
+# The part every Open Packaging Conventions package lists. LibreOffice opens a package only
+# under this exact name; the comparison ignores case for a reader that does not.
+_CONTENT_TYPES = "[content_types].xml"
+
+
+def _zip_members(unit: ContentUnit, budget: Budget) -> Iterator[tuple[int, str, bytes, bool]]:
+    """A zip's members, each with whether its archive lists ``[Content_Types].xml``."""
+    base = 0
+    covered: list[tuple[int, int]] = []
+    package = False
+    for opened in _zip_archives(unit.data, budget):
+        covered.extend(_zip_spans(unit.data, opened))
+        entries = opened.infolist()
+        if len(entries) + budget.members > MAX_MEMBERS:
+            raise ContentLimit("archive members exceed 1000")
+        listed = any(info.filename.lower() == _CONTENT_TYPES for info in entries)
+        package = package or listed
+        for index, info in enumerate(entries, base):
+            budget.member()
+            # orig_filename keeps the NUL and backslashes that ZipInfo.filename rewrites.
+            _check_member_name(info.orig_filename)
+            if stat.S_IFMT(info.external_attr >> 16) not in _ZIP_PLAIN_MODES:
+                raise ContentLimit("archive contains unsupported member")
+            if info.is_dir():
+                continue
+            if info.file_size > MAX_FILE_BYTES:
+                raise ContentLimit("archive member exceeds 100MB")
+            if info.flag_bits & 1:
+                raise ContentLimit("archive unreadable or encrypted")
+            with opened.open(info) as stream:
+                yield index, info.filename, budget.read(stream), listed
+        base += len(entries)
+    for index, name, data in _unlisted_zip_entries(unit.data, covered, base, budget):
+        yield index, name, data, package
+
+
 def _members(unit: ContentUnit, kind: str, budget: Budget) -> Iterator[tuple[int, str, bytes]]:
-    if kind == "zip":
-        base = 0
-        covered: list[tuple[int, int]] = []
-        for opened in _zip_archives(unit.data, budget):
-            covered.extend(_zip_spans(unit.data, opened))
-            entries = opened.infolist()
-            if len(entries) + budget.members > MAX_MEMBERS:
-                raise ContentLimit("archive members exceed 1000")
-            for index, info in enumerate(entries, base):
-                budget.member()
-                # orig_filename keeps the NUL and backslashes that ZipInfo.filename rewrites.
-                _check_member_name(info.orig_filename)
-                if stat.S_IFMT(info.external_attr >> 16) not in _ZIP_PLAIN_MODES:
-                    raise ContentLimit("archive contains unsupported member")
-                if info.is_dir():
-                    continue
-                if info.file_size > MAX_FILE_BYTES:
-                    raise ContentLimit("archive member exceeds 100MB")
-                if info.flag_bits & 1:
-                    raise ContentLimit("archive unreadable or encrypted")
-                with opened.open(info) as stream:
-                    yield index, info.filename, budget.read(stream)
-            base += len(entries)
-        yield from _unlisted_zip_entries(unit.data, covered, base, budget)
-    elif kind == "mime":
+    if kind == "mime":
         yield from _mime_members(unit, budget)
     elif kind == "tar":
         # Stream mode avoids collecting all member metadata before enforcing the count cap.

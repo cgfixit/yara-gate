@@ -1226,17 +1226,44 @@ def word_dde_field() -> bytes:
     )
 
 
-def _word_fields(paragraph: str, rest: str = "") -> bytes:
+def _word_fields(
+    paragraph: str, rest: str = "", attached: Sequence[tuple[str, str, str, bytes]] = ()
+) -> bytes:
     """A Word package that Word and LibreOffice open: content types, the package relationship,
     and a document with one paragraph of the runs given after a title paragraph. ``rest`` is
-    body content after that paragraph."""
+    body content after that paragraph. ``attached`` are further parts, which the paragraph
+    names as ``r:id="rId1"`` and up: for each its relationship type, its name under ``word/``,
+    its content type, and its bytes."""
     word = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
     package = "http://schemas.openxmlformats.org/package/2006"
+    office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    parts: list[tuple[str, bytes]] = []
+    defaults = ""
+    if attached:
+        word += (
+            f' xmlns:r="{office}" xmlns:v="urn:schemas-microsoft-com:vml"'
+            ' xmlns:o="urn:schemas-microsoft-com:office:office"'
+        )
+        relationships = "".join(
+            f'<Relationship Id="rId{number}" Type="{office}/{kind}" Target="{target}"/>'
+            for number, (kind, target, _, _) in enumerate(attached, 1)
+        )
+        parts.append(
+            (
+                "word/_rels/document.xml.rels",
+                f'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{package}/'
+                f'relationships">{relationships}</Relationships>'.encode(),
+            )
+        )
+        for _, target, content_type, body in attached:
+            suffix = target.rsplit(".", 1)[-1]
+            defaults += f'<Default Extension="{suffix}" ContentType="{content_type}"/>'
+            parts.append((f"word/{target}", body))
     main = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
     types = (
         f'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="{package}/content-types">'
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.'
-        'relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+        f'relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>{defaults}'
         f'<Override PartName="/word/document.xml" ContentType="{main}"/></Types>'
     )
     root = (
@@ -1254,6 +1281,7 @@ def _word_fields(paragraph: str, rest: str = "") -> bytes:
             ("[Content_Types].xml", types.encode()),
             ("_rels/.rels", root.encode()),
             ("word/document.xml", document.encode()),
+            *parts,
         )
     )
 
@@ -1357,6 +1385,53 @@ def extracted_ole_object() -> bytes:
     entries += [empty] * 6
     fat_bytes = b"".join(struct.pack("<I", item) for item in fat)
     return bytes(header) + fat_bytes + b"".join(entries) + stream
+
+
+def _one_pixel_png() -> bytes:
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+        )
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(b"\x00\xff"))
+        + chunk(b"IEND", b"")
+    )
+
+
+# A picture a document shows inline: a shape with a one-pixel image.
+_PICTURE = ("image", "media/image1.png", "image/png", _one_pixel_png())
+_PICTURE_SHAPE = (
+    '<v:shape id="note" style="width:72pt;height:48pt"><v:imagedata r:id="rId1"/></v:shape>'
+)
+
+
+def word_ole_object_part() -> bytes:
+    """A report whose embedded object is a compound file stored as ``word/media/image2.dat``:
+    nothing in the name says OLE, and the document reaches it by relationship, behind the
+    picture that stands for it. Its one ``Ole10Native`` stream packages an inert note."""
+    return _word_fields(
+        f"<w:r><w:object>{_PICTURE_SHAPE}"
+        '<o:OLEObject Type="Embed" ProgID="Package" ShapeID="note" DrawAspect="Icon" '
+        'ObjectID="_1" r:id="rId2"/></w:object></w:r>',
+        attached=(
+            _PICTURE,
+            (
+                "oleObject",
+                "media/image2.dat",
+                "application/vnd.openxmlformats-officedocument.oleObject",
+                extracted_ole_object(),
+            ),
+        ),
+    )
+
+
+def word_picture_part() -> bytes:
+    """The same report with only the picture: a one-pixel PNG the document reaches the same
+    way, and no object behind it."""
+    return _word_fields(f"<w:r><w:pict>{_PICTURE_SHAPE}</w:pict></w:r>", attached=(_PICTURE,))
 
 
 def office_menu_oleobject() -> bytes:

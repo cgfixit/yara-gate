@@ -656,6 +656,33 @@ CASES: tuple[Case, ...] = (
         CLEAN,
     ),
     _case(
+        "word_ole_object_part",
+        "detection",
+        "Attachment",
+        "word_picture_part",
+        "An embedded object stored under a picture's name",
+        "An emailed Word report with an embedded object behind a small picture. The object "
+        "is a compound file stored as word/media/image2.dat, so nothing in its name says OLE; "
+        "Word and LibreOffice reach it through the document's relationship all the same. "
+        "Its one stream packages an inert note. It is reported and both agent policies hold "
+        "it.",
+        "report.docx",
+        samples.word_ole_object_part(),
+        HELD,
+    ),
+    _case(
+        "word_picture_part",
+        "control",
+        "Attachment",
+        "word_ole_object_part",
+        "The same report with only the picture",
+        "The same report with the picture and no object behind it. The part the document "
+        "reaches is a PNG image, so it is clean.",
+        "report.docx",
+        samples.word_picture_part(),
+        CLEAN,
+    ),
+    _case(
         "extracted_ole_object",
         "detection",
         "Repository",

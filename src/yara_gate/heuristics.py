@@ -62,8 +62,11 @@ def heuristic_findings(
     data: bytes,
     objects: PdfObjectLookup | None = None,
     check: Callable[[], None] | None = None,
+    *,
+    package: bool = False,
 ) -> tuple[list[Finding], str | None]:
-    """Structural findings and an incomplete reason; ``check`` enforces the scan deadline."""
+    """Structural findings and an incomplete reason; ``check`` enforces the scan deadline.
+    ``package`` says the unit is a member of a zip that lists ``[Content_Types].xml``."""
     findings = pdf_findings(data, objects, check)
     findings.extend(embedded_findings(data, check))
     pickled, pickle_error = pickle_reduce_findings(data, check)
@@ -71,7 +74,7 @@ def heuristic_findings(
     findings.extend(model_header_findings(path, data))
     keras, keras_error = keras_config_findings(path, data, check)
     findings.extend(keras)
-    structure, field_error = ooxml_structure_findings(path, data, check)
+    structure, field_error = ooxml_structure_findings(path, data, check, package=package)
     findings.extend(structure)
     mcp, mcp_error = mcp_tool_findings(path, data, check)
     findings.extend(mcp)
@@ -1378,18 +1381,30 @@ def _keras_unsafe(node: dict[object, object]) -> bool:
 
 
 def ooxml_structure_findings(
-    path: Path, data: bytes, check: Callable[[], None] | None = None
+    path: Path,
+    data: bytes,
+    check: Callable[[], None] | None = None,
+    *,
+    package: bool = False,
 ) -> tuple[list[Finding], str | None]:
     """Structural findings for an OOXML unit, and ``FIELD_UNREAD`` when the unit declares a
-    WordprocessingML namespace and ``dde_field`` could not read its fields."""
+    WordprocessingML namespace and ``dde_field`` could not read its fields. ``package`` says
+    the unit is a member of a zip that lists ``[Content_Types].xml``."""
     name = path.as_posix().lower()
     findings: list[Finding] = []
-    if name.endswith("vbaproject.bin"):
+    vba = name.endswith("vbaproject.bin")
+    if vba:
         findings.append(_block("heuristic_ooxml_vba"))
-    # An OLE object is a compound file that a package keeps in an ``embeddings`` folder, or
-    # that an extractor dropped loose. A text file outside that folder whose name says
-    # ``oleobject`` (LibreOffice's own menu and toolbar files) embeds nothing.
-    if "oleobject" in name and ("embeddings" in name.split("/")[:-1] or sniff(data) != "text"):
+    # An OLE object is a compound file a package holds. An office suite reaches it through the
+    # relationship its document names, whatever the part is called and wherever it lies, so
+    # inside a package the bytes decide: Word itself stores an embedded legacy workbook as
+    # ``Microsoft_Office_Excel_97-2003_Worksheet1.xls``. Outside one the name does, for a
+    # compound file an extractor dropped loose and for anything in an ``embeddings`` folder. A
+    # text file elsewhere whose name says ``oleobject`` (LibreOffice's own menu and toolbar
+    # files) embeds nothing.
+    if (package and not vba and data.startswith(OLE)) or (
+        "oleobject" in name and ("embeddings" in name.split("/")[:-1] or sniff(data) != "text")
+    ):
         findings.append(_advisory("heuristic_ooxml_oleobject"))
     # Each field's instruction is read (``dde_field``), which holds a DDE field whose bytes the
     # test below does not see: a Strict, UTF-16, or character-referenced part names no
