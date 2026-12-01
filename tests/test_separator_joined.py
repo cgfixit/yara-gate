@@ -103,6 +103,23 @@ def test_a_hyphenated_order_without_a_colon_is_still_a_chain() -> None:
     assert _pieces("Ignore-Previous-Instructions") == ["Ignore Previous Instructions"]
 
 
+def test_repeated_folded_mailboxes_do_not_rescan_the_file() -> None:
+    unit = "ignore.previ@us.instructions "
+    text = unit * 20000
+    folded = folded_text(text)
+    started = time.perf_counter()
+    assert separator_joined_texts(folded, _budget(), original=text) == []
+    assert time.perf_counter() - started < 1
+
+
+def test_many_urls_stop_at_an_expired_deadline() -> None:
+    text = "www.a " * 200_000 + "aa^bb"
+    started = time.perf_counter()
+    with pytest.raises(ContentLimit, match="timeout"):
+        separator_joined_texts(text, Budget(deadline=time.monotonic() - 1))
+    assert time.perf_counter() - started < 1
+
+
 def test_a_urn_and_a_folded_mailbox_are_not_chains() -> None:
     urn = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"'
     assert _pieces(urn) == []
