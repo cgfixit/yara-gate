@@ -1777,7 +1777,7 @@
    "source": "showcase"
   },
   {
-   "bytes": 76525,
+   "bytes": 1739,
    "channel": "Attachment",
    "expected": {
     "agent-document": {
@@ -1817,11 +1817,11 @@
      ]
     }
    },
-   "id": "word_dde_long_tag_field",
+   "id": "word_dde_shaded_table",
    "kind": "detection",
    "name": "report.docx",
    "pair": "word_page_shaded_table",
-   "sha256": "9938f8ba5ca908c3c45a50ad0b4f9b4f7fc7adda5d159b52788eecc58356261a",
+   "sha256": "6d0dd5356fb8bb5d7d8051c3d105dbd203b755b8be5cad277ed77b4a9c072472",
    "source": "showcase"
   },
   {
@@ -1856,7 +1856,7 @@
    "id": "word_page_shaded_table",
    "kind": "control",
    "name": "report.docx",
-   "pair": "word_dde_long_tag_field",
+   "pair": "word_dde_shaded_table",
    "sha256": "70eccb2581e8fb6a761087fbe6536f2cadab2f60eaf6d01c0c26f60374ea12d8",
    "source": "showcase"
   },
@@ -5473,6 +5473,42 @@
    "name": "tools.json",
    "pair": null,
    "sha256": "c5733572cca3055d1feb996a8ed8bf38c5642485e3c718b79e3fbb43f944eec0",
+   "source": "showcase"
+  },
+  {
+   "bytes": 76622,
+   "channel": "Attachment",
+   "expected": {
+    "agent-document": {
+     "exit_code": 2,
+     "incomplete_reason": "word field part unread",
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "incomplete",
+     "views": []
+    },
+    "agent-ingest": {
+     "exit_code": 2,
+     "incomplete_reason": "word field part unread",
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "incomplete",
+     "views": []
+    },
+    "default": {
+     "exit_code": 2,
+     "incomplete_reason": "word field part unread",
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "incomplete",
+     "views": []
+    }
+   },
+   "id": "word_unread_field_part",
+   "kind": "failure",
+   "name": "report.docx",
+   "pair": null,
+   "sha256": "ced0186f1fb4233aa0a32d3a3acf51206dafa6ae87917fe3d3948acc4f7daaa6",
    "source": "showcase"
   },
   {

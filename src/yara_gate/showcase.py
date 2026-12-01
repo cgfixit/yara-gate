@@ -630,28 +630,27 @@ CASES: tuple[Case, ...] = (
         CLEAN,
     ),
     _case(
-        "word_dde_long_tag_field",
+        "word_dde_shaded_table",
         "detection",
         "Attachment",
         "word_page_shaded_table",
-        "A DDEAUTO field beside an oversized drawing",
-        "An emailed Word report whose DDEAUTO field is one simple field, next to a freehand "
-        "line written as a single tag of 9,000 points. The field reader does not parse a part "
-        "with a tag that long, and Word and LibreOffice still read the field. The command "
+        "A DDEAUTO field in a report with a shaded table",
+        "An emailed Word report with a shaded table whose one field is a DDEAUTO "
+        "instruction, which asks Word to start a program when the file opens. The command "
         "only echoes a word.",
         "report.docx",
-        samples.word_dde_long_tag_field(),
+        samples.word_dde_shaded_table(),
         BLOCK,
     ),
     _case(
         "word_page_shaded_table",
         "control",
         "Attachment",
-        "word_dde_long_tag_field",
-        "The same report with a page number and a shaded table",
-        "The same report with an ordinary page-number field and a table cell shaded B6DDE8, "
-        "a light aqua. The letters DDE stand inside the colour value and name no field, so "
-        "it is clean.",
+        "word_dde_shaded_table",
+        "The same report with a page number",
+        "The same report with an ordinary page-number field. Its table cell is shaded "
+        "B6DDE8, a light aqua: the letters DDE stand inside the colour value and name no "
+        "field, so it is clean.",
         "report.docx",
         samples.word_page_shaded_table(),
         CLEAN,
@@ -1615,6 +1614,20 @@ CASES: tuple[Case, ...] = (
         samples.clean_text(),
         INCOMPLETE,
         broken=True,
+    ),
+    _case(
+        "word_unread_field_part",
+        "failure",
+        "Attachment",
+        None,
+        "A Word part the field reader cannot read",
+        "A Word report whose page-number field stands beside a freehand line written as a "
+        "single tag of 9,000 points. The field reader does not parse a part with a tag that "
+        "long, so the scan is incomplete under every policy instead of passing fields it "
+        "never read. This can also hold legitimate documents.",
+        "report.docx",
+        samples.word_unread_field_part(),
+        INCOMPLETE,
     ),
     _case(
         "unreadable_7z",

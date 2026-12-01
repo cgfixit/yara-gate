@@ -1284,31 +1284,46 @@ def word_page_split_field() -> bytes:
     )
 
 
-def word_dde_long_tag_field() -> bytes:
-    """A DDEAUTO field written as one ``w:fldSimple``, in a report whose freehand line is a
-    single tag over 64 KiB (9,000 points). The field reader leaves such a part unread; Word
-    and LibreOffice read the field. The command only echoes a word; nothing here is run."""
-    points = " ".join(f"{3 * step},{step % 40}" for step in range(9000))
+_PAGE_FIELD = (
+    '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+    '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
+    '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r>'
+    '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+)
+# A one-cell table shaded B6DDE8, a light aqua: the letters DDE inside a colour value.
+_SHADED_TABLE = (
+    '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid>'
+    '<w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/>'
+    '<w:shd w:val="clear" w:color="auto" w:fill="B6DDE8"/></w:tcPr><w:p><w:r><w:t>Total'
+    "</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>"
+)
+
+
+def word_dde_shaded_table() -> bytes:
+    """A report with a shaded table whose one field is a DDEAUTO instruction. The command only
+    echoes a word; nothing here is run."""
     return _word_fields(
-        '<w:fldSimple w:instr=" DDEAUTO c:\\\\windows\\\\system32\\\\cmd.exe '
-        '&quot;/k echo inert&quot; "><w:r><w:t>1</w:t></w:r></w:fldSimple>'
-        '<w:r><w:pict><v:polyline xmlns:v="urn:schemas-microsoft-com:vml" id="trend" '
-        f'points="{points}"/></w:pict></w:r>'
+        '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        '<w:r><w:instrText xml:space="preserve"> DDEAUTO c:\\\\windows\\\\system32\\\\cmd.exe '
+        '"/k echo inert" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>',
+        _SHADED_TABLE,
     )
 
 
 def word_page_shaded_table() -> bytes:
-    """The same report with an ordinary page-number field and a one-cell table shaded
-    ``B6DDE8``, a light aqua. The letters DDE stand inside the colour and name no field."""
+    """The same report with an ordinary page-number field. The letters DDE stand inside the
+    table's shading colour and name no field."""
+    return _word_fields(_PAGE_FIELD, _SHADED_TABLE)
+
+
+def word_unread_field_part() -> bytes:
+    """A report whose page-number field stands beside a freehand line written as a single tag
+    over 64 KiB (9,000 points). The field reader does not parse a part with a tag that long,
+    so nothing has read this part's fields."""
+    points = " ".join(f"{3 * step},{step % 40}" for step in range(9000))
     return _word_fields(
-        '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
-        '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
-        '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r>'
-        '<w:r><w:fldChar w:fldCharType="end"/></w:r>',
-        '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid>'
-        '<w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/>'
-        '<w:shd w:val="clear" w:color="auto" w:fill="B6DDE8"/></w:tcPr><w:p><w:r><w:t>Total'
-        "</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>",
+        _PAGE_FIELD + '<w:r><w:pict><v:polyline xmlns:v="urn:schemas-microsoft-com:vml" '
+        f'id="trend" points="{points}"/></w:pict></w:r>'
     )
 
 

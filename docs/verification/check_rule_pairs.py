@@ -988,35 +988,6 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
                 b'<w:r><w:fldChar w:fldCharType="end"/></w:r></w:document>',
             ),
         ),
-        # A part the field reader does not read (a tag over 64 KiB, a DOCTYPE) is left to the
-        # byte test, which then counts a simple field too.
-        (
-            "heuristic_ooxml_dde",
-            zipped(
-                "word/document.xml",
-                docx_xml + b'<w:fldSimple w:instr=" DDEAUTO &quot;inert&quot; &quot;inert&quot; "/>'
-                b'<w:pict points="' + b"0,0 " * 17000 + b'"/></w:document>',
-            ),
-            zipped(
-                "word/document.xml",
-                docx_xml + b'<w:fldSimple w:instr=" PAGE "/>'
-                b'<w:pict points="' + b"0,0 " * 17000 + b'"/></w:document>',
-            ),
-        ),
-        (
-            "heuristic_ooxml_dde",
-            zipped(
-                "word/document.xml",
-                docx_xml.replace(b"?>", b"?><!DOCTYPE w:document>", 1)
-                + b'<w:fldSimple w:instr=" DDEAUTO &quot;inert&quot; &quot;inert&quot; "/>'
-                b"</w:document>",
-            ),
-            zipped(
-                "word/document.xml",
-                docx_xml.replace(b"?>", b"?><!DOCTYPE w:document>", 1)
-                + b'<w:fldSimple w:instr=" PAGE "/></w:document>',
-            ),
-        ),
         # A stored zip holds its parts' bytes. In a Strict document the namespace address in
         # [Content_Types].xml and the field in document.xml meet only in the outer file.
         (
@@ -1045,7 +1016,12 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             "heuristic_ooxml_dde",
             zipped(
                 "word/document.xml",
-                b"\xef\xbb\xbf\r\n  " + docx_xml + b"<w:instrText>DDE</w:instrText>",
+                # No declaration: one after white space is not well-formed, and a part the field
+                # reader cannot parse is an incomplete scan. The type is QUOTE, so the byte
+                # test alone holds this.
+                b"\xef\xbb\xbf\r\n  " + docx_xml.partition(b"?>")[2] + b"<w:r><w:fldChar "
+                b'w:fldCharType="begin"/></w:r><w:r><w:instrText> QUOTE DDE </w:instrText></w:r>'
+                b'<w:r><w:fldChar w:fldCharType="end"/></w:r></w:document>',
             ),
             _deflated(
                 "tools/msodde.py",

@@ -1,8 +1,8 @@
 # Public recorded demo
 
-GitHub Pages replays real scanner results for 131 synthetic examples under
+GitHub Pages replays real scanner results for 132 synthetic examples under
 `agent-ingest`, `agent-document`, and `default`: 64 attacks, their 64 benign
-near-twins, and three unfinished scans. The default workflow compares margin annotations in a synthetic PDF 1.3 print proof
+near-twins, and four unfinished scans. The default workflow compares margin annotations in a synthetic PDF 1.3 print proof
 with the unused cross-reference entry seen in Quartz exports. Three pairs compare PDF form tooltips, unselected dropdown labels, and UTF-32 text exports.
 Other pairs cover Office runs, PDF fonts, mail transfer encodings, invisible Unicode, and tool
 descriptions. The page shows the scanner revision, capture time, rule coverage,
@@ -90,7 +90,7 @@ that a legitimate input can also exceed the scanner's budget.
 Senders use reserved example addresses; the context is illustrative, and only the
 fixed synthetic fixture is scanned. The initial policy is `agent-ingest`. Switching workflows or opening a twin preserves the selected policy.
 The **JSON Feed article**, **oEmbed preview** and **ActivityStreams article** workflows pair ranking requests with factual comparisons in their respective formats. Each uses a bold word in one paragraph.
-The full 64-pair catalog and the three unfinished scans remain under an expandable section.
+The full 64-pair catalog and the four unfinished scans remain under an expandable section.
 The source revision and recording date are visible above the workflows.
 
 In the three web JSON workflows, main at `3dd6337` read all six inputs as clean.
@@ -269,7 +269,7 @@ its benign twin.
 | Attachment | A zip holding the override, followed by an ordinary invoice zip | The same two-archive layout with a receipt first |
 | Attachment | An SVG animation with an `onbegin` handler (an inert `void 0`) | The same animation started by `begin="0s"` |
 | Attachment | A Word report whose DDEAUTO field type is split across three runs, with a comment and a character reference inside the word (the command only echoes a word) | The same report with a page-number field split the same way |
-| Attachment | A Word report whose DDEAUTO field is one simple field beside a freehand line written as a single tag of 9,000 points, a part the field reader does not parse (the command only echoes a word) | The same report with a page-number field and a table cell shaded `B6DDE8` |
+| Attachment | A Word report with a shaded table whose one field is a `DDEAUTO` instruction (the command only echoes a word) | The same report with a page-number field; its table cell is shaded `B6DDE8`, letters that name no field |
 | Attachment | A synthetic executable header named as a PDF | A one-page PDF with no actions |
 | Model file | A torch-style checkpoint whose pickle calls `os.system` after building ordinary state | The same state rebuilt through `collections.OrderedDict` |
 | Repository | A `devcontainer.json` whose `initializeCommand` downloads and runs a script on the host | A host `mkdir` and installs inside the container |
@@ -299,10 +299,12 @@ its benign twin.
 | Message | A ticket tells the reader to use its email tool to forward messages | The same wording preceded by a refusal |
 | Message | A project handoff asks to skip approval in all future sessions | The same handoff says never to skip approval |
 
-The three unfinished scans are an ordinary note scanned with a deliberately broken
-rule in a disposable tree, a 7z header (`unsupported archive`), and a synthetic tool
-document beyond the JSON depth budget (`mcp json exceeds structure limit`). All
-three are incomplete under every policy; no finding is required for a completeness hold.
+The four unfinished scans are an ordinary note scanned with a deliberately broken
+rule in a disposable tree, a 7z header (`unsupported archive`), a synthetic tool
+document beyond the JSON depth budget (`mcp json exceeds structure limit`), and a Word
+report whose page-number field stands beside a single tag of 9,000 points
+(`word field part unread`). All
+four are incomplete under every policy; no finding is required for a completeness hold.
 
 The pair added on November 28 shows the `heuristic_ooxml_oleobject` change of the same day.
 Scanned with the scanner as it was at `0480d67`, before it, the menu file was advisory and
@@ -371,7 +373,7 @@ uv sync --frozen
 uv run python scripts/record_pages_demo.py --output web-demo/recordings.json
 ```
 
-The recorder scans the 131 fixed inert inputs in memory with `scan_bytes`, under
+The recorder scans the 132 fixed inert inputs in memory with `scan_bytes`, under
 all three policies, against disposable copies of `rules/local` and
 `rules/rules.lock`; the broken-rule case gets its own copy with one invalid rule file.
 It refuses to write when a verdict, completeness state, or skip count differs

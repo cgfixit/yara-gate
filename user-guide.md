@@ -277,7 +277,7 @@ intended policy. Apply the new result to the replacement bytes only.
 
 Run `yara-gate demo` for the local scan workbench backed by the real scanner.
 Without a checkout, the [public recorded demo](https://cgfixit.github.io/yara-gate/)
-replays saved results for 131 inert examples, each of 64 attacks beside a benign
+replays saved results for 132 inert examples, each of 64 attacks beside a benign
 near-twin that scans clean; it scans nothing and accepts no content ([how it is built and published](docs/pages-demo.md)).
 
 ```bash
@@ -296,9 +296,9 @@ Open the printed `http://127.0.0.1:8765/` URL. Stop the server with Control-C. T
    with the original type/name for files, model inputs, and larger content.
    The list holds the catalog the public demo records, grouped by intake channel:
    64 attacks paired with benign twins, including ranking directives found in RSS, PDF form
-   tooltips and dropdown labels, and UTF-32 text. The catalog also has two scans that
-   cannot finish: a 7z archive the scanner cannot open and a tool document past the JSON
-   depth budget (incomplete under every policy). Other pairs include a PDF line in a
+   tooltips and dropdown labels, and UTF-32 text. The catalog also has three scans that
+   cannot finish: a 7z archive the scanner cannot open, a tool document past the JSON
+   depth budget, and a Word part the field reader cannot read (incomplete under every policy). Other pairs include a PDF line in a
    plain font beside another font's map, a workbook written with the Open XML SDK's
    `x:` prefix, and an email whose quoted-printable body sits past 8 KiB of relay
    headers; each twin has the same layout around an ordinary sentence. **Scan pair side by side** scans the selected example

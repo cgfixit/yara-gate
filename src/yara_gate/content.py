@@ -364,8 +364,6 @@ class Budget:
     web_json_chars: int = 0
     web_json_blocks: int = 0
     web_json_skips: dict[str, int] = field(default_factory=dict)
-    # Units the Word field reader (``heuristics.dde_field``) left to the byte test, by reason.
-    office_field_skips: dict[str, int] = field(default_factory=dict)
 
     def check(self) -> None:
         if time.monotonic() >= self.deadline:

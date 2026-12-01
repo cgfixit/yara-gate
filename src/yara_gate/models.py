@@ -109,10 +109,6 @@ class ScanResult(_Dumpable):
     units_scanned: int = 0
     views_scanned: dict[str, int] = field(default_factory=dict)
     web_json_skips: dict[str, int] = field(default_factory=dict)
-    # Units that hold a Word field element and that the field reader did not read, by reason
-    # (``doctype``, ``not_well_formed``, ``field_limit``, ``part_size``, ``long_tag``). The byte
-    # test decided those alone, so a field only the reader sees in one is not reported.
-    office_field_skips: dict[str, int] = field(default_factory=dict)
     bytes_scanned: int = 0
     yara_seconds: float | None = None
     # PDF page-content streams no view could decode, by the filter that kept each unread

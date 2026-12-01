@@ -307,7 +307,6 @@ def _scan_file(
         result.units_scanned = units
         result.views_scanned = dict(sorted(views.items()))
         result.web_json_skips = dict(budget.web_json_skips)
-        result.office_field_skips = dict(sorted(budget.office_field_skips.items()))
         result.pdf_content_unread = dict(sorted(unread.items()))
         result.match_rescan_limit = cap.rescan_limit
         result.unguarded_rule_files = len(guard.unguarded) if guard is not None else 0
@@ -421,9 +420,7 @@ def _scan_file(
             extra.extend(yara(rules, unit.data, ext, None, samples=image, name=base))
             # Object streams are indexed on first use, for an /OpenAction reference only.
             pdf_objects = PdfObjects(unit.data, budget)
-            heuristic, office_error = heuristic_findings(
-                path, unit.data, pdf_objects, budget.check, budget.office_field_skips
-            )
+            heuristic, office_error = heuristic_findings(path, unit.data, pdf_objects, budget.check)
             extra.extend(heuristic)
             decoded = _decoded_text(unit.name, unit.data, budget)
             readings = _readings(unit.data, decoded)
