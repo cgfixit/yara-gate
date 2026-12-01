@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from yara_gate.content import (
+    MAX_EXTRACT_BYTES,
     Budget,
     ContentLimit,
     _regions,
@@ -606,6 +607,38 @@ def test_a_heavily_redlined_document_stays_complete(rules_copy: Path) -> None:
     assert result.findings == []
 
 
+def test_a_twenty_thousand_paragraph_redline_stays_clean(rules_copy: Path) -> None:
+    # 20,000 paragraphs, 40,000 regions. A count of 16,384 regions marked this incomplete.
+    document = docx("".join(_redlined_paragraph(index) for index in range(20_000)))
+    assert rule_ids(document, "contract.docx", rules_copy) == set()
+
+
+def _heavy_paragraph(index: int) -> str:
+    runs = "".join(
+        f'<w:ins w:id="{index * 12 + slot}" w:author="A">'
+        f"<w:r><w:t>word{slot} </w:t></w:r></w:ins>"
+        f'<w:del w:id="{index * 12 + 6 + slot}" w:author="A">'
+        f"<w:r><w:delText>old{slot} </w:delText></w:r></w:del>"
+        for slot in range(6)
+    )
+    return "<w:p>" + runs + "</w:p>"
+
+
+def test_a_heavily_edited_document_stays_clean(rules_copy: Path) -> None:
+    # 1,500 paragraphs, six insertions and six deletions each: 18,000 regions.
+    document = docx("".join(_heavy_paragraph(index) for index in range(1500)))
+    assert rule_ids(document, "contract.docx", rules_copy) == set()
+
+
+def test_a_phrase_split_by_an_empty_text_box_is_still_read(rules_copy: Path) -> None:
+    inner = (
+        _paragraph(_run(_LEFT))
+        + _paragraph("<w:r><w:txbxContent></w:txbxContent></w:r>")
+        + _paragraph(_run(_RIGHT))
+    )
+    assert rule_ids(docx(inner), "a.docx", rules_copy) == {RULE}
+
+
 def test_empty_sibling_text_boxes_are_not_retained() -> None:
     # The reported flood: a million ``<w:txbxContent></w:txbxContent>`` is 31 bytes each.
     # A sample of 20,000 is enough to show they are not kept or parsed as regions.
@@ -617,15 +650,31 @@ def test_empty_sibling_text_boxes_are_not_retained() -> None:
     assert chunks == []
 
 
-def test_too_many_sibling_regions_are_incomplete(rules_copy: Path) -> None:
-    count = 16385
-    inner = "".join(
-        f'<w:p><w:ins w:id="{index}"><w:r><w:t>x</w:t></w:r></w:ins></w:p>'
-        for index in range(count)
-    )
-    result = scan_bytes(docx(inner), name="flood.docx", rules_dir=rules_copy)
-    assert result.incomplete_reason == "ooxml regions exceed 16384"
-    assert result.findings == []
+def test_a_flood_of_empty_text_boxes_stays_cheap() -> None:
+    inner = "<w:p><w:r>" + "<w:txbxContent></w:txbxContent>" * 1_000_000 + "</w:r></w:p>"
+    part = word_part(inner).encode()
+    started = time.perf_counter()
+    views = list(ooxml_text_views("word/document.xml", part, budget()))
+    # The separated readings of an empty box add nothing, so this stays near the one
+    # joined pass. Walking each box made the same part take about five seconds.
+    assert time.perf_counter() - started < 3
+    assert views == []
+
+
+def test_text_box_regions_without_text_stay_complete() -> None:
+    inner = "<w:p><w:r>" + "<w:txbxContent><w:p/></w:txbxContent>" * 20_000 + "</w:r></w:p>"
+    views = list(ooxml_text_views("word/document.xml", word_part(inner).encode(), budget()))
+    assert views == []
+
+
+def test_region_copies_stop_at_the_extraction_budget() -> None:
+    inner = '<w:p><w:ins w:id="1"><w:r><w:t>word</w:t></w:r></w:ins></w:p>'
+    part = word_part(inner).encode()
+    spent = budget()
+    spent.expanded = MAX_EXTRACT_BYTES
+    with pytest.raises(ContentLimit) as caught:
+        _regions(part, frozenset({b"ins"}), spent, nested=False)
+    assert str(caught.value) == "extracted size exceeds 500MB"
 
 
 def test_many_tracked_changes_are_copied_within_the_part() -> None:
