@@ -8,6 +8,7 @@ import pytest
 
 from yara_gate import heuristics, samples
 from yara_gate.content import Budget, ContentUnit, content_units
+from yara_gate.filetype import Package
 from yara_gate.models import ScanPolicy, exit_code
 from yara_gate.samples import _stored_zip
 from yara_gate.scanner import scan_bytes
@@ -18,13 +19,14 @@ _RULE = "heuristic_ooxml_oleobject"
 
 
 def _ids(name: str, data: bytes, *, package: bool) -> list[str]:
-    found, _ = heuristics.ooxml_structure_findings(Path(name), data, package=package)
+    kinds = frozenset({Package.OPC}) if package else frozenset[Package]()
+    found, _ = heuristics.ooxml_structure_findings(Path(name), data, package=kinds)
     return [item.rule_id for item in found]
 
 
 def _flags(data: bytes) -> dict[str, bool]:
     units = content_units(ContentUnit("report.docx", data), Budget(float("inf")))
-    return {unit.name: unit.package for unit in units}
+    return {unit.name: Package.OPC in unit.package for unit in units}
 
 
 @pytest.mark.parametrize(

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Protocol
 from xml.parsers import expat
 
-from yara_gate.filetype import OFFICE_EXTS, OLE, embedded_exec_offset, sniff
+from yara_gate.filetype import OFFICE_EXTS, OLE, Package, embedded_exec_offset, sniff
 from yara_gate.jsonbounds import JsonLimit, check_json_structure
 from yara_gate.models import Finding, FindingSource, Severity
 
@@ -63,10 +63,10 @@ def heuristic_findings(
     objects: PdfObjectLookup | None = None,
     check: Callable[[], None] | None = None,
     *,
-    package: bool = False,
+    package: frozenset[Package] = frozenset(),
 ) -> tuple[list[Finding], str | None]:
     """Structural findings and an incomplete reason; ``check`` enforces the scan deadline.
-    ``package`` says the unit is a member of a zip that lists ``[Content_Types].xml``."""
+    ``package`` holds the packaging conventions of the zip the unit is a member of."""
     findings = pdf_findings(data, objects, check)
     findings.extend(embedded_findings(data, check))
     pickled, pickle_error = pickle_reduce_findings(data, check)
@@ -76,6 +76,7 @@ def heuristic_findings(
     findings.extend(keras)
     structure, field_error = ooxml_structure_findings(path, data, check, package=package)
     findings.extend(structure)
+    findings.extend(odf_object_findings(data, package))
     mcp, mcp_error = mcp_tool_findings(path, data, check)
     findings.extend(mcp)
     office, error = office_findings(path, data)
@@ -1385,11 +1386,11 @@ def ooxml_structure_findings(
     data: bytes,
     check: Callable[[], None] | None = None,
     *,
-    package: bool = False,
+    package: frozenset[Package] = frozenset(),
 ) -> tuple[list[Finding], str | None]:
     """Structural findings for an OOXML unit, and ``FIELD_UNREAD`` when the unit declares a
-    WordprocessingML namespace and ``dde_field`` could not read its fields. ``package`` says
-    the unit is a member of a zip that lists ``[Content_Types].xml``."""
+    WordprocessingML namespace and ``dde_field`` could not read its fields. ``package`` holds
+    the packaging conventions of the zip the unit is a member of."""
     name = path.as_posix().lower()
     findings: list[Finding] = []
     vba = name.endswith("vbaproject.bin")
@@ -1402,7 +1403,7 @@ def ooxml_structure_findings(
     # compound file an extractor dropped loose and for anything in an ``embeddings`` folder. A
     # text file elsewhere whose name says ``oleobject`` (LibreOffice's own menu and toolbar
     # files) embeds nothing.
-    if (package and not vba and data.startswith(OLE)) or (
+    if (Package.OPC in package and not vba and data.startswith(OLE)) or (
         "oleobject" in name and ("embeddings" in name.split("/")[:-1] or sniff(data) != "text")
     ):
         findings.append(_advisory("heuristic_ooxml_oleobject"))
@@ -1736,6 +1737,31 @@ def mcp_tool_findings(
     if "truncated" in hits:
         return findings, _MCP_TOO_LARGE
     return findings, None
+
+
+# An OpenDocument object written into its XML as base64, as a flat file (``.fodt``) holds
+# it: ``draw:object-ole`` around ``office:binary-data``, under any prefix. The first twelve
+# base64 characters decode to nine bytes, enough for the compound-file signature.
+_ODF_OLE_DATA = re.compile(
+    rb"<(?:[\w.-]{1,64}:)?object-ole(?=[\s/>])[^<>]*+>\s*+"
+    rb"<(?:[\w.-]{1,64}:)?binary-data(?=[\s/>])[^<>]*+>((?:\s*+[A-Za-z0-9+/]){12})"
+)
+
+
+def odf_object_findings(data: bytes, package: frozenset[Package]) -> list[Finding]:
+    """``heuristic_odf_oleobject`` for an OLE object an OpenDocument file embeds: a compound
+    file that is a member of a package, under any name, or one written as base64 inside
+    ``draw:object-ole``. LibreOffice imports the object it names from either; the reference
+    decides, not the member's name, so the bytes do here."""
+    if Package.ODF in package and data.startswith(OLE):
+        return [_advisory("heuristic_odf_oleobject")]
+    if b"object-ole" not in data:
+        return []
+    for match in _ODF_OLE_DATA.finditer(data):
+        head = base64.b64decode(re.sub(rb"\s", b"", match.group(1)))
+        if head.startswith(OLE):
+            return [_advisory("heuristic_odf_oleobject")]
+    return []
 
 
 def _block(rule_id: str) -> Finding:
