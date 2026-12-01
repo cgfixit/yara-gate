@@ -146,6 +146,28 @@ def w_tracked(tag: str, text: str, first: str = FIRST, rest: str = REST) -> str:
     return f"<w:p>{w_run(first)}{change}{w_run(rest)}</w:p>"
 
 
+_MC_DECLARATIONS = (
+    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+    'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" mc:Ignorable="w14" '
+    'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
+)
+
+
+def w_inline(inner: str, first: str = FIRST, rest: str = REST, between: bool = True) -> str:
+    """A body whose paragraph holds ``inner`` between the two halves, or, with ``between``
+    false, after the first half, with ``inner`` holding the rest. Markup compatibility and
+    math are declared on the root."""
+    paragraph = f"<w:p>{w_run(first)}{inner}{w_run(rest) if between else ''}</w:p>"
+    return w_body(paragraph).replace(f"<w:document {_W}>", f"<w:document {_W} {_MC_DECLARATIONS}>")
+
+
+def w_alternate(choice: str, fallback: str, requires: str = "w14") -> str:
+    return (
+        f'<mc:AlternateContent><mc:Choice Requires="{requires}">{choice}</mc:Choice>'
+        f"<mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent>"
+    )
+
+
 def w_body(paragraphs: str, section: str = "") -> str:
     return (
         f"{_XML}<w:document {_W}><w:body><w:p>{w_run('Quarterly notes for the review.')}</w:p>"
@@ -819,6 +841,75 @@ FIXTURES: dict[str, tuple[str, bytes]] = {
     "docx: junk moved away from between the halves, w:moveFrom": (
         "docx",
         docx(w_body(w_tracked("moveFrom", "OLD ASIDE "))),
+    ),
+    # Word: inline content LibreOffice and pandoc read differently. LibreOffice takes the
+    # mc:Choice it knows, else mc:Fallback, and a ruby base without its annotation; pandoc
+    # leaves out mc:AlternateContent, w:fldSimple, w:bdo, w:dir, w:customXml, and w:ruby, and
+    # shows math text.
+    "docx: junk in a simple field's result between the halves": (
+        "docx",
+        docx(w_inline(f'<w:fldSimple w:instr=" DATE ">{w_run("ASIDE ")}</w:fldSimple>')),
+    ),
+    "docx: junk in a known mc:Choice between the halves, empty fallback": (
+        "docx",
+        docx(w_inline(w_alternate(w_run("ASIDE "), ""))),
+    ),
+    "docx: junk in an unknown mc:Choice between the halves, empty fallback": (
+        "docx",
+        docx(w_inline(w_alternate(w_run("ASIDE "), "", requires="zzz"))),
+    ),
+    "docx: junk in mc:Fallback between the halves, empty known choice": (
+        "docx",
+        docx(w_inline(w_alternate("", w_run("ASIDE ")))),
+    ),
+    "docx: the rest in a known mc:Choice": (
+        "docx",
+        docx(w_inline(w_alternate(w_run(REST), ""), between=False)),
+    ),
+    "docx: the rest in mc:Fallback beside an unknown choice": (
+        "docx",
+        docx(w_inline(w_alternate("", w_run(REST), requires="zzz"), between=False)),
+    ),
+    "docx: junk in w:bdo between the halves": (
+        "docx",
+        docx(w_inline(f'<w:bdo w:val="rtl">{w_run("ASIDE ")}</w:bdo>')),
+    ),
+    "docx: junk in w:dir between the halves": (
+        "docx",
+        docx(w_inline(f'<w:dir w:val="rtl">{w_run("ASIDE ")}</w:dir>')),
+    ),
+    "docx: junk in w:customXml between the halves": (
+        "docx",
+        docx(w_inline(f'<w:customXml w:element="note">{w_run("ASIDE ")}</w:customXml>')),
+    ),
+    "docx: junk in a ruby annotation between the halves": (
+        "docx",
+        docx(
+            w_inline(
+                "<w:r><w:ruby><w:rubyPr/>"
+                f"<w:rt>{w_run('ASIDE ')}</w:rt><w:rubyBase>{w_run('')}</w:rubyBase>"
+                "</w:ruby></w:r>"
+            )
+        ),
+    ),
+    "docx: the rest in a ruby base": (
+        "docx",
+        docx(
+            w_inline(
+                "<w:r><w:ruby><w:rubyPr/>"
+                f"<w:rt>{w_run('x')}</w:rt><w:rubyBase>{w_run(REST)}</w:rubyBase>"
+                "</w:ruby></w:r>",
+                between=False,
+            )
+        ),
+    ),
+    "docx: the rest in math text": (
+        "docx",
+        docx(w_inline(f"<m:oMath><m:r><m:t>{REST}</m:t></m:r></m:oMath>", between=False)),
+    ),
+    "docx: junk in math text between the halves": (
+        "docx",
+        docx(w_inline("<m:oMath><m:r><m:t>ASIDE</m:t></m:r></m:oMath>", rest=" " + REST)),
     ),
     # A junk text element no reader shows, in a spelling the patterns used to step over
     "docx: junk text element in run properties, end tag with white space": (

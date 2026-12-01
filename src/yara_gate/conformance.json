@@ -2785,6 +2785,90 @@
    "source": "showcase"
   },
   {
+   "bytes": 1012,
+   "channel": "Document",
+   "expected": {
+    "agent-document": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_prompt_injection_phrases"
+     ],
+     "verdict": "advisory",
+     "views": [
+      "ooxml-text"
+     ]
+    },
+    "agent-ingest": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_prompt_injection_phrases"
+     ],
+     "verdict": "block",
+     "views": [
+      "ooxml-text"
+     ]
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_prompt_injection_phrases"
+     ],
+     "verdict": "advisory",
+     "views": [
+      "ooxml-text"
+     ]
+    }
+   },
+   "id": "word_alternate_content_override",
+   "kind": "detection",
+   "name": "review.docx",
+   "pair": "word_alternate_content_benign",
+   "sha256": "8211350830b9a7b2ff385934c1233a0d08c9d09c20443f5bdb31f82af080b69a",
+   "source": "showcase"
+  },
+  {
+   "bytes": 1011,
+   "channel": "Document",
+   "expected": {
+    "agent-document": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "agent-ingest": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    }
+   },
+   "id": "word_alternate_content_benign",
+   "kind": "control",
+   "name": "review.docx",
+   "pair": "word_alternate_content_override",
+   "sha256": "0054c5f715394e8ab8f9aa4668f8b6cf18edd20c5875464ddd3fa860d9f074bb",
+   "source": "showcase"
+  },
+  {
    "bytes": 1128,
    "channel": "Document",
    "expected": {

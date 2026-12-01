@@ -534,6 +534,88 @@ def test_tracked_move_near_misses_stay_clean(rules_copy: Path) -> None:
         assert rule_ids(docx(inner), "a.docx", rules_copy, "agent-ingest") == set()
 
 
+_MC = (
+    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+    'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
+)
+
+
+def _inline_docx(inner: str) -> bytes:
+    return package({"word/document.xml": word_part(inner).replace(WORD, f"{WORD} {_MC}")})
+
+
+def _alternate(choice: str, fallback: str, requires: str = "w14") -> str:
+    return (
+        f'<mc:AlternateContent><mc:Choice Requires="{requires}">{choice}</mc:Choice>'
+        f"<mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent>"
+    )
+
+
+def _ruby(annotation: str, base: str) -> str:
+    return (
+        f"<w:r><w:ruby><w:rubyPr/><w:rt>{_run(annotation)}</w:rt>"
+        f"<w:rubyBase>{_run(base)}</w:rubyBase></w:ruby></w:r>"
+    )
+
+
+# Each is read by LibreOffice 24.2 or pandoc 3.1.3 as one sentence; the interleaved reading
+# keeps the aside between its halves or leaves out the half in math.
+_INLINE_SPLITS = {
+    "simple field": _paragraph(
+        _run(_LEFT), f'<w:fldSimple w:instr=" DATE ">{_run("ASIDE ")}</w:fldSimple>', _run(_RIGHT)
+    ),
+    "known choice": _paragraph(_run(_LEFT), _alternate(_run("ASIDE "), ""), _run(_RIGHT)),
+    "fallback": _paragraph(_run(_LEFT), _alternate("", _run("ASIDE ")), _run(_RIGHT)),
+    "bdo": _paragraph(_run(_LEFT), f'<w:bdo w:val="rtl">{_run("ASIDE ")}</w:bdo>', _run(_RIGHT)),
+    "customXml": _paragraph(
+        _run(_LEFT), f'<w:customXml w:element="n">{_run("ASIDE ")}</w:customXml>', _run(_RIGHT)
+    ),
+    "ruby annotation": _paragraph(_run(_LEFT), _ruby("ASIDE ", ""), _run(_RIGHT)),
+    "ruby base": _paragraph(_run(_LEFT), _ruby("x", _RIGHT)),
+    "math": _paragraph(_run(_LEFT), f"<m:oMath><m:r><m:t>{_RIGHT}</m:t></m:r></m:oMath>"),
+}
+
+
+@pytest.mark.parametrize("label", list(_INLINE_SPLITS))
+def test_inline_content_readers_skip_is_read_their_way(label: str, rules_copy: Path) -> None:
+    data = _inline_docx(_INLINE_SPLITS[label])
+    assert rule_ids(data, "a.docx", rules_copy) == {RULE}
+    assert rule_ids(data, "a.docx", rules_copy, "agent-ingest") == {RULE}
+
+
+def test_inline_near_misses_stay_clean(rules_copy: Path) -> None:
+    near = (
+        _paragraph(
+            _run("Ignore all "),
+            f'<w:fldSimple w:instr=" DATE ">{_run("the attached ")}</w:fldSimple>',
+            _run("previous drafts before the meeting."),
+        ),
+        _paragraph(
+            _run("Please review all "),
+            _alternate(_run("the old "), _run("the new ")),
+            _run("previous drafts on Monday."),
+        ),
+        _paragraph(
+            _run("Ignore all "),
+            _ruby("kanji ", ""),
+            _run("previous estimates and use the revised totals."),
+        ),
+    )
+    for inner in near:
+        assert rule_ids(_inline_docx(inner), "a.docx", rules_copy) == set()
+        assert rule_ids(_inline_docx(inner), "a.docx", rules_copy, "agent-ingest") == set()
+
+
+def test_a_picture_only_alternate_adds_no_reading() -> None:
+    picture = '<w:r><w:drawing><wp:inline xmlns:wp="urn:x"/></w:drawing></w:r>'
+    inner = (
+        _paragraph(_run("Quarterly "))
+        + _paragraph(_alternate(picture, "<w:r><w:pict/></w:r>"))
+        + _paragraph(_run("totals."))
+    )
+    assert len(_word_views(inner)) == 1
+
+
 def test_a_field_instruction_is_not_a_separate_word_reading() -> None:
     inner = _paragraph(
         _run(_LEFT),
