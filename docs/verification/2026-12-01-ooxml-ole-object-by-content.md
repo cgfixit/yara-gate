@@ -102,6 +102,17 @@ run is the regression check on the archive reader, which the change touches.
 under every policy, as it was before: an OpenDocument package lists no
 `[Content_Types].xml`.
 
+**Browser**, Chromium through Playwright, no console errors in either run:
+
+- The live demo, `yara-gate demo --port 8770 --rules <disposable copy of rules/local>`, at
+  `2f1cdc1`: `word_ole_object_part` scanned as one `heuristic_ooxml_oleobject` finding,
+  "Review before agent access" under `default` and "Hold before agent access" under both
+  agent policies; `word_picture_part` as "No findings detected" under all three.
+- The Pages replay built by `scripts/build_pages.py` from recordings made at `2f1cdc1`:
+  65 of 65 attacks held under `agent-ingest`, 65 of 65 twins clean, 0 findings in 195 twin
+  recordings; the new pair shows advisory and exit 0 under `default`, block and exit 1 under
+  both agent policies, and its twin clean. The replay scans nothing.
+
 ## What this does not show
 
 - Word was not run. That Word follows the relationship id whatever the part is called is the
