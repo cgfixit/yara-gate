@@ -84,7 +84,7 @@ member path, offset, and length.
   installed packages, and the installed files of the #386 record. **0 scans changed**; the
   69 incomplete scans are the same in both. Only 15 of those packages hold one of the
   constructs in `word/document.xml`.
-- 1,549 Word files from LibreOffice's `sw/qa/extras/ooxmlexport/data` and `ooxmlimport/data` (325 hold one of the constructs): pending.
+- 1,549 Word files from LibreOffice's `sw/qa/extras/ooxmlexport/data` and `ooxmlimport/data` (325 hold one of the constructs in a `word/` part), from a sparse clone of LibreOffice `core`. **0 scans changed**; the 15 incomplete scans are the same in both. The new readings are exercised: 161 Word parts in 156 of those files get a reading the interleaved one did not give, and none of them holds a finding.
 
 **Cost.** A 4 MiB Word paragraph of alternating runs and one-run regions, `agent-ingest`, same
 machine, with other scans running beside it:
