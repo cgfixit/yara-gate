@@ -2105,10 +2105,41 @@ def _markdown_code_spans(text: str, budget: Budget) -> list[tuple[int, int]]:
     return spans
 
 
-def _url_spans(text: str) -> list[tuple[int, int]]:
-    if "://" not in text and "www." not in text and "WWW." not in text:
-        return []
-    return [(match.start(), match.end()) for match in _URL_SPAN.finditer(text)]
+class _UrlCursor:
+    """One URL match at a time, in order, so a page of ``www.`` tokens is not stored.
+
+    The deadline is checked as matches are pulled. A chain looks at the match that
+    covers it; earlier matches are dropped.
+    """
+
+    def __init__(self, text: str, budget: Budget) -> None:
+        self._budget = budget
+        self._count = 0
+        self._current: tuple[int, int] | None = None
+        self._iter: Iterator[re.Match[str]] | None = None
+        if "://" not in text and "www." not in text and "WWW." not in text:
+            return
+        budget.check()
+        self._iter = _URL_SPAN.finditer(text)
+        self._pull()
+
+    def _pull(self) -> None:
+        if self._iter is None:
+            self._current = None
+            return
+        self._count += 1
+        if self._count % 1024 == 0:
+            self._budget.check()
+        match = next(self._iter, None)
+        self._current = None if match is None else (match.start(), match.end())
+
+    def overlaps(self, start: int, end: int) -> bool:
+        while self._current is not None and self._current[1] <= start:
+            self._pull()
+        if self._current is None:
+            return False
+        left, right = self._current
+        return left < end and start < right
 
 
 def _span_overlaps(spans: list[tuple[int, int]], start: int, end: int) -> bool:
@@ -2176,7 +2207,7 @@ def _chain_hidden(
     end: int,
     separator: str,
     code_spans: list[tuple[int, int]],
-    url_spans: list[tuple[int, int]],
+    urls: _UrlCursor,
     token_start: int,
     token_end: int,
     slash_at: int,
@@ -2185,12 +2216,11 @@ def _chain_hidden(
     has_at: bool,
     urn: bool,
     *,
-    original: str | None = None,
-    at_folded: str | None = None,
+    at_glued: bool = False,
 ) -> bool:
     if code_spans and _span_overlaps(code_spans, start, end):
         return True
-    if url_spans and _span_overlaps(url_spans, start, end):
+    if urls.overlaps(start, end):
         return True
     if has_at:
         return True
@@ -2199,13 +2229,7 @@ def _chain_hidden(
     if separator == ".":
         if filename:
             return True
-        chain = text[start:end]
-        if (
-            at_folded is not None
-            and original is not None
-            and chain not in original
-            and chain in at_folded
-        ):
+        if at_glued:
             return True
     if _header_field_name(text, token_start, end, token_end, separator):
         return True
@@ -2282,8 +2306,16 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
         text
     )
     code_spans = _markdown_code_spans(text, budget) if "`" in text or "~~~" in text else []
-    url_spans = _url_spans(text)
-    at_folded = original.replace("@", "a") if original is not None and "@" in original else None
+    # "@" and "a" are one character, so a folded mailbox keeps the same indexes when folding
+    # did not change the length. A dot chain that covers one of those indexes was glued there.
+    at_marks: list[int] | None = None
+    at_folded: str | None = None
+    at_cache: dict[str, bool] = {}
+    if original is not None and "@" in original:
+        if len(original) == len(text):
+            at_marks = [index for index, char in enumerate(original) if char == "@"]
+        else:
+            at_folded = original.replace("@", "a")
     pieces: list[tuple[int, str]] = []
     pending = 0
     seen = 0
@@ -2293,6 +2325,7 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
         if separator in _FIELD_SEPARATORS and not field_phrase:
             continue
         budget.check()
+        urls = _UrlCursor(text, budget)
         token_start, token_end = 0, 0
         token_facts: tuple[int, int, int, int, bool, bool, bool] | None = None
         for match in pattern.finditer(text):
@@ -2314,13 +2347,25 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
                     has_at,
                     urn,
                 )
+            at_glued = False
+            if separator == ".":
+                if at_marks is not None:
+                    mark = bisect.bisect_left(at_marks, start)
+                    at_glued = mark < len(at_marks) and at_marks[mark] < end
+                elif at_folded is not None and original is not None:
+                    chain = text[start:end]
+                    cached = at_cache.get(chain)
+                    if cached is None:
+                        cached = chain not in original and chain in at_folded
+                        at_cache[chain] = cached
+                    at_glued = cached
             if _chain_hidden(
                 text,
                 start,
                 end,
                 separator,
                 code_spans,
-                url_spans,
+                urls,
                 token_facts[0],
                 token_facts[1],
                 token_facts[2],
@@ -2328,8 +2373,7 @@ def separator_joined_texts(text: str, budget: Budget, *, original: str | None = 
                 token_facts[4],
                 token_facts[5],
                 token_facts[6],
-                original=original,
-                at_folded=at_folded,
+                at_glued=at_glued,
             ):
                 continue
             chain = match.group()
