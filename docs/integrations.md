@@ -33,7 +33,8 @@ and `unguarded_rule_files` counts the rule files it does not cover
 ([match limit](rules.md#limits)). The scanner sets no memory ceiling: a synthetic
 worst case peaked at 2.3 GB ([measured](verification/2026-11-19-rescan-memory.md)).
 A consumer that needs a ceiling sets it on the worker process, beside the hard
-timeout below.
+timeout below, or scans through [a bounded worker pool](#a-bounded-worker-pool),
+which sets both.
 
 The default human-readable output is unchanged when `--json` is absent.
 Diagnostics for failures before a file can be scanned go to stderr and return
@@ -164,6 +165,7 @@ Pick the row by where the content lives when the caller first sees it.
 | Several files at once | `scan A B C` or `--paths-from FILE`, same flags | The verified copies after the batch passes the checks above |
 | A file the gate should take over | Drop it in the gate `inbox/`; `scan` or `watch` quarantines it | `clean/<sha256>/` only |
 | A message, webhook body, or tool result in memory | `scan_bytes(body, name=..., policy="agent-ingest")` or `scan - --name ...` | The same `body` bytes, never a re-read or re-encode |
+| The same, in a long-running service that scans what many callers send | `ScanPool.scan(body, name=..., policy="agent-ingest")` ([pool](#a-bounded-worker-pool)) | The same `body` bytes; `PoolBusy` and `PoolClosed` mean nothing was scanned |
 | A file in a sync client's folder | Copy it out first ([Synced folders](#synced-folders-dropbox-onedrive-icloud-drive)) | `allowed/<sha256>/` only |
 | An agent runtime's file-read tool | The [pre-read hook](#a-pre-read-hook-that-fails-closed) | The returned snapshot path; a byte consumer uses `--bytes PATH` and consumes stdout only on exit 0 |
 
@@ -232,6 +234,44 @@ otherwise), and the copies after the last line printed are unvalidated.
 Dry runs return those same predicted exits but do not change reports or copies; lock
 files and the ordinary compiled-rule cache may still be written. No finding text is
 included, and filenames use the usual home-prefix redaction.
+
+## A bounded worker pool
+
+`scan_bytes` runs in the caller's process. Its deadline is checked between steps,
+so a parser that never returns, or an input that drives memory up, stalls or ends
+the caller. A service that scans what many callers send can use
+`yara_gate.pool.ScanPool` instead. Each scan runs in a long-lived worker process
+that keeps its compiled rules:
+
+```python
+from yara_gate.pool import PoolBusy, ScanPool
+
+if __name__ == "__main__":  # the pool starts workers with "spawn"
+    with ScanPool(rules_dir=rules_root, workers=4, max_pending=16) as pool:
+        try:
+            result = pool.scan(body, name="message.txt", policy="agent-ingest")
+        except PoolBusy:
+            result = None  # nothing was scanned: retry later or hold the item
+```
+
+- **Bounded.** At most `workers` scans run and `max_pending` more wait. A call
+  past that raises `PoolBusy` before any work; `close` makes a waiting call
+  raise `PoolClosed`. Neither returns a record, so neither can be read as clean.
+- **Hard deadline.** The parent kills a worker still scanning `kill_after_s`
+  seconds after it got the job (`timeout_s` plus 30 by default). The answer is
+  `incomplete` with `hard deadline`. A worker that dies, or a reply for other
+  bytes, is `incomplete` with `worker failed`. A killed worker is replaced before
+  the next scan.
+- **Memory.** On Linux each worker runs under `RLIMIT_DATA` (`memory_bytes`, 2
+  GiB by default). A scan that needs more is `incomplete`. macOS does not
+  enforce the limit and Windows has none, so there the deadline is the only
+  bound; `memory_limited` says which held for the last worker started.
+- **Recycled.** A worker is replaced after `max_scans` scans (1,000 by default).
+
+Every answer is the `ScanResult` that `scan_bytes` would give, so the read rules
+above apply unchanged. The pool writes nothing and touches no gate home. It bounds
+work per scan, not the service: size `workers` and `max_pending` to the memory
+the host has, since each worker may use up to `memory_bytes`.
 
 ## Synced folders (Dropbox, OneDrive, iCloud Drive)
 
