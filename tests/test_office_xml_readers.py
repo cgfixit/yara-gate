@@ -606,6 +606,28 @@ def test_a_heavily_redlined_document_stays_complete(rules_copy: Path) -> None:
     assert result.findings == []
 
 
+def test_empty_sibling_text_boxes_are_not_retained() -> None:
+    # The reported flood: a million ``<w:txbxContent></w:txbxContent>`` is 31 bytes each.
+    # A sample of 20,000 is enough to show they are not kept or parsed as regions.
+    inner = "<w:p><w:r>" + "<w:txbxContent></w:txbxContent>" * 20000 + "</w:r></w:p>"
+    part = word_part(inner).encode()
+    started = time.perf_counter()
+    chunks = _regions(part, frozenset({b"txbxContent"}), budget(), nested=True)
+    assert time.perf_counter() - started < 2
+    assert chunks == []
+
+
+def test_too_many_sibling_regions_are_incomplete(rules_copy: Path) -> None:
+    count = 16385
+    inner = "".join(
+        f'<w:p><w:ins w:id="{index}"><w:r><w:t>x</w:t></w:r></w:ins></w:p>'
+        for index in range(count)
+    )
+    result = scan_bytes(docx(inner), name="flood.docx", rules_dir=rules_copy)
+    assert result.incomplete_reason == "ooxml regions exceed 16384"
+    assert result.findings == []
+
+
 def test_many_tracked_changes_are_copied_within_the_part() -> None:
     count = 6000
     inner = "".join(
