@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "source_revision": "7053ead8429d42de79a0ae7a6dbe583c0c3f9b37",
-  "captured_at": "2026-11-29T02:17:01+00:00",
+  "source_revision": "04b05ed116acff8f24787291871ccb5d5d2febb8",
+  "captured_at": "2026-12-01T03:17:30+00:00",
   "cases": [
     {
       "id": "note",
@@ -3827,6 +3827,197 @@
             "text-folded": 1
           },
           "bytes_scanned": 3737,
+          "exit_code": 0
+        }
+      }
+    },
+    {
+      "id": "word_dde_long_tag_field",
+      "kind": "detection",
+      "channel": "Attachment",
+      "pair": "word_page_shaded_table",
+      "title": "A DDEAUTO field beside an oversized drawing",
+      "description": "An emailed Word report whose DDEAUTO field is one simple field, next to a freehand line written as a single tag of 9,000 points. The field reader does not parse a part with a tag that long, and Word and LibreOffice still read the field. The command only echoes a word.",
+      "results": {
+        "default": {
+          "sha256": "9938f8ba5ca908c3c45a50ad0b4f9b4f7fc7adda5d159b52788eecc58356261a",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_ooxml_dde",
+              "offset": null,
+              "length": null,
+              "severity": "block",
+              "source": "heuristic",
+              "member_path": [
+                "zip:2"
+              ],
+              "view": "raw"
+            }
+          ],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 4,
+          "views_scanned": {
+            "html-unescaped": 1,
+            "ooxml-text": 1,
+            "text-folded": 2
+          },
+          "bytes_scanned": 303973,
+          "exit_code": 1
+        },
+        "agent-ingest": {
+          "sha256": "9938f8ba5ca908c3c45a50ad0b4f9b4f7fc7adda5d159b52788eecc58356261a",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_ooxml_dde",
+              "offset": null,
+              "length": null,
+              "severity": "block",
+              "source": "heuristic",
+              "member_path": [
+                "zip:2"
+              ],
+              "view": "raw"
+            }
+          ],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 4,
+          "views_scanned": {
+            "html-unescaped": 1,
+            "ooxml-text": 1,
+            "text-folded": 2
+          },
+          "bytes_scanned": 303973,
+          "exit_code": 1
+        },
+        "agent-document": {
+          "sha256": "9938f8ba5ca908c3c45a50ad0b4f9b4f7fc7adda5d159b52788eecc58356261a",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_ooxml_dde",
+              "offset": null,
+              "length": null,
+              "severity": "block",
+              "source": "heuristic",
+              "member_path": [
+                "zip:2"
+              ],
+              "view": "raw"
+            }
+          ],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 4,
+          "views_scanned": {
+            "html-unescaped": 1,
+            "ooxml-text": 1,
+            "text-folded": 2
+          },
+          "bytes_scanned": 303973,
+          "exit_code": 1
+        }
+      }
+    },
+    {
+      "id": "word_page_shaded_table",
+      "kind": "control",
+      "channel": "Attachment",
+      "pair": "word_dde_long_tag_field",
+      "title": "The same report with a page number and a shaded table",
+      "description": "The same report with an ordinary page-number field and a table cell shaded B6DDE8, a light aqua. The letters DDE stand inside the colour value and name no field, so it is clean.",
+      "results": {
+        "default": {
+          "sha256": "70eccb2581e8fb6a761087fbe6536f2cadab2f60eaf6d01c0c26f60374ea12d8",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 4,
+          "views_scanned": {
+            "ooxml-text": 1,
+            "text-folded": 1
+          },
+          "bytes_scanned": 3487,
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "70eccb2581e8fb6a761087fbe6536f2cadab2f60eaf6d01c0c26f60374ea12d8",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 4,
+          "views_scanned": {
+            "ooxml-text": 1,
+            "text-folded": 1
+          },
+          "bytes_scanned": 3487,
+          "exit_code": 0
+        },
+        "agent-document": {
+          "sha256": "70eccb2581e8fb6a761087fbe6536f2cadab2f60eaf6d01c0c26f60374ea12d8",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 4,
+          "views_scanned": {
+            "ooxml-text": 1,
+            "text-folded": 1
+          },
+          "bytes_scanned": 3487,
           "exit_code": 0
         }
       }
