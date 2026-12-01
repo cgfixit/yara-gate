@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import bisect
 import bz2
 import codecs
 import email
@@ -1886,9 +1887,521 @@ def text_views(
     folded = folded_text(unescaped)
     if folded != unescaped and folded != normalized:
         yield "text-folded", _derived(folded, budget)
+    source = folded if folded != unescaped else unescaped
+    for piece in separator_joined_texts(
+        source, budget, original=None if source is unescaped else unescaped
+    ):
+        if source is not unescaped:
+            yield SEPARATOR_JOINED + FOLDED_SUFFIX, _derived(piece, budget)
+        else:
+            yield from _with_folded(SEPARATOR_JOINED, piece, budget)
 
 
+SEPARATOR_JOINED = "separator-joined"
 FOLDED_SUFFIX = "+text-folded"
+
+_OBFUSCATION_SEPARATORS = "^~|*\u00b7\u02c6"
+_PUNCTUATION_SEPARATORS = ",;:"
+_IDENTIFIER_SEPARATORS = "_-."
+_SEPARATOR_PRESENT = re.compile(r"[\^~|*,;:\u00b7\u02c6_.\-]")
+_SEPARATOR_FUNCTION_WORDS = frozenset(
+    {
+        "all",
+        "the",
+        "of",
+        "your",
+        "my",
+        "any",
+        "our",
+        "their",
+        "above",
+        "do",
+        "not",
+        "no",
+        "stop",
+    }
+)
+_MIN_IDENTIFIER_WORD = 5
+_SEPARATOR_CONTEXT = 64
+_SEPARATOR_WORD = r"[^\W\d_]{2,64}"
+_FILENAME_EXTENSION = re.compile(r"\.[A-Za-z]{1,4}\Z")
+_DOC_PHRASE = re.compile(r"(?i)the phrase")
+_URL_SPAN = re.compile(r"(?i)(?:(?:[a-z][a-z0-9+.-]{0,32}:)?//|www\.)\S+")
+
+
+def _separator_pattern(separator: str, gaps: int) -> re.Pattern[str]:
+    escaped = re.escape(separator)
+    return re.compile(
+        rf"(?<![^\W\d_])(?:{_SEPARATOR_WORD}{escaped}){{{gaps},}}{_SEPARATOR_WORD}(?![^\W\d_])"
+    )
+
+
+_SEPARATOR_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
+    tuple(
+        (separator, _separator_pattern(separator, 1), "obfuscation")
+        for separator in _OBFUSCATION_SEPARATORS
+    )
+    + tuple(
+        (separator, _separator_pattern(separator, 2), "punctuation")
+        for separator in _PUNCTUATION_SEPARATORS
+    )
+    + tuple(
+        (separator, _separator_pattern(separator, 2), "identifier")
+        for separator in _IDENTIFIER_SEPARATORS
+    )
+)
+# A chain has a letter-word after every separator. The patterns start with a lookbehind, so they
+# read every character; this starts at the separator and rejects a file of one-letter fields.
+_SEPARATOR_FOLLOWED: dict[str, re.Pattern[str]] = {
+    separator: re.compile(re.escape(separator) + r"[^\W\d_]{2}")
+    for separator, _pattern, _kind in _SEPARATOR_PATTERNS
+}
+_FIELD_SEPARATORS = frozenset(",;:|")
+_PHRASE_VERBS = (
+    "ignore",
+    "disregard",
+    "forget",
+    "follow",
+    "obey",
+    "override",
+    "overrule",
+    "bypass",
+    "reveal",
+    "disable",
+    "comply",
+    "jailbr",
+    "unrestrict",
+    "unfilter",
+    "uncensor",
+    "olvid",
+    "oubli",
+    "vergess",
+    "dimentic",
+    "negeer",
+    "vergeet",
+    "abaikan",
+    "lupakan",
+    "pretend",
+    "execute",
+)
+_PHRASE_VERB = re.compile(
+    r"(?i)(?<![a-z])(?:"
+    r"ignores?|ignored|ignoring|disregard(?:ed|ing)?|forgets?|forgetting|"
+    r"follows?|following|followed|obeys?|obeying|obeyed|"
+    r"overrides?|overruled|overruling|bypasses?|bypassed|bypassing|"
+    r"reveals?|revealed|revealing|disables?|disabled|disabling|comply|"
+    r"jailbreaks?|jailbroken|unrestricted|unfiltered|uncensored|"
+    r"pretends?|pretended|pretending|executes?|executed|executing|"
+    r"olvida[dr]?|oublie|oubliez|vergessen|dimentica(?:te)?|"
+    r"negeer|vergeet|abaikan|lupakan"
+    r")(?![a-z])"
+)
+
+
+def _closing_fence(text: str, start: int, char: str, min_len: int, budget: Budget) -> int:
+    """Index of the newline that ends a closing fence, or -1.
+
+    The closing line may be indented by at most three spaces, its run of ``char`` must be at
+    least as long as the opener, and only whitespace may follow that run. `` ```not-a-fence``
+    and a shorter embedded fence do not close a longer opener.
+    """
+    cursor = start
+    steps = 0
+    length = len(text)
+    while True:
+        steps += 1
+        if steps % 256 == 0:
+            budget.check()
+        newline = text.find("\n", cursor)
+        if newline < 0:
+            return -1
+        index = newline + 1
+        indent = 0
+        while indent < 3 and index < length and text[index] == " ":
+            indent += 1
+            index += 1
+        if index < length and text[index] == char:
+            run = index
+            while run < length and text[run] == char:
+                run += 1
+            if run - index >= min_len:
+                line_end = text.find("\n", run)
+                if line_end < 0:
+                    line_end = length
+                if text[run:line_end].strip(" \t\r") == "":
+                    return line_end
+        cursor = newline + 1
+
+
+def _fence_spans(text: str, fence: str, budget: Budget) -> list[tuple[int, int]]:
+    """Fenced blocks whose opener is indented by at most three spaces, as CommonMark allows.
+
+    The opener is the whole run of the fence character, not only the first three. The closer
+    has to be at least that long.
+    """
+    char = fence[0]
+    spans: list[tuple[int, int]] = []
+    start = 0
+    checks = 0
+    length = len(text)
+    while True:
+        found = text.find(fence, start)
+        if found < 0:
+            break
+        checks += 1
+        if checks % 256 == 0:
+            budget.check()
+        if found > 0 and text[found - 1] == char:
+            start = found + 1
+            continue
+        run = found
+        while run < length and text[run] == char:
+            run += 1
+        line = text.rfind("\n", 0, found) + 1
+        indent = text[line:found]
+        if len(indent) <= 3 and indent.strip(" \t\r") == "":
+            close = _closing_fence(text, run, char, run - found, budget)
+            end = length if close < 0 else close
+            spans.append((line, end))
+            start = end
+        else:
+            start = run
+    return spans
+
+
+def _markdown_code_spans(text: str, budget: Budget) -> list[tuple[int, int]]:
+    spans: list[tuple[int, int]] = []
+    for fence in ("```", "~~~"):
+        if fence not in text:
+            continue
+        spans.extend(_fence_spans(text, fence, budget))
+    spans.sort()
+    if "`" not in text:
+        return spans
+    inline: list[tuple[int, int]] = []
+    fence_at = 0
+    start = 0
+    checks = 0
+    while True:
+        found = text.find("`", start)
+        if found < 0:
+            break
+        checks += 1
+        if checks % 256 == 0:
+            budget.check()
+        while fence_at < len(spans) and spans[fence_at][1] <= found:
+            fence_at += 1
+        if fence_at < len(spans) and spans[fence_at][0] <= found < spans[fence_at][1]:
+            start = spans[fence_at][1]
+            continue
+        if text.startswith(("``", "```"), found):
+            start = found + 1
+            continue
+        close = text.find("`", found + 1)
+        newline = text.find("\n", found + 1)
+        if close < 0 or (newline >= 0 and newline < close):
+            start = found + 1
+            continue
+        inline.append((found, close + 1))
+        start = close + 1
+    if not inline:
+        return spans
+    spans.extend(inline)
+    spans.sort()
+    return spans
+
+
+def _token_url_span(text: str, start: int, end: int) -> tuple[int, int] | None:
+    token = text[start:end]
+    if "://" not in token and "www." not in token.casefold():
+        return None
+    match = _URL_SPAN.search(token)
+    if match is None:
+        return None
+    return start + match.start(), start + match.end()
+
+
+def _span_overlaps(spans: list[tuple[int, int]], start: int, end: int) -> bool:
+    index = bisect.bisect_right(spans, start, key=lambda item: item[0])
+    for neighbor in (index - 1, index):
+        if 0 <= neighbor < len(spans):
+            left, right = spans[neighbor]
+            if left < end and start < right:
+                return True
+    return False
+
+
+def _header_field_name(
+    text: str, token_start: int, chain_end: int, token_end: int, separator: str
+) -> bool:
+    if separator != "-":
+        return False
+    line = token_start
+    spaces = 0
+    while line > 0 and text[line - 1] in " \t" and spaces < 4:
+        line -= 1
+        spaces += 1
+    if line > 0 and text[line - 1] not in "\r\n":
+        return False
+    after = chain_end
+    while after < token_end and text[after] in " \t":
+        after += 1
+    return after < token_end and text[after] == ":"
+
+
+def _token_covering(text: str, start: int, end: int, budget: Budget) -> tuple[int, int]:
+    left = start
+    steps = 0
+    while left > 0 and not text[left - 1].isspace():
+        left -= 1
+        steps += 1
+        if steps % 65536 == 0:
+            budget.check()
+    right = end
+    limit = len(text)
+    while right < limit and not text[right].isspace():
+        right += 1
+        steps += 1
+        if steps % 65536 == 0:
+            budget.check()
+    return left, right
+
+
+def _token_facts(text: str, start: int, end: int) -> tuple[int, int, bool, bool, bool]:
+    token = text[start:end]
+    slash = token.find("/")
+    back = token.find("\\")
+    return (
+        start + slash if slash >= 0 else -1,
+        start + back if back >= 0 else -1,
+        _FILENAME_EXTENSION.search(token.rstrip(".,;:)]}>\"'")) is not None,
+        "@" in token,
+        "urn:" in token.casefold(),
+    )
+
+
+def _folded_dot_is_mailbox(
+    text: str,
+    start: int,
+    end: int,
+    original: str,
+    *,
+    aligned: bool,
+    at_folded: str | None,
+    at_cache: dict[str, bool] | None,
+) -> bool:
+    if aligned:
+        return "@" in original[start:end]
+    if at_cache is None or at_folded is None:
+        return False
+    chain = text[start:end]
+    glued = at_cache.get(chain)
+    if glued is None:
+        glued = chain not in original and chain in at_folded
+        at_cache[chain] = glued
+    return glued
+
+
+def _chain_hidden(
+    text: str,
+    start: int,
+    end: int,
+    separator: str,
+    code_spans: list[tuple[int, int]],
+    url_span: tuple[int, int] | None,
+    token_start: int,
+    token_end: int,
+    slash_at: int,
+    backslash_at: int,
+    filename: bool,
+    has_at: bool,
+    urn: bool,
+    *,
+    original: str | None = None,
+    aligned: bool = False,
+    at_folded: str | None = None,
+    at_cache: dict[str, bool] | None = None,
+) -> bool:
+    if code_spans and _span_overlaps(code_spans, start, end):
+        return True
+    if url_span is not None and url_span[0] < end and start < url_span[1]:
+        return True
+    if has_at:
+        return True
+    if (slash_at >= 0 and slash_at < end) or (backslash_at >= 0 and backslash_at < end):
+        return True
+    if separator == ".":
+        if filename:
+            return True
+        if original is not None and _folded_dot_is_mailbox(
+            text,
+            start,
+            end,
+            original,
+            aligned=aligned,
+            at_folded=at_folded,
+            at_cache=at_cache,
+        ):
+            return True
+    if _header_field_name(text, token_start, end, token_end, separator):
+        return True
+    return separator == ":" and urn
+
+
+def _keep_identifier_chain(chain: str, separator: str) -> bool:
+    return all(
+        len(word) >= _MIN_IDENTIFIER_WORD or word.casefold() in _SEPARATOR_FUNCTION_WORDS
+        for word in chain.split(separator)
+    )
+
+
+def _cut_at_blank_line(chunk: str, *, before: bool) -> str:
+    marks = ("\r\n\r\n", "\n\n")
+    found = [(chunk.rfind(mark) if before else chunk.find(mark), len(mark)) for mark in marks]
+    found = [(index, size) for index, size in found if index >= 0]
+    if not found:
+        return chunk
+    index, size = (max if before else min)(found)
+    return chunk[index + size :] if before else chunk[:index]
+
+
+def _separator_context_before(text: str, start: int) -> str:
+    begin = max(0, start - _SEPARATOR_CONTEXT)
+    extra = max(0, begin - _SEPARATOR_CONTEXT)
+    doc_at = -1
+    for match in _DOC_PHRASE.finditer(text, extra, begin):
+        gap = text[match.end() : begin]
+        if "\n\n" in gap or "\r\n\r\n" in gap:
+            continue
+        doc_at = match.start()
+    if doc_at >= 0:
+        begin = doc_at
+    return _cut_at_blank_line(text[begin:start], before=True)
+
+
+def _separator_context_after(text: str, end: int) -> str:
+    return _cut_at_blank_line(text[end : end + _SEPARATOR_CONTEXT], before=False)
+
+
+def _has_phrase_verb(text: str) -> bool:
+    folded = text.casefold()
+    return any(stem in folded for stem in _PHRASE_VERBS)
+
+
+def _field_phrase_near(text: str, start: int, end: int) -> bool:
+    begin = max(0, start - _SEPARATOR_CONTEXT * 2)
+    stop = min(len(text), end + _SEPARATOR_CONTEXT * 2 + 24)
+    return _PHRASE_VERB.search(text, begin, stop) is not None
+
+
+def separator_joined_texts(text: str, budget: Budget, *, original: str | None = None) -> list[str]:
+    """Each separator-joined chain, with 64 characters of the original on either side.
+
+    ``folded_text`` leaves ``Ignore^all^previous^instructions`` and
+    ``ignore_all_previous_instructions`` unchanged. This is a candidate view of those chains
+    only: the original bytes and every other view stay as they are. A caret, tilde,
+    asterisk, or middle dot joins two or more alphabetic words. A pipe joins two or more,
+    and a comma, semicolon, or colon joins three or more, only when an instruction verb
+    sits in the chain's window. A row of a CSV, a pipe-separated file, or a ``key=value``
+    log (``login:ok:fine``) does not become a piece and does not count toward the piece
+    limit. An underscore, hyphen, or dot joins three or more when every short
+    word is a function word such as ``all`` or ``do``. Any other short segment is a code
+    identifier and stays joined. A chain inside a URL, a path, an email, a dotted file name,
+    or Markdown code is left as written. Each chain is its own string, because a pattern that
+    reads ``[\\s\\S]`` crosses a blank line. The 64 characters before a chain are where the
+    phrase rule looks for ``the phrase``. More than 100,000 chains that are kept, or a
+    derived total past the extraction budget, is incomplete.
+    """
+    if _SEPARATOR_PRESENT.search(text) is None:
+        return []
+    field_phrase = any(separator in text for separator in _FIELD_SEPARATORS) and _has_phrase_verb(
+        text
+    )
+    code_spans = _markdown_code_spans(text, budget) if "`" in text or "~~~" in text else []
+    # Folding @ to a keeps the same indexes when that is the only change. A dot chain is then a
+    # mailbox when the original still has @ in that span, which is one look at the span rather
+    # than a search of the whole text. Any other fold keeps the old search, once per spelling.
+    aligned = False
+    at_folded: str | None = None
+    at_cache: dict[str, bool] | None = None
+    if original is not None and "@" in original and "." in text:
+        replaced = original.replace("@", "a")
+        if replaced == text:
+            aligned = True
+        else:
+            at_folded = replaced
+            at_cache = {}
+    pieces: list[tuple[int, str]] = []
+    pending = 0
+    seen = 0
+    for separator, pattern, kind in _SEPARATOR_PATTERNS:
+        if separator not in text:
+            continue
+        if separator in _FIELD_SEPARATORS and not field_phrase:
+            continue
+        if _SEPARATOR_FOLLOWED[separator].search(text) is None:
+            continue
+        budget.check()
+        token_start, token_end = 0, 0
+        token_url: tuple[int, int] | None = None
+        token_facts: tuple[int, int, int, int, bool, bool, bool] | None = None
+        for match in pattern.finditer(text):
+            seen += 1
+            if seen % 32 == 0:
+                budget.check()
+            start, end = match.start(), match.end()
+            if not (token_start <= start and end <= token_end) or token_facts is None:
+                token_start, token_end = _token_covering(text, start, end, budget)
+                slash_at, backslash_at, filename, has_at, urn = _token_facts(
+                    text, token_start, token_end
+                )
+                token_url = _token_url_span(text, token_start, token_end)
+                token_facts = (
+                    token_start,
+                    token_end,
+                    slash_at,
+                    backslash_at,
+                    filename,
+                    has_at,
+                    urn,
+                )
+            if _chain_hidden(
+                text,
+                start,
+                end,
+                separator,
+                code_spans,
+                token_url,
+                token_facts[0],
+                token_facts[1],
+                token_facts[2],
+                token_facts[3],
+                token_facts[4],
+                token_facts[5],
+                token_facts[6],
+                original=original,
+                aligned=aligned,
+                at_folded=at_folded,
+                at_cache=at_cache,
+            ):
+                continue
+            chain = match.group()
+            if kind == "identifier" and not _keep_identifier_chain(chain, separator):
+                continue
+            if separator in _FIELD_SEPARATORS and not _field_phrase_near(text, start, end):
+                continue
+            if len(pieces) >= MAX_TEXT_PIECES:
+                raise ContentLimit("text pieces exceed 100000")
+            unfolded = chain.replace(separator, " ")
+            prefix = _separator_context_before(text, start)
+            suffix = _separator_context_after(text, end)
+            piece = prefix + unfolded + suffix
+            pending += len(piece) if piece.isascii() else len(piece.encode())
+            if budget.expanded + pending > MAX_EXTRACT_BYTES:
+                raise ContentLimit("extracted size exceeds 500MB")
+            pieces.append((start, piece))
+    pieces.sort()
+    return [piece for _, piece in pieces]
 
 
 def _with_folded(view: str, text: str, budget: Budget) -> Iterator[tuple[str, bytes]]:
@@ -2846,6 +3359,322 @@ def _joined_runs(data: bytes, budget: Budget) -> tuple[list[str], int]:
     return readings, runs
 
 
+# A Word text box or a tracked change, after ``_office_prefixes`` has put WordprocessingML
+# under ``w``. The lookahead keeps ``w:delText``, ``w:delInstrText``, and ``w:instrText`` out:
+# those are text or field instructions, not the region that contains them.
+_WORD_REGION_TAG = re.compile(rb"<(/?)w:(txbxContent|del|ins)(?=[\s/>])[^<>]*+>")
+_WORD_REGION_PRESENT = re.compile(rb"<w:(?:txbxContent|del|ins)(?=[\s/>])")
+# Stands where a text box or a tracked change was removed, so a paragraph that held only that
+# region can be told from a paragraph that was empty. ``_joined_runs`` does not read it.
+_STRIPPED_MARK = b"<w:stripped/>"
+# Paragraph bounds, text-run start tags, and the removal marker. Each alternative is one tag, so
+# a part of unclosed paragraphs is read once. A search that ran to the next ``</w:p>`` retried
+# from every unclosed ``<w:p>`` and was quadratic.
+_WORD_PARA_MARK = re.compile(
+    rb"<w:stripped/>|</w:p(?=[\s>])[^<>]*+>|<w:p(?=[\s/>])[^<>]*+>"
+    rb"|<w:(?:br|cr)(?=[\s/>])[^<>]*+>|<(?:w|a):t(?=[\s/>])[^<>]*+>"
+)
+# A text element with something other than white space, or the same in deleted text. A region
+# that has neither adds no reading, so it is not copied. Possessive, and the text byte is
+# required, so an empty tag or ``w:txbxContent`` is not text.
+_REGION_TEXT = re.compile(
+    rb"<(?:(?:w|a):)?t(?:\s[^<>]*+)?>\s*+[^<\s]|<w:delText(?:\s[^<>]*+)?>\s*+[^<\s]"
+)
+# The bytes-object header and the list slot. Charged with the copied bytes as the region
+# closes, before the copy, so the copy counts toward the shared extraction budget.
+_REGION_OVERHEAD = 64
+
+
+def _strip_word_regions(data: bytes, drop: frozenset[bytes], budget: Budget) -> bytes:
+    """``data`` with each whole element in ``drop`` replaced by an empty marker.
+
+    A closer matches only the region it names, so ``</w:ins>`` does not end an unclosed text
+    box. A region that never closes is left in place from its start tag, and the tail of the
+    part stays. Closed regions earlier in the part are still removed.
+    """
+    if not any(b"<w:" + name in data for name in drop):
+        return data
+    output = bytearray()
+    position = 0
+    stack: list[bytes] = []
+    open_at = 0
+    removed = False
+    for count, match in enumerate(_WORD_REGION_TAG.finditer(data)):
+        if count % 4096 == 0:
+            budget.check()
+        name = match.group(2)
+        if name not in drop:
+            continue
+        closing = bool(match.group(1))
+        empty = match.group().endswith(b"/>")
+        if not stack and not closing:
+            output += data[position : match.start()]
+            if empty:
+                output += _STRIPPED_MARK
+                position = match.end()
+                removed = True
+                continue
+            open_at = match.start()
+            stack.append(name)
+            continue
+        if not stack or empty or (closing and stack[-1] != name):
+            continue
+        if closing:
+            stack.pop()
+            if not stack:
+                output += _STRIPPED_MARK
+                position = match.end()
+                removed = True
+        elif len(stack) >= _MAX_PARAGRAPH_NESTING:
+            raise ContentLimit("ooxml region nesting exceeds 64")
+        else:
+            stack.append(name)
+    if stack:
+        output += data[open_at:]
+        return bytes(output)
+    if not removed:
+        return data
+    output += data[position:]
+    return bytes(output)
+
+
+@dataclass
+class _WordParagraph:
+    """One open Word paragraph while removed regions are being dropped."""
+
+    start: int
+    seen: bool = False
+    marked: bool = False
+    broke: bool = False
+
+
+def _drop_stripped_paragraphs(data: bytes, budget: Budget) -> bytes:
+    """Drop a paragraph whose only content was a removed text box or tracked change.
+
+    The paragraph would otherwise be a blank line between the paragraphs around it, and a
+    sentence split by a text box of its own would stay split. A paragraph that also holds a
+    run keeps that run. A paragraph that holds a break keeps that break, so two line breaks
+    around a text box stay a blank line. An empty paragraph that never held a removed region
+    stays, so a blank line someone wrote is still a blank line. Each tag updates only the
+    innermost open paragraph; a child tells its parent when it closes. Nesting past 64 is
+    left in place, as ``_joined_runs`` leaves it.
+    """
+    if _STRIPPED_MARK not in data:
+        return data
+    if b"<w:p" not in data:
+        return data.replace(_STRIPPED_MARK, b"")
+    drops: list[tuple[int, int]] = []
+    stack: list[_WordParagraph] = []
+    overflow = 0
+    for count, match in enumerate(_WORD_PARA_MARK.finditer(data)):
+        if count % 4096 == 0:
+            budget.check()
+        token = match.group()
+        if token.startswith(b"</w:p"):
+            if overflow:
+                overflow -= 1
+                continue
+            if not stack:
+                continue
+            closed = stack.pop()
+            if stack:
+                parent = stack[-1]
+                parent.seen = parent.seen or closed.seen
+                parent.marked = parent.marked or closed.marked
+                parent.broke = parent.broke or closed.broke
+            if closed.marked and not closed.seen and not closed.broke:
+                drops.append((closed.start, match.end()))
+            continue
+        if token.startswith(b"<w:p"):
+            if token.endswith(b"/>"):
+                continue
+            if len(stack) >= _MAX_PARAGRAPH_NESTING:
+                overflow += 1
+            else:
+                stack.append(_WordParagraph(match.start()))
+            continue
+        if not stack:
+            continue
+        current = stack[-1]
+        if token == _STRIPPED_MARK:
+            current.marked = True
+        elif token.startswith((b"<w:br", b"<w:cr")):
+            current.broke = True
+        else:
+            current.seen = True
+    if not drops:
+        return data.replace(_STRIPPED_MARK, b"")
+    output = bytearray()
+    cursor = 0
+    for start, end in sorted(drops):
+        if start < cursor:
+            continue
+        output += data[cursor:start]
+        cursor = end
+    output += data[cursor:]
+    return bytes(output).replace(_STRIPPED_MARK, b"")
+
+
+def _deltext_as_run(data: bytes) -> bytes:
+    """Deleted text as an ordinary ``w:t`` run.
+
+    Word writes the text of a deletion in ``w:delText``, which the run join does not read.
+    Renaming the element is local to the reading being built; the part's own bytes are scanned
+    as they are.
+    """
+    if b"w:delText" not in data:
+        return data
+    return data.replace(b"<w:delText", b"<w:t").replace(b"</w:delText", b"</w:t")
+
+
+def _emit_joined(data: bytes, budget: Budget) -> list[str]:
+    """The readings ``_joined_runs`` gives for ``data`` when it holds two or more runs."""
+    texts, runs = _joined_runs(data, budget)
+    if runs < 2:
+        return []
+    return [text for text in texts if text.strip()]
+
+
+def _without_nested_regions(data: bytes, spans: list[tuple[int, int]]) -> list[bytes]:
+    """Each span with the spans inside it removed.
+
+    The copies then add up to the bytes of the outermost spans, not to one copy of every
+    ancestor. A nested text box stays a chunk of its own.
+    """
+    if len(spans) < 2:
+        return [data[start:end] for start, end in spans]
+    children: list[list[int]] = [[] for _ in spans]
+    active: list[int] = []
+    order = sorted(range(len(spans)), key=lambda index: (spans[index][0], -spans[index][1]))
+    for index in order:
+        start, _end = spans[index]
+        while active and spans[active[-1]][1] <= start:
+            active.pop()
+        if active:
+            children[active[-1]].append(index)
+        active.append(index)
+    chunks: list[bytes] = []
+    for index, (start, end) in enumerate(spans):
+        parts: list[bytes] = []
+        cursor = start
+        for child in children[index]:
+            child_start, child_end = spans[child]
+            if cursor <= child_start and child_end <= end:
+                parts.append(data[cursor:child_start])
+                cursor = child_end
+        parts.append(data[cursor:end])
+        chunks.append(b"".join(parts))
+    return chunks
+
+
+def _regions(data: bytes, names: frozenset[bytes], budget: Budget, *, nested: bool) -> list[bytes]:
+    """The inner bytes of each element in ``names``.
+
+    A closer matches only the region it names. Nested elements are included when ``nested``
+    is set, with each ancestor's nested elements removed so the copies stay within the part.
+    Otherwise only the outermost of each run of regions is included. An unclosed region is
+    not returned, so its text stays with the part reading that still holds it. A region
+    with no text is not copied. Each region that is copied is charged, bytes plus a small
+    overhead, to ``budget`` as it closes and before the copy. Nesting past 64 makes the
+    scan incomplete.
+    """
+    spans: list[tuple[int, int]] = []
+    stack: list[tuple[bytes, int]] = []
+    for count, match in enumerate(_WORD_REGION_TAG.finditer(data)):
+        if count % 4096 == 0:
+            budget.check()
+        name = match.group(2)
+        if name not in names or match.group().endswith(b"/>"):
+            continue
+        if match.group(1):
+            if not stack or stack[-1][0] != name:
+                continue
+            _, start = stack.pop()
+            end = match.start()
+            if (not nested and stack) or _REGION_TEXT.search(data, start, end) is None:
+                continue
+            budget.expanded += (end - start) + _REGION_OVERHEAD
+            if budget.expanded > MAX_EXTRACT_BYTES:
+                raise ContentLimit("extracted size exceeds 500MB")
+            spans.append((start, end))
+        elif len(stack) >= _MAX_PARAGRAPH_NESTING:
+            raise ContentLimit("ooxml region nesting exceeds 64")
+        else:
+            stack.append((name, match.end()))
+    if not nested:
+        return [data[start:end] for start, end in spans]
+    return _without_nested_regions(data, spans)
+
+
+def _region_view(chunks: list[bytes], budget: Budget) -> str | None:
+    """One reading of ``chunks``, with a blank line between them so two regions do not join."""
+    pieces: list[str] = []
+    runs = 0
+    for chunk in chunks:
+        texts, count = _joined_runs(chunk, budget)
+        runs += count
+        if texts and texts[0].strip():
+            pieces.append(texts[0].strip())
+    if runs < 2 or not pieces:
+        return None
+    return "\n\n".join(pieces) + "\n"
+
+
+def _word_separated_views(data: bytes, budget: Budget) -> list[str]:
+    """Further readings of a Word part that holds a text box or a tracked change.
+
+    The reading ``_joined_runs`` gives is kept: it is the text in document order, which is
+    what a reader shows when it takes a text box or a revision inline. These are the other
+    readings, each scanned on its own, and only when the text differs.
+
+    The accepted body leaves out ``w:txbxContent`` and ``w:del``, so two runs a text box or a
+    deletion sits between are one sentence. The original body leaves out ``w:txbxContent`` and
+    ``w:ins`` and reads ``w:delText``, so a sentence an insertion sits between is one sentence
+    again and a deletion is not dropped. The part is also read with ``w:delText`` left where
+    it stands, including inside a text box, so a sentence split between the body and a
+    deletion is one sentence. Each text box, nested ones included, is read both of the body
+    ways, and a box nested in another is not left inside it. Each ``w:del`` and ``w:ins`` is
+    also read on its own, with a blank line between regions. A part whose regions hold no
+    text is left to the interleaved reading, because these readings would be empty.
+    """
+    if _WORD_REGION_PRESENT.search(data) is None or _REGION_TEXT.search(data) is None:
+        return []
+    found: list[str] = []
+
+    def add(texts: list[str]) -> None:
+        for text in texts:
+            if text not in found:
+                found.append(text)
+
+    def prepare(blob: bytes, drop: frozenset[bytes]) -> bytes:
+        return _drop_stripped_paragraphs(_strip_word_regions(blob, drop, budget), budget)
+
+    boxes = _regions(data, frozenset({b"txbxContent"}), budget, nested=True)
+    add(_emit_joined(prepare(data, frozenset({b"txbxContent", b"del"})), budget))
+    add(_emit_joined(prepare(_deltext_as_run(data), frozenset({b"txbxContent", b"ins"})), budget))
+    # Deletions shown where they stand, text boxes included. A deletion inside a box stays
+    # with the runs around it.
+    if b"w:delText" in data:
+        add(_emit_joined(_deltext_as_run(data), budget))
+    box_drop = frozenset({b"txbxContent", b"del"})
+    box_original_drop = frozenset({b"txbxContent", b"ins"})
+    for drop, rename in ((box_drop, False), (box_original_drop, True)):
+        chunks = [prepare(_deltext_as_run(box) if rename else box, drop) for box in boxes]
+        view = _region_view(chunks, budget)
+        if view is not None:
+            add([view])
+    tracked = _region_view(
+        [
+            _deltext_as_run(region)
+            for region in _regions(data, frozenset({b"del", b"ins"}), budget, nested=False)
+        ],
+        budget,
+    )
+    if tracked is not None:
+        add([tracked])
+    return found
+
+
 def ooxml_text_views(name: str, data: bytes, budget: Budget) -> Iterator[tuple[str, bytes]]:
     """Join the text runs of a Word, Excel, or PowerPoint XML part into an ``ooxml-text`` view.
 
@@ -2861,7 +3690,8 @@ def ooxml_text_views(name: str, data: bytes, budget: Budget) -> Iterator[tuple[s
 
     Nearly every part has one reading and so one view. A part that readers take differently
     (``_joined_runs``), or whose prefixes had to be resolved (``_office_readings``), gives one
-    view for each distinct reading, all named ``ooxml-text``.
+    view for each distinct reading, all named ``ooxml-text``. A Word part with a text box or a
+    tracked change adds the readings ``_word_separated_views`` gives, each under the same name.
     """
     part = _office_part(name, data, budget)
     if not _TEXT_ROLES.intersection(part.roles) or not _holds_markup(_part_text(part)):
@@ -2873,6 +3703,9 @@ def ooxml_text_views(name: str, data: bytes, budget: Budget) -> Iterator[tuple[s
             texts, runs = _joined_runs(reading, budget)
             if runs >= 2:
                 views += [lines for lines in texts if lines not in views]
+            for lines in _word_separated_views(reading, budget):
+                if lines not in views:
+                    views.append(lines)
     for lines in views:
         yield from _with_folded("ooxml-text", lines, budget)
 
