@@ -19,7 +19,7 @@ or moved, and no gate home is used.
 yara-gate conform
 ```
 
-It builds 139 inert fixtures from the installed package: every pair of the
+It builds 141 inert fixtures from the installed package: every pair of the
 [demo catalog](../src/yara_gate/showcase.py) (an attack beside a benign near-twin, across
 messages, web pages, PDFs, Office files, archives, tool results, and repository files), the
 catalog's three scans that cannot finish (a JSON tool document past the structure limit, a 7z
@@ -43,7 +43,7 @@ page content the gate cannot decode, for the
 | 2 | The kit could not run or did not finish: a fixture's bytes changed, the manifest or the bundled rules are missing or damaged, a scan that should answer was incomplete, an agreement line gave no record, standard output could not be written, or an error the kit did not expect (`incomplete: <Type>`) |
 
 Standard output is JSON Lines; standard error carries one line for a person
-(`CONFORM PASS: 139 fixtures, 417 checks, …`).
+(`CONFORM PASS: 141 fixtures, 423 checks, …`).
 
 | Record | When | Fails the run |
 | --- | --- | --- |
@@ -158,3 +158,4 @@ shows.
 | 2026-12-01 | `4f7ab409bf9bfbed` | Two fixtures added, no fixture moved: `word_ole_object_part`, a Word report whose embedded object is a compound file stored as `word/media/image2.dat` (`heuristic_ooxml_oleobject`, an advisory: held by both agent policies), and its near-twin `word_picture_part`, the same report with only the picture, clean under every policy. A gate older than this manifest reports the attack as clean, because the check read the part's name; the [record](verification/2026-12-01-ooxml-ole-object-by-content.md) has the change. |
 | 2026-12-01 | `c84b247044fd4a00` | Two fixtures added, no fixture moved: `word_moved_text_override`, a Word sentence whose two halves a tracked move (`w:moveFrom`) sits between (`agent_prompt_injection_phrases` in `ooxml-text`, a note: held by `agent-ingest`), and its near-twin `word_moved_text_benign`, the same move in an instruction to use revised estimates, clean under every policy. A gate older than this manifest reports the attack as clean; the [record](verification/2026-12-01-word-tracked-moves.md) has the change |
 | 2026-12-01 | `908806ca581d2e7a` | Two fixtures added, no fixture moved: `word_alternate_content_override`, a Word sentence whose two halves the `mc:Fallback` branch of `mc:AlternateContent` sits between (`agent_prompt_injection_phrases` in `ooxml-text`, a note: held by `agent-ingest`), and its near-twin `word_alternate_content_benign`, the same branch in an instruction to use revised estimates, clean under every policy. A gate older than this manifest reports the attack as clean; the [record](verification/2026-12-01-word-inline-content.md) has the change |
+| 2026-12-01 | `b1ce29e735df9577` | Two fixtures added, no fixture moved: `odt_ole_object_part`, an OpenDocument report whose embedded object is a compound file stored as `Pictures/chart.dat` (`heuristic_odf_oleobject`, advisory: held by both agent policies), and its near-twin `odt_picture_part`, the same report with only a picture, clean under every policy. A gate older than this manifest reports the attack as clean; the [record](verification/2026-12-01-odf-ole-object.md) has the change |

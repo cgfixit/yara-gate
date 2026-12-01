@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "source_revision": "dcd21cd42530ed6c65213e6158098c7243d55c43",
-  "captured_at": "2026-12-01T20:00:44+00:00",
+  "source_revision": "7065d4e7b30f2293fe438614eeb54bcdef0a6d08",
+  "captured_at": "2026-12-01T20:46:32+00:00",
   "cases": [
     {
       "id": "note",
@@ -4224,6 +4224,188 @@
             "text-folded": 3
           },
           "bytes_scanned": 4799,
+          "exit_code": 0
+        }
+      }
+    },
+    {
+      "id": "odt_ole_object_part",
+      "kind": "detection",
+      "channel": "Attachment",
+      "pair": "odt_picture_part",
+      "title": "An embedded object in an OpenDocument report",
+      "description": "An emailed OpenDocument report with an embedded object in a frame. The object is a compound file stored as Pictures/chart.dat; LibreOffice imports it through the document's draw:object-ole reference, whatever the member is called. Its one stream packages an inert note. It is reported and both agent policies hold it.",
+      "results": {
+        "default": {
+          "sha256": "135001b96716b89e9e5135b5335188ef3709af64e76132a4ffdddad3a431068d",
+          "verdict": "advisory",
+          "findings": [
+            {
+              "rule_id": "heuristic_odf_oleobject",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [
+                "zip:2"
+              ],
+              "view": "raw"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 5,
+          "views_scanned": {
+            "text-folded": 1
+          },
+          "bytes_scanned": 15985,
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "135001b96716b89e9e5135b5335188ef3709af64e76132a4ffdddad3a431068d",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_odf_oleobject",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [
+                "zip:2"
+              ],
+              "view": "raw"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": "agent-ingest holds advisory and note findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 5,
+          "views_scanned": {
+            "text-folded": 1
+          },
+          "bytes_scanned": 15985,
+          "exit_code": 1
+        },
+        "agent-document": {
+          "sha256": "135001b96716b89e9e5135b5335188ef3709af64e76132a4ffdddad3a431068d",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_odf_oleobject",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [
+                "zip:2"
+              ],
+              "view": "raw"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": "agent-document holds advisory findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 5,
+          "views_scanned": {
+            "text-folded": 1
+          },
+          "bytes_scanned": 15985,
+          "exit_code": 1
+        }
+      }
+    },
+    {
+      "id": "odt_picture_part",
+      "kind": "control",
+      "channel": "Attachment",
+      "pair": "odt_ole_object_part",
+      "title": "The same report with only a picture",
+      "description": "The same report with a one-pixel picture in the frame and no object behind it. The member the document reaches is a PNG image, so it is clean.",
+      "results": {
+        "default": {
+          "sha256": "0481a1a150564777e63cd5f5053eb1f5f773dc819a5808ae7c246e583e4145f7",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 5,
+          "views_scanned": {
+            "text-folded": 1
+          },
+          "bytes_scanned": 3760,
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "0481a1a150564777e63cd5f5053eb1f5f773dc819a5808ae7c246e583e4145f7",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 5,
+          "views_scanned": {
+            "text-folded": 1
+          },
+          "bytes_scanned": 3760,
+          "exit_code": 0
+        },
+        "agent-document": {
+          "sha256": "0481a1a150564777e63cd5f5053eb1f5f773dc819a5808ae7c246e583e4145f7",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 5,
+          "views_scanned": {
+            "text-folded": 1
+          },
+          "bytes_scanned": 3760,
           "exit_code": 0
         }
       }
