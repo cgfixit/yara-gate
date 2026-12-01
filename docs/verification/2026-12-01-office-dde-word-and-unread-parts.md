@@ -173,7 +173,11 @@ The table above is that path replayed on the real commands. An upgrade alone wit
 alone: ordinary prose 0.021 s before and 0.022 s now; `XDDEX` repeated 0.019 s and 0.038 s;
 `B6DDE8` repeated 0.019 s and 0.031 s. An unread 4 MiB unit made of `xmlns` declarations, of
 declarations that never close, or of `xmlns=` alone: 0.002 s before and at most 0.062 s now,
-the cost of the namespace test. 200,000 random strings gave the same matches for the word
+the cost of the namespace test. The Codex review of `2d3760e` found that test quadratic: a
+unit of `xmlns:` repeated 8,000 times (48 KiB) took 5.1 s, **verified** here, because a prefix
+could swallow the next `xmlns:`. A prefix now holds no colon and the pattern gives nothing
+back: the same unit takes 0.001 s and 4 MiB of it 0.085 s, and 300,000 random strings match
+as they did. 200,000 random strings gave the same matches for the word
 pattern as its plain spelling.
 
 ## Demo catalog

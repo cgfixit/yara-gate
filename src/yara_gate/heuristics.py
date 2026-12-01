@@ -1442,10 +1442,11 @@ _DDE_WORD = re.compile(r"(?<![0-9A-Za-z_])dde(?:auto)?(?![0-9A-Za-z_])", re.IGNO
 # to them; what stands before them is tested after.
 _DDE_BYTES = re.compile(rb"DDE(?<![0-9A-Za-z_]DDE)(?:[Aa][Uu][Tt][Oo])?(?![0-9A-Za-z_])")
 # A namespace declaration that names WordprocessingML, or whose value holds a reference that
-# could spell it.
+# could spell it. A prefix holds no colon and nothing here gives back what it took, so a unit
+# made of ``xmlns:`` repeated is read once, not once per repeat.
 _WORD_NAME = b"|".join(re.escape(name.encode()) for name in sorted(_WORD_NAMESPACES))
 _WORD_DECLARED = re.compile(
-    rb"""xmlns(?::[^\s=<>"']*)?\s*=\s*(?:"(?:[^"<]*&|(?:%b)")|'(?:[^'<]*&|(?:%b)'))"""
+    rb"""xmlns(?::[^\s=<>"':]*+)?\s*+=\s*+(?:"(?:[^"<&]*+&|(?:%b)")|'(?:[^'<&]*+&|(?:%b)'))"""
     % (_WORD_NAME, _WORD_NAME)
 )
 _FIELD_MAX_DEPTH = 64

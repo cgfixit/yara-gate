@@ -186,3 +186,19 @@ def test_the_scan_is_incomplete_under_every_policy(rules_copy: Path, policy: Sca
         samples.word_page_shaded_table(), name="report.docx", rules_dir=rules_copy, policy=policy
     )
     assert (twin.verdict.value, twin.findings, twin.incomplete_reason) == ("clean", [], None)
+
+
+@pytest.mark.parametrize(
+    "filler",
+    [b"xmlns:", b"xmlns:a", b'xmlns="a', b"xmlns   ", b"xmlns:a   ", b"xmlns='a&#"],
+)
+def test_the_namespace_test_reads_a_repeated_declaration_once(filler: bytes) -> None:
+    import time
+
+    # 4 MiB that the reader leaves unread. The first spelling of the pattern took 5 s on 48 KiB
+    # of the first filler and four times that on twice as much.
+    unit = b"<x " + filler * ((4 << 20) // len(filler)) + b" <w:instrText"
+    assert heuristics.dde_field(unit) is None
+    began = time.perf_counter()
+    heuristics.ooxml_structure_findings(Path("a.xml"), unit)
+    assert time.perf_counter() - began < 5
