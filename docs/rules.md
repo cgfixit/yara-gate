@@ -708,12 +708,13 @@ space is allowed before the `>` of an end tag, a text tag's attributes have no l
 limit, and a phonetic run is left out of a shared string. Where readers take a part
 differently (resolved or as written, a break or a join) each reading is its own `ooxml-text`
 view, and a rule is reported once per unit and view. A Word part that holds a text box
-(`w:txbxContent`) or a tracked change (`w:del`, `w:ins`) keeps that interleaved reading and
-adds further ones: the body without text boxes and without deletions, the body without text
-boxes and without insertions (so `w:delText` is read), each text box on its own, and each
-tracked region on its own with a blank line between regions. A paragraph that holds a
-line break keeps it, so two breaks around a text box stay a blank line. `w:moveFrom`, and
-field, math, and symbol runs, are still read one way only. More than 64 nested text boxes
+(`w:txbxContent`) or a tracked change (`w:del`, `w:ins`, `w:moveFrom`, `w:moveTo`) keeps that
+interleaved reading and adds further ones: the body without text boxes, deletions, or text
+moved away (`w:moveFrom`), the body without text boxes, insertions, or text moved in
+(`w:moveTo`, so `w:delText` is read), each text box on its own, and each tracked region on
+its own with a blank line between regions. A paragraph that holds a
+line break keeps it, so two breaks around a text box stay a blank line. Field, math, and
+symbol runs are still read one way only. More than 64 nested text boxes
 or tracked changes makes the scan incomplete. A region with no text is not copied, and a
 part that holds no text skips those readings. Each copied region is charged to the shared
 extraction budget as it closes, its bytes plus a small overhead, and the copies stay within
