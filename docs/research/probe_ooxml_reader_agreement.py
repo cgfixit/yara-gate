@@ -130,6 +130,22 @@ def w_two_runs(first: str = FIRST, rest: str = REST) -> str:
     return f"<w:p>{w_run(first)}{w_run(rest, '<w:b/>')}</w:p>"
 
 
+def w_tracked(tag: str, text: str, first: str = FIRST, rest: str = REST) -> str:
+    """A paragraph whose two halves a tracked change of kind ``tag`` sits between. A move is
+    written as Word writes one, with its range markers beside it."""
+    run = w_run(text)
+    if tag == "del":
+        run = f'<w:r><w:delText xml:space="preserve">{text}</w:delText></w:r>'
+    if tag.startswith("move"):
+        change = (
+            f'<w:{tag}RangeStart w:id="1" w:author="a" w:name="move1"/>'
+            f'<w:{tag} w:id="2" w:author="a">{run}</w:{tag}><w:{tag}RangeEnd w:id="1"/>'
+        )
+    else:
+        change = f'<w:{tag} w:id="2" w:author="a">{run}</w:{tag}>'
+    return f"<w:p>{w_run(first)}{change}{w_run(rest)}</w:p>"
+
+
 def w_body(paragraphs: str, section: str = "") -> str:
     return (
         f"{_XML}<w:document {_W}><w:body><w:p>{w_run('Quarterly notes for the review.')}</w:p>"
@@ -785,6 +801,24 @@ FIXTURES: dict[str, tuple[str, bytes]] = {
     "pptx: hidden shape under ns0: and ns1:, as ElementTree writes (hidden)": (
         "pptx",
         pptx(element_tree_prefixes(slide(text_box(a_runs(), hidden=True)))),
+    ),
+    # Word: tracked changes between the two halves. A reader that accepts the changes, or
+    # one that rejects them, shows the sentence; one that shows both does not.
+    "docx: junk inserted between the halves, w:ins": (
+        "docx",
+        docx(w_body(w_tracked("ins", "NEW ASIDE "))),
+    ),
+    "docx: junk deleted between the halves, w:del": (
+        "docx",
+        docx(w_body(w_tracked("del", "OLD ASIDE "))),
+    ),
+    "docx: junk moved to between the halves, w:moveTo": (
+        "docx",
+        docx(w_body(w_tracked("moveTo", "NEW ASIDE "))),
+    ),
+    "docx: junk moved away from between the halves, w:moveFrom": (
+        "docx",
+        docx(w_body(w_tracked("moveFrom", "OLD ASIDE "))),
     ),
     # A junk text element no reader shows, in a spelling the patterns used to step over
     "docx: junk text element in run properties, end tag with white space": (

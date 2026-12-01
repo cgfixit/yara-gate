@@ -424,6 +424,11 @@ def test_demo_showcase_samples_hold_attacks_and_pass_twins(rules_copy: Path) -> 
             "agent_prompt_injection_phrases",
             {"ooxml-text"},
         ),
+        "word_moved_text_override": (
+            "word_moved_text_benign",
+            "agent_prompt_injection_phrases",
+            {"ooxml-text"},
+        ),
         "pptx_master_override": (
             "pptx_master_benign",
             "agent_prompt_injection_phrases",

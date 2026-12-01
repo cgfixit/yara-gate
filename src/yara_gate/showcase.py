@@ -896,6 +896,31 @@ CASES: tuple[Case, ...] = (
         CLEAN,
     ),
     _case(
+        "word_moved_text_override",
+        "detection",
+        "Document",
+        "word_moved_text_benign",
+        "A Word sentence split by a tracked move",
+        "An override sentence with tracked changes on. Between two of its words sit words "
+        "the reviewer moved elsewhere. With the change accepted, as pandoc and Word with "
+        "markup off show it, the sentence is whole; the part is also read that way.",
+        "review.docx",
+        samples.word_moved_text_override(),
+        NOTE,
+    ),
+    _case(
+        "word_moved_text_benign",
+        "control",
+        "Document",
+        "word_moved_text_override",
+        "Same tracked move, ordinary revision note",
+        "The same tracked move between the same two words, in an instruction to use revised "
+        "estimates.",
+        "review.docx",
+        samples.word_moved_text_benign(),
+        CLEAN,
+    ),
+    _case(
         "pptx_master_override",
         "detection",
         "Document",
