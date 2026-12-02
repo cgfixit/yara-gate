@@ -58,9 +58,10 @@ reason; both are recorded under "What this does not show".
 | Match cap | `docs/research/probe_match_cap.py` | `3679 flooded texts over 84 rules ...; 0 with a cap blind spot, 0 fail` |
 | Rule timing, 4 MiB floods | the rule file alone, base against branch | `<svg><a href="` 0.10 → 0.19 s; `...j\t` 0.14 → 0.25 s; the scheme split by tabs 0.05 → 0.19 s; `<set to="j` 0.09 → 0.19 s; `<animate values="` plus 200 `j` 0.02 → 0.22 s; `javascript:` links 0.33 → 0.35 s, `void(0)` links 0.38 → 0.42 s |
 | Worst-case timing | `docs/verification/check_worst_case_timing.py` | `PASS: 109 adversarial inputs, each exactly 4 MiB` |
-| Coverage probe | `docs/research/probe_rule_coverage.py --verify` | COVERAGE |
-| Precision | `docs/verification/measure_precision.py --fail-over` | PRECISION |
-| Installed files | `docs/verification/sweep_rule_changes.py` | SWEEP |
+| Coverage probe | `docs/research/probe_rule_coverage.py --verify` | `"passed": true` |
+| Precision | `docs/verification/measure_precision.py --fail-over` | unchanged: 1, 4, 4, 4 of 328 held under default, agent-ingest, agent-document, agent-strict |
+| Every SVG and HTML file on the machine | `docs/verification/sweep_rule_changes.py --base-ref 056cc82` over a copy of the 5,003 distinct `.svg`, `.html`, `.htm`, and `.xhtml` files under 512 KiB (4,689 SVG) | `5003 files, 0 with changed findings, 3 hits before and 3 after` |
+| Installed files | the same sweep over `/usr/share/doc`, `/usr/lib/python3.12`, `/usr/share/vim`, `/opt/node-tools/node_modules`, `/opt/node24/lib` | `8330 files, 0 with changed findings, 44 hits before and 44 after` |
 | Conformance | `yara-gate conform` | `CONFORM PASS: 147 fixtures, 441 checks, 0 changed verdicts, 0 changed findings` |
 
 ## Demo
