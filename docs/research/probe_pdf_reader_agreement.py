@@ -517,6 +517,23 @@ def more_shapes() -> dict[str, bytes]:
     out["D-contents-free"] = build(
         base(o3=page(b"/Contents 10 0 R", REAL), o10=stream(CONTENT)), free={10}
     )
+    # E: the shown page's /F1 names an object whose whole value is a reference to the phrase
+    # font, directly or through more such objects (backlog: a reference to a reference).
+    # pdfminer.six and MuPDF follow the chain. A cycle is left out: pdfminer.six does not
+    # return from one, and the workers have no per-file timeout.
+    aliased = page(b"/Contents 5 0 R", b"/Resources << /Font << /F1 10 0 R >> >>")
+    out["E-alias"] = build(base(o3=aliased, o10=b"6 0 R"))
+    out["E-alias-comment"] = build(base(o3=aliased, o10=b"% moved\n6 %c\n0 R"))
+    out["E-alias-chain4"] = build(
+        base(o3=aliased, o10=b"11 0 R", o11=b"12 0 R", o12=b"13 0 R", o13=b"6 0 R")
+    )
+    out["E-alias-array"] = build(base(o3=aliased, o10=b"[6 0 R]"))
+    stored = base(o3=aliased)
+    stored[12] = objstm([(10, b"6 0 R")])
+    out["E-alias-objstm"] = xref_stream_file(stored, {10: (12, 0)})
+    updated = base(o3=aliased, o10=DECOY_FONT)
+    updated["tail"] = b"10 0 obj\n6 0 R\nendobj\n"
+    out["E-alias-update"] = build(updated)
     return out
 
 

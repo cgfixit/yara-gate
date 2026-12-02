@@ -86,6 +86,9 @@ MAX_CMAP_TOKENS = 3 * MAX_CMAP_TOTAL
 # (``_Paragraphs.show``).
 MAX_FONT_VARIANTS = 4
 MAX_FONT_REFERENCES = 64
+# Objects followed from a font resource through objects that are each one bare reference
+# (``_FontReader._font``). A longer chain gives the unresolved reading.
+MAX_FONT_ALIASES = 8
 # Raw definitions of one object number read as a font or a font resource dictionary. A font
 # with more is also given an unresolved reading, and a resource dictionary with more leaves
 # every name unsettled, so the text is reported as unmapped
@@ -153,6 +156,14 @@ _RECOVERED_FONT_REF = re.compile(
     rb"\+?[0-9]{1,5}(?:\.0{0,5})?[ \x0b]*+R(?= |\Z)"
 )
 _PLAIN_FONT_REF = re.compile(rb"[0-9]{1,10} [0-9]{1,5} R")
+# An object whose whole value is a reference, read from just after its ``obj`` keyword to its
+# ``endobj``, or to the end of an object-stream member. A comment is white space.
+_GAP = rb"(?:[\x00\t\n\f\r ]|%[^\r\n]*+)"
+_BARE_REFERENCE = re.compile(
+    _GAP + rb"*+([0-9]{1,10})" + _GAP + rb"++([0-9]{1,5})" + _GAP + rb"++R"
+    rb"(?=[\x00\t\n\f\r %]|\Z)" + _GAP + rb"*+"
+    rb"(?:endobj(?![^\x00\t\n\f\r /<>\[\]()%{}])|\Z)"
+)
 _TO_UNICODE = re.compile(
     rb"/ToUnicode[\x00\t\n\f\r ]+([0-9]{1,10})[\x00\t\n\f\r ]+([0-9]{1,5})[\x00\t\n\f\r ]+R\b"
 )
@@ -823,12 +834,33 @@ class _FontReader:
         # By object number: a reference's generation does not choose among the definitions.
         self._cache: dict[int, _Readings] = {}
         self._undefined: dict[tuple[int, int], bool] = {}
+        # ``_font`` of each object number, and the objects its definitions name by a bare
+        # reference (``_aliases``): numbers alone, and with the generation named.
+        self._owned: dict[int, _Readings] = {}
+        self._alias: dict[int, list[int]] = {}
+        self._alias_refs: dict[int, list[tuple[int, int]]] = {}
         # Names that list the same references mean the same fonts, and a file can have
         # thousands of them.
         self._named: dict[frozenset[tuple[int, int]], tuple[Font, ...]] = {}
 
     def prime(self, refs: Iterable[tuple[int, int]]) -> None:
+        """Find the definitions of ``refs``, then of the objects each names by a bare
+        reference, ``MAX_FONT_ALIASES`` deep: one pass over the file per step of every chain
+        together, not one per font (``_font``)."""
+        refs = set(refs)
         self.definitions.prime(refs)
+        frontier = {number for number, _ in refs}
+        for _ in range(MAX_FONT_ALIASES):
+            targets = {
+                target
+                for number in sorted(frontier - self._alias.keys())
+                if self._aliases(number)
+                for target in self._alias_refs[number]
+            }
+            if not targets:
+                break
+            self.definitions.prime(targets)
+            frontier = {number for number, _ in targets}
 
     def readings(self, refs: Iterable[tuple[int, int]]) -> list[Font]:
         """The distinct readings of ``refs``: every font's first, then any further ones.
@@ -857,9 +889,7 @@ class _FontReader:
             found.append(Font(False, missing=True))
         for number in sorted({number for number, _ in keys}):
             self._check()
-            if number not in self._cache:
-                self._cache[number] = _font(number, self.definitions, self._cmaps)
-            readings = self._cache[number]
+            readings = self._font(number)
             if readings and readings[0] not in found:
                 found.append(readings[0])
             alternates.extend(each for each in readings[1:] if each not in alternates)
@@ -878,6 +908,69 @@ class _FontReader:
                 found.append(each)
         self._named[refs] = tuple(found)
         return found
+
+    def _font(self, number: int) -> _Readings:
+        """``_font`` of the object, then the readings of each object a definition of it
+        names by a bare reference (``6 0 R`` and nothing else before ``endobj``).
+
+        pdfminer.six and MuPDF resolve a font resource through such a chain, and pypdf and
+        PDFium show the string in no font (docs/verification/2026-12-02-pdf-font-alias.md).
+        The aliased readings come after the object's own, so they never displace one. The
+        chain is followed ``MAX_FONT_ALIASES`` objects deep, each object once, so a cycle
+        ends where it closes: no reader shows text through one (pdfminer.six does not
+        return). A chain still going past that depth, or reaching more than
+        ``MAX_FONT_REFERENCES`` objects, gives the unresolved reading, which reports the
+        text as unmapped.
+        """
+        if number in self._cache:
+            return self._cache[number]
+        own = self._own(number)
+        found = list(own)
+        further = list(own.further)
+        seen = {number}
+        frontier = [number]
+        for depth in range(MAX_FONT_ALIASES + 1):
+            targets: list[int] = []
+            for each in frontier:
+                for target in self._aliases(each):
+                    if target not in seen:
+                        seen.add(target)
+                        targets.append(target)
+            if not targets:
+                break
+            if depth == MAX_FONT_ALIASES or len(seen) > MAX_FONT_REFERENCES:
+                unresolved = Font(True, None, (2,))
+                if unresolved not in found:
+                    found.append(unresolved)
+                break
+            for target in targets:
+                aliased = self._own(target)
+                found.extend(each for each in aliased if each not in found)
+                further.extend(each for each in aliased.further if each not in further)
+            frontier = targets
+        readings = _Readings(found, further) if len(seen) > 1 else own
+        self._cache[number] = readings
+        return readings
+
+    def _own(self, number: int) -> _Readings:
+        if number not in self._owned:
+            self._owned[number] = _font(number, self.definitions, self._cmaps)
+        return self._owned[number]
+
+    def _aliases(self, number: int) -> list[int]:
+        """The object numbers that definitions of ``number`` name by a bare reference, with
+        the generations they name primed."""
+        if number not in self._alias:
+            self._check()
+            bodies, _, _ = self.definitions(number)
+            targets: dict[int, int] = {}
+            for body, _ in bodies:
+                match = _BARE_REFERENCE.match(body)
+                if match is not None:
+                    targets.setdefault(int(match.group(1)), int(match.group(2)))
+            self._alias[number] = list(targets)
+            self._alias_refs[number] = list(targets.items())
+        return self._alias[number]
 
     def _is_undefined(self, key: tuple[int, int]) -> bool:
         if key not in self._undefined:
