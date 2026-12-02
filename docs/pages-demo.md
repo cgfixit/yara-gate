@@ -231,8 +231,8 @@ To withdraw the site, unpublish it in repository settings.
 
 `web-demo/recordings.json` is the **reviewed baseline**: the verdicts, findings,
 offsets, input fingerprints, and coverage counters the page claims for each input
-(units, derived views, and `coverage`, the state each archive, mail, Office, and PDF
-stream reader left a unit in, shown as "Reader coverage"),
+(units, derived views, and `coverage`, the state each archive, mail, Office, OpenDocument,
+and PDF stream reader left a unit in, shown as "Reader coverage"),
 plus the provenance of the capture that produced them. Each deploy re-records with the
 real scanner at the deployed commit and compares the result with this baseline. Only
 provenance may differ: the source revision, capture time, ruleset fingerprint,
