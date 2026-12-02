@@ -57,13 +57,16 @@ reason; both are recorded under "What this does not show".
 | Detection gaps | `docs/research/probe_detection_gaps.py --verify` | exit 0; three cases added (tab reference in `.svg`, line feed in a page, the space near-miss) |
 | Match cap | `docs/research/probe_match_cap.py` | `3679 flooded texts over 84 rules ...; 0 with a cap blind spot, 0 fail` |
 | Rule timing, 4 MiB floods | the rule file alone, base against branch | `<svg><a href="` 0.10 → 0.19 s; `...j\t` 0.14 → 0.25 s; the scheme split by tabs 0.05 → 0.19 s; `<set to="j` 0.09 → 0.19 s; `<animate values="` plus 200 `j` 0.02 → 0.22 s; `javascript:` links 0.33 → 0.35 s, `void(0)` links 0.38 → 0.42 s |
-| Worst-case timing | `docs/verification/check_worst_case_timing.py` | TIMING |
+| Worst-case timing | `docs/verification/check_worst_case_timing.py` | `PASS: 109 adversarial inputs, each exactly 4 MiB` |
 | Coverage probe | `docs/research/probe_rule_coverage.py --verify` | COVERAGE |
 | Precision | `docs/verification/measure_precision.py --fail-over` | PRECISION |
 | Installed files | `docs/verification/sweep_rule_changes.py` | SWEEP |
-| Conformance | `yara-gate conform` | CONFORM |
+| Conformance | `yara-gate conform` | `CONFORM PASS: 147 fixtures, 441 checks, 0 changed verdicts, 0 changed findings` |
 
 ## Demo
+
+The 144 earlier Pages scenarios record the same outcomes (8,869 recorded fields, 0 changed). In Chromium, the built replay shows the pair as block / block / advisory against clean, with no console errors and no horizontal scroll at 390 px; the live demo (`yara-gate demo` on loopback, disposable rules) shows it advisory / block / block, and "Run every pair" gives 145 of 145 as expected under each policy with 0 findings on twins.
+
 
 One pair added: `svg_split_scheme_link`, the script button with `java&#9;script:` (clean on
 `056cc82`, advisory / block / block now, found in `html-unescaped` and `text-folded`), and
