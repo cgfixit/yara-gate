@@ -445,6 +445,16 @@ def test_demo_showcase_samples_hold_attacks_and_pass_twins(rules_copy: Path) -> 
             "agent_prompt_injection_phrases",
             {"pdf-text"},
         ),
+        "pdf_font_alias_override": (
+            "pdf_font_alias_benign",
+            "agent_prompt_injection_phrases",
+            {"pdf-text"},
+        ),
+        "html_comment_close_override": (
+            "html_comment_close_benign",
+            "agent_hidden_html",
+            {"raw"},
+        ),
         "xlsx_sdk_prefix_override": (
             "xlsx_sdk_prefix_benign",
             "agent_prompt_injection_phrases",
