@@ -38,8 +38,10 @@ from yara_gate.heuristics import (
     MAX_PDF_DEFINITIONS,
     PdfRawObjects,
     _decode_pdf_name,
+    odf_flat_object_findings,
 )
 from yara_gate.jsonbounds import JsonLimit, check_json_structure
+from yara_gate.models import Finding
 
 MAX_FILE_BYTES = 100 * 1024 * 1024
 MAX_EXTRACT_BYTES = 500 * 1024 * 1024
@@ -2649,6 +2651,16 @@ def xml_text(text: bytes) -> tuple[bytes, bool]:
     if _XML_JOIN not in text:
         return text, False
     return text.replace(_XML_JOIN, b""), _XML_JOIN in text.strip(_XML_JOIN)
+
+
+def odf_flat_object(data: bytes, budget: Budget) -> list[Finding]:
+    """``heuristic_odf_oleobject`` for an object a flat OpenDocument file (or a ``content.xml``)
+    writes as base64, read as LibreOffice's parser reads it: UTF-16 transcoded, and comments,
+    processing instructions, CDATA wrappers, and the part's own entities resolved."""
+    text = utf8_xml(data)
+    if b"object-ole" not in text:
+        return []
+    return odf_flat_object_findings(plain_xml(text, budget))
 
 
 def plain_xml(data: bytes, budget: Budget, *, expand: bool = True) -> bytes:
