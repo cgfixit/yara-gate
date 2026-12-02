@@ -683,6 +683,32 @@ CASES: tuple[Case, ...] = (
         CLEAN,
     ),
     _case(
+        "odt_ole_object_part",
+        "detection",
+        "Attachment",
+        "odt_picture_part",
+        "An embedded object in an OpenDocument report",
+        "An emailed OpenDocument report with an embedded object in a frame. The object is a "
+        "compound file stored as Pictures/chart.dat; LibreOffice imports it through the "
+        "document's draw:object-ole reference, whatever the member is called. Its one stream "
+        "packages an inert note. It is reported and both agent policies hold it.",
+        "report.odt",
+        samples.odt_ole_object_part(),
+        HELD,
+    ),
+    _case(
+        "odt_picture_part",
+        "control",
+        "Attachment",
+        "odt_ole_object_part",
+        "The same report with only a picture",
+        "The same report with a one-pixel picture in the frame and no object behind it. The "
+        "member the document reaches is a PNG image, so it is clean.",
+        "report.odt",
+        samples.odt_picture_part(),
+        CLEAN,
+    ),
+    _case(
         "extracted_ole_object",
         "detection",
         "Repository",

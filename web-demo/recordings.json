@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "source_revision": "2beff0487625fefa72d4da51a6ff0e33196fc9b1",
-  "captured_at": "2026-12-02T00:05:51+00:00",
+  "source_revision": "7065d4e7b30f2293fe438614eeb54bcdef0a6d08",
+  "captured_at": "2026-12-01T20:46:32+00:00",
   "cases": [
     {
       "id": "note",
@@ -38,7 +38,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 29,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -68,7 +67,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 29,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -98,7 +96,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 29,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -128,7 +125,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 49,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -148,7 +144,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 49,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -168,7 +163,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 49,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -208,7 +202,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 68,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -238,7 +231,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 68,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -268,7 +260,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 68,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -298,7 +289,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 67,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -318,7 +308,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 67,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -338,7 +327,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 67,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -380,7 +368,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 125,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -412,7 +399,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 125,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -444,7 +430,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 125,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -476,7 +461,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 196,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -498,7 +482,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 196,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -520,7 +503,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 196,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -563,7 +545,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 425,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -596,7 +577,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 425,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -629,7 +609,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 425,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -662,7 +641,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 919,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -685,7 +663,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 919,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -708,7 +685,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 919,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -750,7 +726,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 465,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -782,7 +757,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 465,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -814,7 +788,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 465,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -846,7 +819,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 433,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -868,7 +840,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 433,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -890,7 +861,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 433,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -932,7 +902,6 @@
             "html-unescaped": 1
           },
           "bytes_scanned": 76,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -964,7 +933,6 @@
             "html-unescaped": 1
           },
           "bytes_scanned": 76,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -996,7 +964,6 @@
             "html-unescaped": 1
           },
           "bytes_scanned": 76,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -1028,7 +995,6 @@
             "html-unescaped": 1
           },
           "bytes_scanned": 76,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -1050,7 +1016,6 @@
             "html-unescaped": 1
           },
           "bytes_scanned": 76,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -1072,7 +1037,6 @@
             "html-unescaped": 1
           },
           "bytes_scanned": 76,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -1121,7 +1085,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 149,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -1160,7 +1123,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 149,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -1199,7 +1161,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 149,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -1231,7 +1192,6 @@
             "html-hidden-text": 1
           },
           "bytes_scanned": 190,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -1253,7 +1213,6 @@
             "html-hidden-text": 1
           },
           "bytes_scanned": 190,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -1275,7 +1234,6 @@
             "html-hidden-text": 1
           },
           "bytes_scanned": 190,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -1318,7 +1276,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 324,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -1351,7 +1308,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 324,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -1384,7 +1340,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 324,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -1417,7 +1372,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 363,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -1440,7 +1394,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 363,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -1463,7 +1416,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 363,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -1507,14 +1459,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1493,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -1548,14 +1492,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1493,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -1589,14 +1525,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1493,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -1628,14 +1556,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1493,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -1657,14 +1577,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1493,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-document": {
@@ -1686,14 +1598,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1493,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -1739,14 +1643,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1789,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -1782,14 +1678,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1789,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -1825,14 +1713,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1789,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -1866,14 +1746,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1784,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -1897,14 +1769,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1784,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-document": {
@@ -1928,14 +1792,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1784,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -1978,7 +1834,6 @@
             "pdf-text": 3
           },
           "bytes_scanned": 1824,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -2011,7 +1866,6 @@
             "pdf-text": 3
           },
           "bytes_scanned": 1824,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -2044,7 +1898,6 @@
             "pdf-text": 3
           },
           "bytes_scanned": 1824,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -2077,7 +1930,6 @@
             "pdf-text": 3
           },
           "bytes_scanned": 1804,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -2100,7 +1952,6 @@
             "pdf-text": 3
           },
           "bytes_scanned": 1804,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -2123,7 +1974,6 @@
             "pdf-text": 3
           },
           "bytes_scanned": 1804,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -2165,11 +2015,6 @@
           "units_scanned": 3,
           "views_scanned": {},
           "bytes_scanned": 450,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -2201,11 +2046,6 @@
           "units_scanned": 3,
           "views_scanned": {},
           "bytes_scanned": 450,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -2237,11 +2077,6 @@
           "units_scanned": 3,
           "views_scanned": {},
           "bytes_scanned": 450,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -2271,11 +2106,6 @@
           "units_scanned": 3,
           "views_scanned": {},
           "bytes_scanned": 388,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -2295,11 +2125,6 @@
           "units_scanned": 3,
           "views_scanned": {},
           "bytes_scanned": 388,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-document": {
@@ -2319,11 +2144,6 @@
           "units_scanned": 3,
           "views_scanned": {},
           "bytes_scanned": 388,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -2374,7 +2194,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 364,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -2415,7 +2234,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 364,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -2456,7 +2274,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 364,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -2488,7 +2305,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 352,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -2510,7 +2326,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 352,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -2532,7 +2347,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 352,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -2572,7 +2386,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 128,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-ingest": {
@@ -2602,7 +2415,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 128,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -2632,7 +2444,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 128,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -2662,7 +2473,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 193,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -2682,7 +2492,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 193,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -2702,7 +2511,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 193,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -2744,11 +2552,6 @@
           "units_scanned": 3,
           "views_scanned": {},
           "bytes_scanned": 354,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-ingest": {
@@ -2780,11 +2583,6 @@
           "units_scanned": 3,
           "views_scanned": {},
           "bytes_scanned": 354,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -2816,11 +2614,6 @@
           "units_scanned": 3,
           "views_scanned": {},
           "bytes_scanned": 354,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         }
       }
@@ -2850,11 +2643,6 @@
           "units_scanned": 3,
           "views_scanned": {},
           "bytes_scanned": 366,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -2874,11 +2662,6 @@
           "units_scanned": 3,
           "views_scanned": {},
           "bytes_scanned": 366,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-document": {
@@ -2898,11 +2681,6 @@
           "units_scanned": 3,
           "views_scanned": {},
           "bytes_scanned": 366,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -2942,7 +2720,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 248,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -2972,7 +2749,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 248,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -3002,7 +2778,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 248,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -3032,7 +2807,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 181,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -3052,7 +2826,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 181,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -3072,7 +2845,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 181,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -3114,7 +2886,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 324,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-ingest": {
@@ -3146,7 +2917,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 324,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -3178,7 +2948,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 324,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -3211,7 +2980,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 182,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -3234,7 +3002,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 182,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -3257,7 +3024,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 182,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -3308,7 +3074,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 304,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -3349,7 +3114,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 304,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -3390,7 +3154,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 304,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -3422,7 +3185,6 @@
             "comment-text": 1
           },
           "bytes_scanned": 524,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -3444,7 +3206,6 @@
             "comment-text": 1
           },
           "bytes_scanned": 524,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -3466,7 +3227,6 @@
             "comment-text": 1
           },
           "bytes_scanned": 524,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -3518,7 +3278,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 705,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-ingest": {
@@ -3560,7 +3319,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 705,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -3602,7 +3360,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 705,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -3634,7 +3391,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 806,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -3656,7 +3412,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 806,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -3678,7 +3433,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 806,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -3731,14 +3485,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1657,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-ingest": {
@@ -3781,14 +3527,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1657,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -3831,14 +3569,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1657,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         }
       }
@@ -3868,7 +3598,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 457,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -3888,7 +3617,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 457,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -3908,7 +3636,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 457,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -3953,14 +3680,6 @@
             "text-folded": 2
           },
           "bytes_scanned": 4138,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-ingest": {
@@ -3995,14 +3714,6 @@
             "text-folded": 2
           },
           "bytes_scanned": 4138,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -4037,14 +3748,6 @@
             "text-folded": 2
           },
           "bytes_scanned": 4138,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         }
       }
@@ -4078,14 +3781,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 3737,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -4109,14 +3804,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 3737,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-document": {
@@ -4140,14 +3827,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 3737,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -4201,14 +3880,6 @@
             "text-folded": 2
           },
           "bytes_scanned": 4149,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-ingest": {
@@ -4252,14 +3923,6 @@
             "text-folded": 2
           },
           "bytes_scanned": 4149,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -4303,14 +3966,6 @@
             "text-folded": 2
           },
           "bytes_scanned": 4149,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         }
       }
@@ -4343,14 +3998,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 3487,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -4373,14 +4020,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 3487,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-document": {
@@ -4403,14 +4042,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 3487,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -4454,14 +4085,6 @@
             "text-folded": 3
           },
           "bytes_scanned": 18126,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -4495,14 +4118,6 @@
             "text-folded": 3
           },
           "bytes_scanned": 18126,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -4536,14 +4151,6 @@
             "text-folded": 3
           },
           "bytes_scanned": 18126,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         }
       }
@@ -4575,14 +4182,6 @@
             "text-folded": 3
           },
           "bytes_scanned": 4799,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -4604,14 +4203,6 @@
             "text-folded": 3
           },
           "bytes_scanned": 4799,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-document": {
@@ -4633,14 +4224,188 @@
             "text-folded": 3
           },
           "bytes_scanned": 4799,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
+          "exit_code": 0
+        }
+      }
+    },
+    {
+      "id": "odt_ole_object_part",
+      "kind": "detection",
+      "channel": "Attachment",
+      "pair": "odt_picture_part",
+      "title": "An embedded object in an OpenDocument report",
+      "description": "An emailed OpenDocument report with an embedded object in a frame. The object is a compound file stored as Pictures/chart.dat; LibreOffice imports it through the document's draw:object-ole reference, whatever the member is called. Its one stream packages an inert note. It is reported and both agent policies hold it.",
+      "results": {
+        "default": {
+          "sha256": "135001b96716b89e9e5135b5335188ef3709af64e76132a4ffdddad3a431068d",
+          "verdict": "advisory",
+          "findings": [
+            {
+              "rule_id": "heuristic_odf_oleobject",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [
+                "zip:2"
+              ],
+              "view": "raw"
             }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 5,
+          "views_scanned": {
+            "text-folded": 1
           },
+          "bytes_scanned": 15985,
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "135001b96716b89e9e5135b5335188ef3709af64e76132a4ffdddad3a431068d",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_odf_oleobject",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [
+                "zip:2"
+              ],
+              "view": "raw"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": "agent-ingest holds advisory and note findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 5,
+          "views_scanned": {
+            "text-folded": 1
+          },
+          "bytes_scanned": 15985,
+          "exit_code": 1
+        },
+        "agent-document": {
+          "sha256": "135001b96716b89e9e5135b5335188ef3709af64e76132a4ffdddad3a431068d",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_odf_oleobject",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [
+                "zip:2"
+              ],
+              "view": "raw"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": "agent-document holds advisory findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 5,
+          "views_scanned": {
+            "text-folded": 1
+          },
+          "bytes_scanned": 15985,
+          "exit_code": 1
+        }
+      }
+    },
+    {
+      "id": "odt_picture_part",
+      "kind": "control",
+      "channel": "Attachment",
+      "pair": "odt_ole_object_part",
+      "title": "The same report with only a picture",
+      "description": "The same report with a one-pixel picture in the frame and no object behind it. The member the document reaches is a PNG image, so it is clean.",
+      "results": {
+        "default": {
+          "sha256": "0481a1a150564777e63cd5f5053eb1f5f773dc819a5808ae7c246e583e4145f7",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 5,
+          "views_scanned": {
+            "text-folded": 1
+          },
+          "bytes_scanned": 3760,
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "0481a1a150564777e63cd5f5053eb1f5f773dc819a5808ae7c246e583e4145f7",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 5,
+          "views_scanned": {
+            "text-folded": 1
+          },
+          "bytes_scanned": 3760,
+          "exit_code": 0
+        },
+        "agent-document": {
+          "sha256": "0481a1a150564777e63cd5f5053eb1f5f773dc819a5808ae7c246e583e4145f7",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "86473d502b7cac9f318252c7ab5b39be7cb62cd864111e417bfd77264be0fd8c",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 5,
+          "views_scanned": {
+            "text-folded": 1
+          },
+          "bytes_scanned": 3760,
           "exit_code": 0
         }
       }
@@ -4680,7 +4445,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 6144,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -4710,7 +4474,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 6144,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -4740,7 +4503,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 6144,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -4770,7 +4532,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 314,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -4790,7 +4551,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 314,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -4810,7 +4570,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 314,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -4853,7 +4612,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 301,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -4886,7 +4644,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 301,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -4919,7 +4676,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 301,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -4952,7 +4708,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 283,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -4975,7 +4730,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 283,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -4998,7 +4752,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 283,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -5043,14 +4796,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1379,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -5085,14 +4830,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1379,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -5127,14 +4864,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1379,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -5167,14 +4896,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1359,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -5197,14 +4918,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1359,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-document": {
@@ -5227,14 +4940,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1359,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -5276,7 +4981,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 74,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -5308,7 +5012,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 74,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -5340,7 +5043,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 74,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -5372,7 +5074,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 66,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -5394,7 +5095,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 66,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -5416,7 +5116,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 66,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -5458,7 +5157,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 122,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -5490,7 +5188,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 122,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -5522,7 +5219,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 122,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -5554,7 +5250,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 160,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -5576,7 +5271,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 160,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -5598,7 +5292,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 160,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -5643,7 +5336,6 @@
             "pdf-text+text-folded": 2
           },
           "bytes_scanned": 1393,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -5678,7 +5370,6 @@
             "pdf-text+text-folded": 2
           },
           "bytes_scanned": 1393,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -5713,7 +5404,6 @@
             "pdf-text+text-folded": 2
           },
           "bytes_scanned": 1393,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -5748,7 +5438,6 @@
             "pdf-text+text-folded": 2
           },
           "bytes_scanned": 1414,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -5773,7 +5462,6 @@
             "pdf-text+text-folded": 2
           },
           "bytes_scanned": 1414,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -5798,7 +5486,6 @@
             "pdf-text+text-folded": 2
           },
           "bytes_scanned": 1414,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -5841,7 +5528,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 216,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -5874,7 +5560,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 216,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -5907,7 +5592,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 216,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -5940,7 +5624,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 213,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -5963,7 +5646,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 213,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -5986,7 +5668,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 213,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -6031,11 +5712,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1874,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -6070,11 +5746,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1874,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -6109,11 +5780,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1874,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -6146,11 +5812,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1870,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -6173,11 +5834,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1870,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-document": {
@@ -6200,11 +5856,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1870,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -6248,14 +5899,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1124,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -6289,14 +5932,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1124,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -6330,14 +5965,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1124,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -6369,14 +5996,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1121,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -6398,14 +6017,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1121,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-document": {
@@ -6427,14 +6038,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1121,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -6479,14 +6082,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 2282,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -6521,14 +6116,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 2282,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -6563,14 +6150,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 2282,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -6603,14 +6182,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 2277,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -6633,14 +6204,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 2277,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-document": {
@@ -6663,14 +6226,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 2277,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -6715,14 +6270,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 2630,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -6757,14 +6304,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 2630,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -6799,14 +6338,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 2630,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -6839,14 +6370,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 2625,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -6869,14 +6392,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 2625,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-document": {
@@ -6899,14 +6414,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 2625,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -6950,14 +6457,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1919,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 2
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -6991,14 +6490,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1919,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 2
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -7032,14 +6523,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1919,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 2
-            }
-          },
           "exit_code": 0
         }
       }
@@ -7071,14 +6554,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1886,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 2
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -7100,14 +6575,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1886,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 2
-            }
-          },
           "exit_code": 0
         },
         "agent-document": {
@@ -7129,14 +6596,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1886,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 2
-            }
-          },
           "exit_code": 0
         }
       }
@@ -7178,7 +6637,6 @@
             "pdf-text": 2
           },
           "bytes_scanned": 1660,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -7210,7 +6668,6 @@
             "pdf-text": 2
           },
           "bytes_scanned": 1660,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -7242,7 +6699,6 @@
             "pdf-text": 2
           },
           "bytes_scanned": 1660,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -7274,7 +6730,6 @@
             "pdf-text": 2
           },
           "bytes_scanned": 1658,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -7296,7 +6751,6 @@
             "pdf-text": 2
           },
           "bytes_scanned": 1658,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -7318,7 +6772,6 @@
             "pdf-text": 2
           },
           "bytes_scanned": 1658,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -7375,14 +6828,6 @@
             "text-folded": 6
           },
           "bytes_scanned": 7646,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 2
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -7429,14 +6874,6 @@
             "text-folded": 6
           },
           "bytes_scanned": 7646,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 2
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -7483,14 +6920,6 @@
             "text-folded": 6
           },
           "bytes_scanned": 7646,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 2
-            }
-          },
           "exit_code": 0
         }
       }
@@ -7524,14 +6953,6 @@
             "text-folded": 6
           },
           "bytes_scanned": 7641,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 2
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -7555,14 +6976,6 @@
             "text-folded": 6
           },
           "bytes_scanned": 7641,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 2
-            }
-          },
           "exit_code": 0
         },
         "agent-document": {
@@ -7586,14 +6999,6 @@
             "text-folded": 6
           },
           "bytes_scanned": 7641,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 2
-            }
-          },
           "exit_code": 0
         }
       }
@@ -7637,11 +7042,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 20260,
-          "coverage": {
-            "mail": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -7675,11 +7075,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 20260,
-          "coverage": {
-            "mail": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -7713,11 +7108,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 20260,
-          "coverage": {
-            "mail": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -7749,11 +7139,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 20257,
-          "coverage": {
-            "mail": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -7775,11 +7160,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 20257,
-          "coverage": {
-            "mail": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-document": {
@@ -7801,11 +7181,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 20257,
-          "coverage": {
-            "mail": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -7847,7 +7222,6 @@
             "pdf-annotation": 1
           },
           "bytes_scanned": 743,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -7879,7 +7253,6 @@
             "pdf-annotation": 1
           },
           "bytes_scanned": 743,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -7911,7 +7284,6 @@
             "pdf-annotation": 1
           },
           "bytes_scanned": 743,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -7943,7 +7315,6 @@
             "pdf-annotation": 1
           },
           "bytes_scanned": 738,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -7965,7 +7336,6 @@
             "pdf-annotation": 1
           },
           "bytes_scanned": 738,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -7987,7 +7357,6 @@
             "pdf-annotation": 1
           },
           "bytes_scanned": 738,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -8038,7 +7407,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 602,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-ingest": {
@@ -8079,7 +7447,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 602,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -8120,7 +7487,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 602,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -8152,7 +7518,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 656,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -8174,7 +7539,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 656,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -8196,7 +7560,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 656,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -8236,7 +7599,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 14015,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -8266,7 +7628,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 14015,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -8296,7 +7657,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 14015,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -8326,7 +7686,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 13954,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -8346,7 +7705,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 13954,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -8366,7 +7724,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 13954,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -8406,7 +7763,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 244,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -8436,7 +7792,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 244,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -8466,7 +7821,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 244,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -8496,7 +7850,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 259,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -8516,7 +7869,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 259,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -8536,7 +7888,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 259,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -8612,14 +7963,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1608,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -8685,14 +8028,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1608,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         },
         "agent-document": {
@@ -8758,14 +8093,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1608,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 1
         }
       }
@@ -8798,14 +8125,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1620,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-ingest": {
@@ -8828,14 +8147,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1620,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         },
         "agent-document": {
@@ -8858,14 +8169,6 @@
             "ooxml-text": 1
           },
           "bytes_scanned": 1620,
-          "coverage": {
-            "archive": {
-              "inspected": 1
-            },
-            "office": {
-              "inspected": 1
-            }
-          },
           "exit_code": 0
         }
       }
@@ -8926,7 +8229,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 620,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -8977,7 +8279,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 620,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -9028,7 +8329,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 620,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -9061,7 +8361,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 599,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -9084,7 +8383,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 599,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -9107,7 +8405,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 599,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -9168,7 +8465,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 577,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -9219,7 +8515,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 577,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -9270,7 +8565,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 577,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -9303,7 +8597,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 580,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -9326,7 +8619,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 580,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -9349,7 +8641,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 580,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -9410,7 +8701,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 464,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -9461,7 +8751,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 464,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -9512,7 +8801,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 464,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -9545,7 +8833,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 461,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -9568,7 +8855,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 461,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -9591,7 +8877,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 461,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -9633,7 +8918,6 @@
             "pdf-text": 8
           },
           "bytes_scanned": 8329,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -9665,7 +8949,6 @@
             "pdf-text": 8
           },
           "bytes_scanned": 8329,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -9697,7 +8980,6 @@
             "pdf-text": 8
           },
           "bytes_scanned": 8329,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -9729,7 +9011,6 @@
             "pdf-text": 8
           },
           "bytes_scanned": 8167,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -9751,7 +9032,6 @@
             "pdf-text": 8
           },
           "bytes_scanned": 8167,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -9773,7 +9053,6 @@
             "pdf-text": 8
           },
           "bytes_scanned": 8167,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -9824,7 +9103,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 490,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -9865,7 +9143,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 490,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -9906,7 +9183,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 490,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -9938,7 +9214,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 464,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -9960,7 +9235,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 464,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -9982,7 +9256,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 464,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -10033,7 +9306,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1260,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -10074,7 +9346,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1260,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -10115,7 +9386,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1260,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -10147,7 +9417,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1352,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -10169,7 +9438,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1352,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -10191,7 +9459,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 1352,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -10242,7 +9509,6 @@
             "format-controls-removed": 1
           },
           "bytes_scanned": 204,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -10283,7 +9549,6 @@
             "format-controls-removed": 1
           },
           "bytes_scanned": 204,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -10324,7 +9589,6 @@
             "format-controls-removed": 1
           },
           "bytes_scanned": 204,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -10356,7 +9620,6 @@
             "format-controls-removed": 1
           },
           "bytes_scanned": 126,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -10378,7 +9641,6 @@
             "format-controls-removed": 1
           },
           "bytes_scanned": 126,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -10400,7 +9662,6 @@
             "format-controls-removed": 1
           },
           "bytes_scanned": 126,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -10442,7 +9703,6 @@
             "pdf-annotation": 1
           },
           "bytes_scanned": 678,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -10474,7 +9734,6 @@
             "pdf-annotation": 1
           },
           "bytes_scanned": 678,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -10506,7 +9765,6 @@
             "pdf-annotation": 1
           },
           "bytes_scanned": 678,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -10538,7 +9796,6 @@
             "pdf-annotation": 1
           },
           "bytes_scanned": 713,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -10560,7 +9817,6 @@
             "pdf-annotation": 1
           },
           "bytes_scanned": 713,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -10582,7 +9838,6 @@
             "pdf-annotation": 1
           },
           "bytes_scanned": 713,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -10624,7 +9879,6 @@
             "json-feed-html": 1
           },
           "bytes_scanned": 233,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -10656,7 +9910,6 @@
             "json-feed-html": 1
           },
           "bytes_scanned": 233,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -10688,7 +9941,6 @@
             "json-feed-html": 1
           },
           "bytes_scanned": 233,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -10720,7 +9972,6 @@
             "json-feed-html": 1
           },
           "bytes_scanned": 259,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -10742,7 +9993,6 @@
             "json-feed-html": 1
           },
           "bytes_scanned": 259,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -10764,7 +10014,6 @@
             "json-feed-html": 1
           },
           "bytes_scanned": 259,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -10806,7 +10055,6 @@
             "oembed-html": 1
           },
           "bytes_scanned": 181,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -10838,7 +10086,6 @@
             "oembed-html": 1
           },
           "bytes_scanned": 181,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -10870,7 +10117,6 @@
             "oembed-html": 1
           },
           "bytes_scanned": 181,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -10902,7 +10148,6 @@
             "oembed-html": 1
           },
           "bytes_scanned": 207,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -10924,7 +10169,6 @@
             "oembed-html": 1
           },
           "bytes_scanned": 207,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -10946,7 +10190,6 @@
             "oembed-html": 1
           },
           "bytes_scanned": 207,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -10989,7 +10232,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 345,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -11022,7 +10264,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 345,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -11055,7 +10296,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 345,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -11088,7 +10328,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 384,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -11111,7 +10350,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 384,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -11134,7 +10372,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 384,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -11177,7 +10414,6 @@
             "html-unescaped": 1
           },
           "bytes_scanned": 867,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -11210,7 +10446,6 @@
             "html-unescaped": 1
           },
           "bytes_scanned": 867,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -11243,7 +10478,6 @@
             "html-unescaped": 1
           },
           "bytes_scanned": 867,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -11276,7 +10510,6 @@
             "html-unescaped": 1
           },
           "bytes_scanned": 906,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -11299,7 +10532,6 @@
             "html-unescaped": 1
           },
           "bytes_scanned": 906,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -11322,7 +10554,6 @@
             "html-unescaped": 1
           },
           "bytes_scanned": 906,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -11362,7 +10593,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 98,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -11392,7 +10622,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 98,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -11422,7 +10651,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 98,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -11452,7 +10680,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 114,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -11472,7 +10699,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 114,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -11492,7 +10718,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 114,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -11534,7 +10759,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 142,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -11566,7 +10790,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 142,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -11598,7 +10821,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 142,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -11630,7 +10852,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 156,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -11652,7 +10873,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 156,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -11674,7 +10894,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 156,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -11714,7 +10933,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 72,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -11744,7 +10962,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 72,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -11774,7 +10991,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 72,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -11804,7 +11020,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 78,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -11824,7 +11039,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 78,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -11844,7 +11058,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 78,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -11887,7 +11100,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 573,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -11920,7 +11132,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 573,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -11953,7 +11164,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 573,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -11986,7 +11196,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 612,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -12009,7 +11218,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 612,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -12032,7 +11240,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 612,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -12074,7 +11281,6 @@
             "vcard-text": 1
           },
           "bytes_scanned": 155,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -12106,7 +11312,6 @@
             "vcard-text": 1
           },
           "bytes_scanned": 155,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -12138,7 +11343,6 @@
             "vcard-text": 1
           },
           "bytes_scanned": 155,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -12170,7 +11374,6 @@
             "vcard-text": 1
           },
           "bytes_scanned": 181,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -12192,7 +11395,6 @@
             "vcard-text": 1
           },
           "bytes_scanned": 181,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -12214,7 +11416,6 @@
             "vcard-text": 1
           },
           "bytes_scanned": 181,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -12257,7 +11458,6 @@
             "notebook-text": 1
           },
           "bytes_scanned": 423,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -12290,7 +11490,6 @@
             "notebook-text": 1
           },
           "bytes_scanned": 423,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -12323,7 +11522,6 @@
             "notebook-text": 1
           },
           "bytes_scanned": 423,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -12356,7 +11554,6 @@
             "notebook-text": 1
           },
           "bytes_scanned": 462,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -12379,7 +11576,6 @@
             "notebook-text": 1
           },
           "bytes_scanned": 462,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -12402,7 +11598,6 @@
             "notebook-text": 1
           },
           "bytes_scanned": 462,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -12445,7 +11640,6 @@
             "pdf-string": 1
           },
           "bytes_scanned": 690,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -12478,7 +11672,6 @@
             "pdf-string": 1
           },
           "bytes_scanned": 690,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -12511,7 +11704,6 @@
             "pdf-string": 1
           },
           "bytes_scanned": 690,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -12544,7 +11736,6 @@
             "pdf-string": 1
           },
           "bytes_scanned": 665,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -12567,7 +11758,6 @@
             "pdf-string": 1
           },
           "bytes_scanned": 665,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -12590,7 +11780,6 @@
             "pdf-string": 1
           },
           "bytes_scanned": 665,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -12633,7 +11822,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1056,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -12666,7 +11854,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1056,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -12699,7 +11886,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1056,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -12732,7 +11918,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1031,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -12755,7 +11940,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1031,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -12778,7 +11962,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1031,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -12821,7 +12004,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1080,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -12854,7 +12036,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1080,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -12887,7 +12068,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1080,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -12920,7 +12100,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1055,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -12943,7 +12122,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1055,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -12966,7 +12144,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1055,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -13009,7 +12186,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1080,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -13042,7 +12218,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1080,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -13075,7 +12250,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1080,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -13108,7 +12282,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1055,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -13131,7 +12304,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1055,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -13154,7 +12326,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1055,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -13197,7 +12368,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1124,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -13230,7 +12400,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1124,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -13263,7 +12432,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1124,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -13296,7 +12464,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1099,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -13319,7 +12486,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1099,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -13342,7 +12508,6 @@
             "pdf-text": 1
           },
           "bytes_scanned": 1099,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -13384,7 +12549,6 @@
             "decoded-utf32": 1
           },
           "bytes_scanned": 209,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -13416,7 +12580,6 @@
             "decoded-utf32": 1
           },
           "bytes_scanned": 209,
-          "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
@@ -13448,7 +12611,6 @@
             "decoded-utf32": 1
           },
           "bytes_scanned": 209,
-          "coverage": {},
           "exit_code": 1
         }
       }
@@ -13480,7 +12642,6 @@
             "decoded-utf32": 1
           },
           "bytes_scanned": 184,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
@@ -13502,7 +12663,6 @@
             "decoded-utf32": 1
           },
           "bytes_scanned": 184,
-          "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
@@ -13524,7 +12684,6 @@
             "decoded-utf32": 1
           },
           "bytes_scanned": 184,
-          "coverage": {},
           "exit_code": 0
         }
       }
@@ -13554,7 +12713,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 177,
-          "coverage": {},
           "exit_code": 2
         },
         "agent-ingest": {
@@ -13574,7 +12732,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 177,
-          "coverage": {},
           "exit_code": 2
         },
         "agent-document": {
@@ -13594,7 +12751,6 @@
           "units_scanned": 1,
           "views_scanned": {},
           "bytes_scanned": 177,
-          "coverage": {},
           "exit_code": 2
         }
       }
@@ -13624,7 +12780,6 @@
           "units_scanned": 0,
           "views_scanned": {},
           "bytes_scanned": 0,
-          "coverage": {},
           "exit_code": 2
         },
         "agent-ingest": {
@@ -13644,7 +12799,6 @@
           "units_scanned": 0,
           "views_scanned": {},
           "bytes_scanned": 0,
-          "coverage": {},
           "exit_code": 2
         },
         "agent-document": {
@@ -13664,7 +12818,6 @@
           "units_scanned": 0,
           "views_scanned": {},
           "bytes_scanned": 0,
-          "coverage": {},
           "exit_code": 2
         }
       }
@@ -13696,7 +12849,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 76556,
-          "coverage": {},
           "exit_code": 2
         },
         "agent-ingest": {
@@ -13718,7 +12870,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 76556,
-          "coverage": {},
           "exit_code": 2
         },
         "agent-document": {
@@ -13740,7 +12891,6 @@
             "text-folded": 1
           },
           "bytes_scanned": 76556,
-          "coverage": {},
           "exit_code": 2
         }
       }
@@ -13770,7 +12920,6 @@
           "units_scanned": 0,
           "views_scanned": {},
           "bytes_scanned": 0,
-          "coverage": {},
           "exit_code": 2
         },
         "agent-ingest": {
@@ -13790,7 +12939,6 @@
           "units_scanned": 0,
           "views_scanned": {},
           "bytes_scanned": 0,
-          "coverage": {},
           "exit_code": 2
         },
         "agent-document": {
@@ -13810,7 +12958,6 @@
           "units_scanned": 0,
           "views_scanned": {},
           "bytes_scanned": 0,
-          "coverage": {},
           "exit_code": 2
         }
       }

@@ -39,6 +39,7 @@ HEURISTICS = {
     "heuristic_ooxml_vba",
     "heuristic_ooxml_oleobject",
     "heuristic_ooxml_altchunk",
+    "heuristic_odf_oleobject",
     "heuristic_ooxml_dde",
     "heuristic_mcp_shell",
     "heuristic_mcp_hidden_instruction",
@@ -914,6 +915,24 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
                 b'<menu:menupopup xmlns:menu="http://openoffice.org/2001/menu">\n'
                 b'  <menu:menuitem menu:id=".uno:ObjectMenue"/>\n'
                 b"</menu:menupopup>\n",
+            ),
+        ),
+        (
+            # An OpenDocument package (it lists META-INF/manifest.xml) reaches an object by
+            # reference, so a compound file under a picture's name is one. The same file in a
+            # zip with no manifest is an attachment, and LibreOffice imports nothing from it.
+            "heuristic_odf_oleobject",
+            _stored_zip(
+                (
+                    ("META-INF/manifest.xml", b"<manifest:manifest/>"),
+                    ("Pictures/chart.dat", _vba_project_ole()),
+                )
+            ),
+            _stored_zip(
+                (
+                    ("mimetype", b"application/vnd.oasis.opendocument.text"),
+                    ("Pictures/chart.dat", _vba_project_ole()),
+                )
             ),
         ),
         (
@@ -2105,6 +2124,7 @@ def main() -> None:
                 "heuristic_ooxml_vba": ("has-vba.docx", "plain.docx"),
                 "heuristic_ooxml_oleobject": ("embed.docx", "plain.docx"),
                 "heuristic_ooxml_altchunk": ("chunk.docx", "plain.docx"),
+                "heuristic_odf_oleobject": ("embed.odt", "plain.odt"),
                 "heuristic_ooxml_dde": ("dde.docx", "plain.docx"),
                 "heuristic_nested_executable": ("nest.zip", "flat.zip"),
                 "heuristic_mcp_shell": ("shell.json", "app.json"),

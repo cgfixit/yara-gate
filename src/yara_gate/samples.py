@@ -1507,6 +1507,62 @@ def word_picture_part() -> bytes:
     return _word_fields(f"<w:r><w:pict>{_PICTURE_SHAPE}</w:pict></w:r>", attached=(_PICTURE,))
 
 
+def _odt_frame(frame: str, part: str, media_type: str, data: bytes) -> bytes:
+    """An OpenDocument report with ``frame`` in its second paragraph and ``data`` stored as
+    ``part``, listed in the manifest LibreOffice needs before it imports an embedded object."""
+    content = (
+        f'<?xml version="1.0" encoding="UTF-8"?><office:document-content '
+        f'xmlns:office="{_ODF}:office:1.0" xmlns:text="{_ODF}:text:1.0" '
+        f'xmlns:draw="{_ODF}:drawing:1.0" xmlns:svg="{_ODF}:svg-compatible:1.0" '
+        'xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3">'
+        "<office:body><office:text><text:p>Quarterly vendor review.</text:p><text:p>"
+        '<draw:frame draw:name="note" text:anchor-type="as-char" svg:width="1in" '
+        f'svg:height="0.7in">{frame}</draw:frame></text:p></office:text></office:body>'
+        "</office:document-content>"
+    )
+    manifest = (
+        '<?xml version="1.0" encoding="UTF-8"?><manifest:manifest '
+        f'xmlns:manifest="{_ODF}:manifest:1.0" manifest:version="1.3">'
+        '<manifest:file-entry manifest:full-path="/" '
+        'manifest:media-type="application/vnd.oasis.opendocument.text"/>'
+        '<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>'
+        f'<manifest:file-entry manifest:full-path="{part}" manifest:media-type="{media_type}"/>'
+        "</manifest:manifest>"
+    )
+    return _stored_zip(
+        (
+            ("mimetype", b"application/vnd.oasis.opendocument.text"),
+            ("content.xml", content.encode()),
+            (part, data),
+            ("META-INF/manifest.xml", manifest.encode()),
+        )
+    )
+
+
+def odt_ole_object_part() -> bytes:
+    """An OpenDocument report whose embedded object is a compound file stored as
+    ``Pictures/chart.dat``: the document reaches it through ``draw:object-ole``, whatever it is
+    called. Its one ``Ole10Native`` stream packages an inert note."""
+    return _odt_frame(
+        '<draw:object-ole xlink:href="./Pictures/chart.dat" xlink:type="simple" '
+        'xlink:show="embed" xlink:actuate="onLoad"/>',
+        "Pictures/chart.dat",
+        "application/vnd.sun.star.oleobject",
+        extracted_ole_object(),
+    )
+
+
+def odt_picture_part() -> bytes:
+    """The same report with only a one-pixel picture in the frame and no object behind it."""
+    return _odt_frame(
+        '<draw:image xlink:href="Pictures/chart.png" xlink:type="simple" xlink:show="embed" '
+        'xlink:actuate="onLoad"/>',
+        "Pictures/chart.png",
+        "image/png",
+        _one_pixel_png(),
+    )
+
+
 def office_menu_oleobject() -> bytes:
     """An office suite's own popup-menu file, named ``oleobject.xml`` as LibreOffice names
     the menu it shows on an embedded object."""
