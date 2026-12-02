@@ -95,9 +95,9 @@ Flate stream; four report `pdf-stream`, two `inspected` and two `unsupported` (c
 
 ## Demo and Pages
 
-`web-demo/recordings.json` was re-recorded from real scans (138 scenarios × 3 policies).
+`web-demo/recordings.json` was re-recorded from real scans (140 scenarios × 3 policies, after `main` gained #389's pair).
 Compared with `main`'s recordings with `coverage` set aside, every record is identical. With
-it: 31 scenarios show `archive: inspected`, 25 `office: inspected`, 2 `mail: inspected`, and
+it: 33 scenarios show `archive: inspected`, 25 `office: inspected`, 2 `mail: inspected`, and
 none shows a gap: the catalog has no input a reader stops on. The deploy gate compares
 `coverage` as an outcome, so a later change to it needs a reviewed commit.
 
