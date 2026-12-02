@@ -98,7 +98,7 @@ are unchanged.
 ## Limits
 
 - Holding on a coverage gap is only as broad as `coverage`: five readers report it
-  (archive, mail, Office, OpenDocument once the separate change merges, and PDF streams).
+  (archive, mail, Office, OpenDocument since #392, and PDF streams).
   A reader that does not report cannot be held on.
 - `agent-strict` holds are not releasable; a reviewed release applies to `agent-document`
   only.
