@@ -77,6 +77,8 @@ from yara_gate.models import (
     DOCUMENT_HOLD,
     DOCUMENT_NOTES,
     INGEST_HOLD,
+    STRICT_COVERAGE,
+    STRICT_HOLD,
     UNKNOWN_SHA256,
     Finding,
     FindingSource,
@@ -84,6 +86,7 @@ from yara_gate.models import (
     ScanResult,
     Severity,
     Verdict,
+    coverage_gap,
     result_from_findings,
 )
 from yara_gate.odftext import odf_text_views
@@ -324,6 +327,16 @@ def _scan_file(
                 result.policy_reason = DOCUMENT_HOLD
             elif policy is ScanPolicy.agent_document:
                 result.policy_reason = DOCUMENT_NOTES
+            elif policy is ScanPolicy.agent_strict:
+                result.verdict = Verdict.block
+                result.policy_reason = STRICT_HOLD
+        elif (
+            result.verdict is Verdict.clean
+            and policy is ScanPolicy.agent_strict
+            and coverage_gap(result.coverage)
+        ):
+            result.verdict = Verdict.block
+            result.policy_reason = STRICT_COVERAGE
         return result
 
     if data is None:

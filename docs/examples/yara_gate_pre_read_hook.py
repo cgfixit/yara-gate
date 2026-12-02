@@ -66,8 +66,8 @@ def main() -> int:
     if not isinstance(target, str) or not target:
         raise ValueError("missing file_path")
     policy = os.environ.get("YARA_GATE_POLICY", "agent-document")
-    if policy not in ("agent-document", "agent-ingest"):
-        raise ValueError("policy must be agent-document or agent-ingest")
+    if policy not in ("agent-document", "agent-ingest", "agent-strict"):
+        raise ValueError("policy must be agent-document, agent-ingest, or agent-strict")
     timeout = int(os.environ.get("YARA_GATE_SCAN_TIMEOUT", "30"))
     if timeout <= 0:
         raise ValueError("scan timeout must be positive")

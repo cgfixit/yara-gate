@@ -169,6 +169,7 @@
         <select id="policy" aria-describedby="policy-help">
           <option value="agent-ingest" selected>Message or tool result · agent-ingest</option>
           <option value="agent-document">Retrieved document · agent-document</option>
+          <option value="agent-strict">Pipeline that reads only what was read · agent-strict</option>
           <option value="default">Manual inspection · default</option>
         </select>
         <p id="policy-help" class="policy-help"></p>
@@ -279,6 +280,7 @@
         <ul>
           <li><strong>agent-ingest:</strong> holds every advisory and note. Read only complete clean records.</li>
           <li><strong>agent-document:</strong> holds advisories; permits complete clean and exact notes-only records.</li>
+          <li><strong>agent-strict:</strong> holds what agent-ingest holds, and a record whose <code>coverage</code> shows a reader that did not finish.</li>
           <li><strong>default:</strong> reports notes and advisories with exit 0. Use for manual inspection.</li>
           <li><strong>Any policy:</strong> block exits 1; incomplete exits 2. A missing result is a failed gate.</li>
         </ul>
@@ -300,6 +302,7 @@
     const policyHelp = {
       "agent-ingest": "For messages, webhooks, attachments, and tool results. Notes and advisories are held for review before the agent reads them.",
       "agent-document": "For retrieved documents that may quote attacks. Notes alone may pass; advisories are held. Keep messages on agent-ingest.",
+      "agent-strict": "Holds what agent-ingest holds, and an input a reader did not finish (a part in a charset with no codec, a corrupt PDF stream), even with no findings.",
       "default": "For manual inspection. Notes and advisories exit 0, so this is not an unattended agent read gate."
     };
     const kindLabel = { detection: "Attack", control: "Benign twin", failure: "Fail-closed case" };
@@ -682,7 +685,9 @@
     }
     function runAll() {
       const policy = $("policy").value;
-      const index = catalog.policies.indexOf(policy);
+      // No catalog input leaves a reader unfinished, so agent-strict expects what agent-ingest
+      // does; tests/test_policies.py checks the recordings for that.
+      const index = catalog.policies.indexOf(policy === "agent-strict" ? "agent-ingest" : policy);
       // Rows follow the channel order of the sample list.
       const channels = Array.from(new Set(catalog.cases.map((item) => item.channel)));
       const attacks = catalog.cases.filter((item) => item.kind === "detection")

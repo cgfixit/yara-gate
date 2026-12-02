@@ -80,7 +80,10 @@ def scan(
     policy: ScanPolicy = typer.Option(
         ScanPolicy.default,
         "--policy",
-        help="agent-ingest blocks advisory and note findings; agent-document blocks advisory only.",
+        help=(
+            "agent-ingest blocks advisory and note findings; agent-document blocks advisory only; "
+            "agent-strict blocks what agent-ingest does and any reader coverage gap."
+        ),
     ),
     follow_symlinks: bool = typer.Option(
         False,

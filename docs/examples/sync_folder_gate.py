@@ -78,9 +78,12 @@ def main() -> int:
     parser.add_argument("--timeout", type=int, default=60, help="Seconds for one scan")
     parser.add_argument(
         "--policy",
-        choices=("agent-document", "agent-ingest"),
+        choices=("agent-document", "agent-ingest", "agent-strict"),
         default="agent-document",
-        help="agent-document for documents (the default); agent-ingest reads clean records only",
+        help=(
+            "agent-document for documents (the default); agent-ingest reads clean records only; "
+            "agent-strict also holds a file a reader did not finish"
+        ),
     )
     args = parser.parse_args()
 
