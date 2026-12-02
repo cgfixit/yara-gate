@@ -320,6 +320,29 @@ match. Verdicts never change; only which match a finding names
 ([#284](https://github.com/cgfixit/yara-gate/issues/284),
 [record](verification/2026-11-17-finding-witness.md)).
 
+### Reader coverage
+
+`coverage` in a report counts, for four readers, the units each applied to by the state it
+left them in. Its keys are fixed names, never taken from the file: readers `archive` (a zip,
+tar, cpio, ar, gzip, bzip2, or xz container whose members were read), `mail` (a message
+opened as a container of parts), `office` (an Office XML part the Office readers took a role
+for), and `pdf-stream` (a PDF stream with a filter, decoded to look for text); states
+`inspected`, `unsupported`, `budget`, and `parse_failed`. A unit is counted once per reader,
+under the worst state it reached in that order.
+
+| Reader | `unsupported` | `budget` | `parse_failed` |
+| --- | --- | --- | --- |
+| `archive` | | | A zip end record no zip reader opens (the bytes stay one unit); an entry with no directory record whose data does not inflate; an archive that does not open (also `incomplete`) |
+| `mail` | A part in a charset with no codec, scanned as written | A header block that names `Content-Type` and runs past 64 KiB, so the message is not opened | A UTF-16 or UTF-32 part that does not decode, left to the raw message |
+| `office` | | A root whose namespace or element is written through entities past the entity limit, so no Office reader takes the part | |
+| `pdf-stream` | A filter with no decoder | LZW past 2 MiB or RunLength past 8 MiB | A Flate stream that is corrupt or truncated |
+
+The field records and never decides: none of these states changes a verdict, a finding, or an
+exit code, and a limit that already makes a scan `incomplete` still does. The page-content
+streams of `pdf_content_unread` are a subset of the `pdf-stream` gaps and keep their note.
+Other readers (HTML, JSON, RTF, OpenDocument, the Office macro and field readers) do not
+report coverage yet ([record](verification/2026-12-02-reader-coverage.md)).
+
 ### JSON parsing limits
 
 MCP, notebook, and Keras readers check structure before the standard JSON decoder

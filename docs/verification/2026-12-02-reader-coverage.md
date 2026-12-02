@@ -1,0 +1,106 @@
+# `coverage`: what each reader inspected and where it stopped (2026-12-02)
+
+Source: `main` at `e57ed12`, branch `claude/coverage-field`. Linux x86_64, Python 3.12.3,
+YARA-X 1.24.0, 89 compiled local rules, no vendor packs. The lead is finding 3 of
+[#376](https://github.com/cgfixit/yara-gate/issues/376), decision 2 of the owner's December 1
+decisions: a per-reader coverage field first, an opt-in strict policy in a later change.
+
+## The problem on the base revision
+
+A reader that gave up on part of its input left the same record as one that read it and found
+nothing. A read-only inventory of `content.py`, `heuristics.py`, and the PDF, OpenDocument,
+RTF, and HTML readers listed about forty places where a reader stops. Most make the scan
+`incomplete` or are already counted (`pdf_content_unread`, `web_json_skips`). The rest are
+silent. **Verified** on `e57ed12` for the ones this change records:
+
+| Reader | Where | What happened |
+| --- | --- | --- |
+| archive | `content._trailing_zip` | A zip end record in the last 64 KiB that `zipfile` does not open: the bytes stay one unit |
+| archive | `content._unlisted_zip_entries` | An entry no directory lists whose data does not inflate is skipped |
+| mail | `content._mime_header_block` | A header block that runs past 64 KiB: the message is not opened |
+| mail | `content._mime_codec` | A part in a charset with no codec is scanned as written |
+| mail | `content._mime_newly_read` | A UTF-16 or UTF-32 part that does not decode is dropped |
+| office | `content._root_roles`, `_held_roles` | A root written through entities past the entity limit loses its role, so no Office reader takes the part |
+| pdf-stream | `content._inflate` | A corrupt or truncated Flate stream gives partial bytes or none, with no label |
+| pdf-stream | `content._pdf_stream_decode` | A filter with no decoder, or LZW or RunLength past its cap, is labelled only when the stream is page content (`pdf_content_unread`) |
+
+Not recorded in this change, on purpose: an earlier zip end record that does not open and a
+local header with another method, which stray signatures inside ordinary member data would
+also trip; the Office field and macro readers (`dde_field`, olevba), which report through
+`heuristics` and need their own plumbing; and the HTML, JSON, RTF, and OpenDocument readers.
+They are listed under Limits for a later change.
+
+## The change
+
+- `models.CoverageReader` (`archive`, `mail`, `office`, `pdf-stream`) and
+  `models.CoverageState` (`inspected`, `unsupported`, `budget`, `parse_failed`) are the only
+  names the field can hold.
+- `content.Budget.cover(reader, state, key)` records the state of one unit for one reader.
+  The key is the unit's member path: the scanner sets it for each unit it reads, and the
+  container readers name their own unit. A unit keeps the worst state it reached, so a reader
+  called for it twice, or a PDF with one corrupt stream among many, is one unit in one state.
+- `ScanResult.coverage` and the JSON report's `coverage` hold units per reader and state. A
+  reader that applied to no unit is absent. SARIF carries it in `runs[0].properties`, as it
+  does every compact field.
+- The live demo shows "Reader coverage" and warns when a reader did not finish. The Pages
+  builder reviews the field (known readers and states, positive counts) and the page shows it
+  in "Coverage & provenance".
+
+The field records and decides nothing: no verdict, finding, severity, or exit code reads it.
+
+## Verified by running the code
+
+| Input | `coverage` |
+| --- | --- |
+| Plain text | `{}` |
+| A Word package (`samples.word_picture_part`) | `archive: inspected 1`, `office: inspected 1` |
+| A zip | `archive: inspected 1` |
+| A zip whose directory is broken (already `incomplete`) | `archive: parse_failed 1` |
+| A PDF stream that inflates / is corrupt / has a `JBIG2Decode` filter | `pdf-stream`: `inspected 1` / `parse_failed 1` / `unsupported 1` |
+| Mail / a part in charset `x-nonesuch` / a header block past 64 KiB | `mail`: `inspected 1` / `unsupported 1` / `budget 1` |
+| 9,000 lines of YAML `key: value` (past 64 KiB, not mail) | `{}` |
+
+Each is a case in `tests/test_coverage.py` (13 passed), with the worst-state rule and a
+corrupt PDF that stays clean, findingless, and complete under all three policies.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Rule pairs | `docs/verification/check_rule_pairs.py` | `rule pairs passed (120 rules)` |
+| Library, CLI, encodings | `docs/research/probe_rule_coverage.py --verify` | passed, no failures |
+| Benign corpus | `docs/verification/measure_precision.py --fail-over` | unchanged: default 1/328, both agent policies 4/328, all in `windows/` |
+| Known gaps | `docs/research/probe_detection_gaps.py --verify` | exit 0 |
+| Worst case, rule lint, conformance | `check_worst_case_timing.py`, `lint_rules.py`, `yara-gate conform` | running; filled in when they finish |
+| Focused tests | `pytest tests/test_coverage.py tests/test_demo.py tests/test_pages_build.py tests/test_pages_deploy.py tests/test_report.py tests/test_replay.py tests/test_conform.py` | 124 passed |
+| Lint and types | `ruff check`, `ruff format --check`, `mypy --strict src scripts` | pass |
+
+**Differential.** Running; filled in when it finishes.
+
+## Demo and Pages
+
+`web-demo/recordings.json` was re-recorded from real scans (138 scenarios × 3 policies).
+Compared with `main`'s recordings with `coverage` set aside, every record is identical. With
+it: 31 scenarios show `archive: inspected`, 25 `office: inspected`, 2 `mail: inspected`, and
+none shows a gap: the catalog has no input a reader stops on. The deploy gate compares
+`coverage` as an outcome, so a later change to it needs a reviewed commit.
+
+In Chromium:
+
+- The built Pages replay showed "Reader coverage: archive: inspected 1; office: inspected 1"
+  for `word_ole_object_part`, with no console error.
+- The live `yara-gate demo` on loopback, with a disposable rules copy, returned `coverage`
+  in each catalog response (`word_picture_part` and `word_ole_object_part`: archive and
+  office inspected; `odt_span_override`: archive inspected only) with unchanged verdicts.
+- A pasted message whose part names charset `x-nonesuch` scanned clean with "Reader
+  coverage: mail: unsupported 1" and the warning "A reader did not finish part of this input
+  (mail). Those bytes were still scanned as written".
+
+## Limits
+
+- Four readers report. HTML, JSON, RTF, OpenDocument text, the Office field and macro
+  readers, and the decoded-text views do not; an `.odt` shows `archive` only.
+- `inspected` means the reader ran to the end of a unit, not that it read every construct:
+  the readers' documented boundaries ([limits](../rules.md#limits)) still apply.
+- A zip end record in a non-zip file that happens to hold those four bytes in its last
+  64 KiB is reported as an archive `parse_failed`.
+- The opt-in strict policy that would hold on these states is the next change; nothing holds
+  on them yet.

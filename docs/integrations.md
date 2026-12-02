@@ -35,6 +35,20 @@ worst case peaked at 2.3 GB ([measured](verification/2026-11-19-rescan-memory.md
 A consumer that needs a ceiling sets it on the worker process, beside the hard
 timeout below.
 
+`coverage` says, for the archive, mail, Office, and PDF stream readers, how many
+units each read to the end and how many it did not: `{"pdf-stream":
+{"inspected": 2, "parse_failed": 1}}` is a PDF unit with a corrupt stream beside
+two that decoded. `unsupported` is input a reader does not read (a filter with
+no decoder, a charset with no codec), `budget` a limit that stopped it, and
+`parse_failed` input that did not parse (a corrupt stream, a part that does not
+decode, an archive that does not open). A unit is counted once per reader, under
+the worst state it reached. Those bytes were still scanned as written, and the
+field never changes a verdict or an exit code: a scan that could not finish is
+still `incomplete`. A reader that applied to nothing is absent, so `{}` is a
+plain text input. Read the field to tell "inspected, nothing found" from "not
+read to the end" before you trust a clean record for one of those formats
+([reader coverage](rules.md#reader-coverage)).
+
 The default human-readable output is unchanged when `--json` is absent.
 Diagnostics for failures before a file can be scanned go to stderr and return
 exit 2. A missing path therefore produces no JSON record. An empty directory
