@@ -69,11 +69,29 @@ corrupt PDF that stays clean, findingless, and complete under all three policies
 | Library, CLI, encodings | `docs/research/probe_rule_coverage.py --verify` | passed, no failures |
 | Benign corpus | `docs/verification/measure_precision.py --fail-over` | unchanged: default 1/328, both agent policies 4/328, all in `windows/` |
 | Known gaps | `docs/research/probe_detection_gaps.py --verify` | exit 0 |
-| Worst case, rule lint, conformance | `check_worst_case_timing.py`, `lint_rules.py`, `yara-gate conform` | running; filled in when they finish |
+| Worst case | `docs/verification/check_worst_case_timing.py` | `PASS: 109 adversarial inputs, each exactly 4 MiB` |
+| Rule lint | `docs/verification/lint_rules.py` | `local rules compiled and linted (89)` |
+| Conformance | `uv run yara-gate conform` | `CONFORM PASS: 139 fixtures, 417 checks, 0 changed verdicts, 0 changed findings`; the manifest records no `coverage`, so it is unchanged |
 | Focused tests | `pytest tests/test_coverage.py tests/test_demo.py tests/test_pages_build.py tests/test_pages_deploy.py tests/test_report.py tests/test_replay.py tests/test_conform.py` | 124 passed |
 | Lint and types | `ruff check`, `ruff format --check`, `mypy --strict src scripts` | pass |
 
-**Differential.** Running; filled in when it finishes.
+**Differential.** 6,157 files scanned under all three policies with the base and the branch
+source (the corpus of the [OpenDocument object record](2026-12-01-odf-ole-object.md): Apache
+POI, python-docx, installed files, and LibreOffice's Word and OpenDocument test folders),
+comparing verdict, incomplete reason, and each finding's rule id, severity, view, member path,
+offset, and length: **0 scans changed**, and the 88 incomplete scans are the same in both.
+On the branch, 3,185 of those files report coverage: `archive: inspected` 3,244 units,
+`office: inspected` 4,861, `pdf-stream: inspected` 4, and `archive: parse_failed` in 17
+files. 16 of the 17 were already incomplete (POI fuzzer cases and truncated packages); the one
+complete scan is LibreOffice's `ole2.odt`, whose embedded object is a compound file with an
+Office package inside it: a zip end record no zip reader opens, which the scanner does not
+read. One file, `tdf136551.ods`, timed out under the default policy only, in both base and
+branch, while the machine was loaded; its `coverage` there is `{}`, because the archive never
+finished.
+
+The 58 PDFs installed on the machine, scanned the same way: 0 scans changed. Only two hold a
+Flate stream; four report `pdf-stream`, two `inspected` and two `unsupported` (copies of one
+`scan.pdf`, already advisory through `pdf_content_unread`). That is a thin PDF sample.
 
 ## Demo and Pages
 
