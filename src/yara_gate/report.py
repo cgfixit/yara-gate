@@ -84,6 +84,7 @@ def compact_report(result: ScanResult) -> dict[str, object]:
         "pdf_content_unread": result.pdf_content_unread,
         "match_rescan_limit": result.match_rescan_limit,
         "unguarded_rule_files": result.unguarded_rule_files,
+        "coverage": result.coverage,
         "findings": [_finding(item) for item in result.findings],
     }
 

@@ -40,6 +40,7 @@ from yara_gate.heuristics import (
     _decode_pdf_name,
 )
 from yara_gate.jsonbounds import JsonLimit, check_json_structure
+from yara_gate.models import COVERAGE_ORDER, CoverageReader, CoverageState
 
 MAX_FILE_BYTES = 100 * 1024 * 1024
 MAX_EXTRACT_BYTES = 500 * 1024 * 1024
@@ -365,6 +366,35 @@ class Budget:
     web_json_chars: int = 0
     web_json_blocks: int = 0
     web_json_skips: dict[str, int] = field(default_factory=dict)
+    # The unit the scanner is reading, by member path, so a reader called for it more than
+    # once records one state. Container readers name their own unit instead.
+    unit_key: tuple[str, ...] = ()
+    covered: dict[tuple[CoverageReader, tuple[str, ...]], CoverageState] = field(
+        default_factory=dict
+    )
+
+    def cover(
+        self,
+        reader: CoverageReader,
+        state: CoverageState,
+        key: tuple[str, ...] | None = None,
+    ) -> None:
+        """Record how ``reader`` left a unit; a unit keeps the worst state it was given."""
+        slot = (reader, self.unit_key if key is None else key)
+        held = self.covered.get(slot)
+        if held is None or COVERAGE_ORDER.index(state) > COVERAGE_ORDER.index(held):
+            self.covered[slot] = state
+
+    def coverage(self) -> dict[str, dict[str, int]]:
+        """Units per reader and state, readers and states in their declared order."""
+        counts: dict[str, dict[str, int]] = {}
+        for reader in CoverageReader:
+            states = [state for (name, _), state in self.covered.items() if name is reader]
+            if states:
+                counts[reader.value] = {
+                    state.value: states.count(state) for state in COVERAGE_ORDER if state in states
+                }
+        return counts
 
     def check(self) -> None:
         if time.monotonic() >= self.deadline:
@@ -533,7 +563,11 @@ _ZIP_LOCAL_HEADER = struct.Struct("<4sHHHHHIIIHH")
 
 
 def _unlisted_zip_entries(
-    data: bytes, covered: list[tuple[int, int]], base: int, budget: Budget
+    data: bytes,
+    covered: list[tuple[int, int]],
+    base: int,
+    budget: Budget,
+    key: tuple[str, ...] = (),
 ) -> Iterator[tuple[int, str, bytes]]:
     """Entries whose local header no directory record lists, as a streaming unzipper reads them.
 
@@ -572,6 +606,9 @@ def _unlisted_zip_entries(
             try:
                 body = budget.read(stream)
             except zlib.error:
+                # An entry a streaming unzipper would try and fail on: its bytes stay scanned
+                # only as part of the archive.
+                budget.cover(CoverageReader.archive, CoverageState.parse_failed, key)
                 position = found + 1
                 continue
             end = data_start + size if inflate is None or not flags & 8 else inflate.tell_input()
@@ -898,10 +935,12 @@ def content_units(
     if one_body and (inside_body or depth >= MAX_ARCHIVE_DEPTH):
         kind = None
     if kind is None:
+        _cover_unopened(unit, budget)
         yield unit
         return
     if depth >= MAX_ARCHIVE_DEPTH:
         raise ContentLimit("archive depth exceeds 3")
+    reader = CoverageReader.mail if kind == "mime" else CoverageReader.archive
     try:
         members = (
             _zip_members(unit, budget)
@@ -912,6 +951,7 @@ def content_units(
             path = (*unit.member_path, f"{kind}:{index}")
             member = ContentUnit(name, data, path, one_body, package)
             yield from content_units(member, budget, depth + 1, inside_body=one_body)
+        budget.cover(reader, CoverageState.inspected, unit.member_path)
     except (
         OSError,
         EOFError,
@@ -922,8 +962,30 @@ def content_units(
         email.errors.MessageError,
         lzma.LZMAError,
     ):
+        budget.cover(reader, CoverageState.parse_failed, unit.member_path)
         raise ContentLimit("archive unreadable or encrypted") from None
     yield unit
+
+
+def _cover_unopened(unit: ContentUnit, budget: Budget) -> None:
+    """Record a unit that looks like a zip or a mail message and was not opened as one.
+
+    A zip end record in the last 64 KiB that no zip reader opens leaves the bytes one unit;
+    so does a mail header block that names ``Content-Type`` and runs past the 64 KiB the
+    mail reader reads. Both are scanned as written, so each is a coverage gap, not a hold.
+    """
+    data = unit.data
+    if _ZIP_END in data[-(0xFFFF + _ZIP_END_SIZE) :]:
+        opened = _open_zip(data)
+        if opened is None:
+            budget.cover(CoverageReader.archive, CoverageState.parse_failed, unit.member_path)
+        else:
+            opened.close()
+    head = data[:_MIME_HEADER_BYTES]
+    if len(data) > len(head) and _MIME_FIRST_LINE.match(head):
+        block = _MIME_HEADER_BLOCK.match(head)
+        if block is not None and block.end() == len(head) and b"content-type:" in head.lower():
+            budget.cover(CoverageReader.mail, CoverageState.budget, unit.member_path)
 
 
 # The part every Open Packaging Conventions package lists. LibreOffice opens a package only
@@ -958,7 +1020,9 @@ def _zip_members(unit: ContentUnit, budget: Budget) -> Iterator[tuple[int, str, 
             with opened.open(info) as stream:
                 yield index, info.filename, budget.read(stream), listed
         base += len(entries)
-    for index, name, data in _unlisted_zip_entries(unit.data, covered, base, budget):
+    for index, name, data in _unlisted_zip_entries(
+        unit.data, covered, base, budget, unit.member_path
+    ):
         yield index, name, data, package
 
 
@@ -1148,6 +1212,9 @@ def _mime_members(unit: ContentUnit, budget: Budget) -> Iterator[tuple[int, str,
         # mail library's reading of its type gives it.
         name = _mime_part_name(part, index, _mime_media_type(part) if one_body else None)
         charset = _mime_charset(part)
+        if charset and not _mime_codec(charset):
+            # A charset with no codec: the part is scanned as written, not as a reader shows it.
+            budget.cover(CoverageReader.mail, CoverageState.unsupported, unit.member_path)
         for payload in payloads:
             if len(payload) > MAX_FILE_BYTES:
                 raise ContentLimit("archive member exceeds 100MB")
@@ -1156,7 +1223,10 @@ def _mime_members(unit: ContentUnit, budget: Budget) -> Iterator[tuple[int, str,
                 raise ContentLimit("extracted size exceeds 500MB")
             if newly_opened:
                 text = _mime_newly_read(charset, payload, one_body)
-                if text is not None:
+                if text is None:
+                    # A UTF-16 or UTF-32 part that does not decode is left to the raw message.
+                    budget.cover(CoverageReader.mail, CoverageState.parse_failed, unit.member_path)
+                else:
                     yield index, name, text
             else:
                 yield index, name, _mime_part_text(charset, payload)
@@ -3026,6 +3096,8 @@ def _root_roles(data: bytes, budget: Budget) -> tuple[str, ...]:
             again = _XML_ROOT.search(plain_xml(head[: root.end()], budget))
         except ContentLimit:
             budget.check()
+            # The root's namespace could not be read, so no Office reader takes this part.
+            budget.cover(CoverageReader.office, CoverageState.budget)
             return ()
         if again is None:
             return ()
@@ -3062,6 +3134,8 @@ def _held_roles(namespace: bytes, data: bytes, budget: Budget) -> tuple[str, ...
             text = plain_xml(text, budget)
         except ContentLimit:
             budget.check()
+            # An Office root whose body could not be read, so no Office reader takes it.
+            budget.cover(CoverageReader.office, CoverageState.budget)
             return ()
     if word:
         return ("word",) if _BODY_ELEMENT.search(text) else ()
@@ -3089,6 +3163,8 @@ def _office_part(name: str, data: bytes, budget: Budget) -> _OfficePart:
     roles = dict.fromkeys(
         role for role in (_named_role(name), *_root_roles(data, budget)) if role is not None
     )
+    if roles:
+        budget.cover(CoverageReader.office, CoverageState.inspected)
     budget.office_part = _OfficePart(name, data, tuple(roles))
     return budget.office_part
 
@@ -5613,15 +5689,24 @@ def _pdf_stream_decode(
     stream_dict = _pdf_stream_dict(data, start.start())
     end = _PDF_END.search(data, start.end())
     body = data[start.end() : end.start() if end else len(data)]
+    # Each stream this decodes leaves the unit's ``pdf-stream`` coverage: inspected, a filter
+    # with no decoder, a size cap, or a corrupt stream. It records; it decides nothing.
+    reader = CoverageReader.pdf_stream
+
+    def corrupt() -> None:
+        budget.cover(reader, CoverageState.parse_failed)
+
     if stream_dict is None:
         # No parsable dictionary ends at this keyword: inflate when FlateDecode is near.
         if b"/FlateDecode" not in data[max(0, start.start() - 1024) : start.start()]:
             return None, None
-        return _inflate(body, budget), None
+        budget.cover(reader, CoverageState.inspected)
+        return _inflate(body, budget, corrupt=corrupt), None
     plan = _pdf_flate_plan(data, stream_dict, objects, budget)
     if plan is None:
         if b"/Filter" not in stream_dict or stream_dict.get(b"/Subtype") == b"/Image":
             return None, None
+        budget.cover(reader, CoverageState.unsupported)
         return None, _unread_label(data, stream_dict, objects, budget)
     stages, parms, kind = plan
     if kind != _PDF_FLATE and (
@@ -5631,17 +5716,20 @@ def _pdf_stream_decode(
         return None, None
     for stage in stages:
         body = _ascii_hex(body, budget) if stage == _PDF_HEX else _ascii85(body, budget)
+    budget.cover(reader, CoverageState.inspected)
     if kind == _PDF_LZW:
         if len(body) > MAX_LZW_BYTES:
+            budget.cover(reader, CoverageState.budget)
             return None, "LZWDecode"
         early = _pdf_resolve(data, parms.get(b"/EarlyChange"), objects, budget)
         inflated = _lzw(body, 0 if early == b"0" else 1, budget)
     elif kind == _PDF_RUN_LENGTH:
         if len(body) > MAX_RUN_LENGTH_BYTES:
+            budget.cover(reader, CoverageState.budget)
             return None, "RunLengthDecode"
         inflated = _run_length(body, budget)
     else:
-        inflated = _inflate(body, budget)
+        inflated = _inflate(body, budget, corrupt=corrupt)
     if not inflated or kind == _PDF_RUN_LENGTH:
         # RunLengthDecode takes no parameters (ISO 32000-1, Table 6); readers apply none.
         return inflated, None
@@ -6301,7 +6389,11 @@ def _lzw(raw: bytes, early: int, budget: Budget) -> bytes | None:
     return bytes(output) or None
 
 
-def _inflate(raw: bytes, budget: Budget) -> bytes | None:
+def _inflate(
+    raw: bytes, budget: Budget, *, corrupt: Callable[[], None] | None = None
+) -> bytes | None:
+    """``raw`` inflated, or what of it inflated before an error. ``corrupt`` is called when
+    the stream is corrupt or truncated."""
     inflater = zlib.decompressobj()
     output = bytearray()
     cursor = 0
@@ -6323,6 +6415,8 @@ def _inflate(raw: bytes, budget: Budget) -> bytes | None:
         output.extend(inflater.flush())
     except zlib.error:
         # A corrupt or truncated stream is not text the reader sees; the raw bytes were scanned.
+        if corrupt is not None:
+            corrupt()
         return bytes(output) or None
     return bytes(output)
 

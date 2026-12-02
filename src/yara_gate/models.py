@@ -52,6 +52,37 @@ class FindingSource(StrEnum):
     filetype = "filetype"
 
 
+class CoverageReader(StrEnum):
+    """A reader whose coverage a scan reports. Each records one state per unit it applies to."""
+
+    # A zip, tar, cpio, ar, gzip, bzip2, or xz container whose members were read.
+    archive = "archive"
+    # A mail message opened as a container of parts.
+    mail = "mail"
+    # An Office XML part the Office readers took a role for.
+    office = "office"
+    # A PDF stream with a filter, decoded to look for text.
+    pdf_stream = "pdf-stream"
+
+
+class CoverageState(StrEnum):
+    """How a reader left a unit, from best to worst: a unit that ends in several is counted
+    under the worst."""
+
+    inspected = "inspected"
+    # The input uses something the reader does not read (a filter with no decoder, a charset
+    # with no codec): those bytes were scanned as written.
+    unsupported = "unsupported"
+    # A limit stopped the reader before it finished.
+    budget = "budget"
+    # The input did not parse as the reader expected (a corrupt stream, a part that does not
+    # decode, an archive that does not open).
+    parse_failed = "parse_failed"
+
+
+COVERAGE_ORDER = tuple(CoverageState)
+
+
 class _Dumpable:
     __slots__ = ()
 
@@ -122,6 +153,9 @@ class ScanResult(_Dumpable):
     # Rule files loaded without a match-cap guard (their source did not format or the guard
     # did not compile). A full list in one of their rules is not seen.
     unguarded_rule_files: int = 0
+    # For each reader in ``CoverageReader``, how many units it left in each ``CoverageState``.
+    # A reader that applied to no unit is absent. Counts only; it never changes the verdict.
+    coverage: dict[str, dict[str, int]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.verdict = Verdict(self.verdict)

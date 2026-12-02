@@ -561,6 +561,9 @@
       if (data.skipped_rule_files) warnings.push(data.skipped_rule_files + " rule file(s) skipped. Review the configured rules before relying on this result.");
       const webSkips = Object.entries(data.web_json_skips || {});
       if (webSkips.length) warnings.push("The optional web JSON reader reached its inspection limit. It could not finish checking for formatted web text.");
+      const coverage = Object.entries(data.coverage || {});
+      const gaps = coverage.filter(([, states]) => Object.keys(states).some((state) => state !== "inspected"));
+      if (gaps.length) warnings.push("A reader did not finish part of this input (" + gaps.map(([reader]) => reader).join(", ") + "). Those bytes were still scanned as written; see Reader coverage.");
       $("coverage-warning").hidden = !warnings.length;
       $("coverage-warning").textContent = warnings.join(" ");
       $("findings-title").textContent = findings.length ? "What triggered the decision" : "Findings";
@@ -581,6 +584,7 @@
         "Additional derived views": Object.entries(data.views_scanned).map(([view, count]) => view + ": " + count).join(", ") || "None (raw input counted above)",
         "Bytes handed to YARA (including views)": data.bytes_scanned.toLocaleString(),
         ...(webSkips.length ? {"Web JSON inspection limits": webSkips.map(([reason, count]) => reason + ": " + count).join(", ")} : {}),
+        "Reader coverage": coverage.map(([reader, states]) => reader + ": " + Object.entries(states).map(([state, count]) => state.replace("_", " ") + " " + count).join(", ")).join("; ") || "No archive, mail, Office, or PDF stream reader applied",
         "Skipped rule files": String(data.skipped_rule_files)
       };
       for (const [key, value] of Object.entries(provenance)) {
