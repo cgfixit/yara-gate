@@ -308,6 +308,7 @@ def _scan_file(
         result.units_scanned = units
         result.views_scanned = dict(sorted(views.items()))
         result.web_json_skips = dict(budget.web_json_skips)
+        result.coverage = budget.coverage()
         result.pdf_content_unread = dict(sorted(unread.items()))
         result.match_rescan_limit = cap.rescan_limit
         result.unguarded_rule_files = len(guard.unguarded) if guard is not None else 0
@@ -359,6 +360,7 @@ def _scan_file(
     try:
         for unit in content_units(ContentUnit(file_path.name, data), budget):
             budget.check()
+            budget.unit_key = unit.member_path
             units += 1
             unit_start = len(findings)
             path = Path(unit.name)

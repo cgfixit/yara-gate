@@ -560,12 +560,21 @@ function render() {
     ['Ruleset SHA-256', result.ruleset_sha256 || 'Unavailable: compilation did not finish'],
     ['Recorded runtime', 'yara-gate ' + result.tool_version + ' · YARA-X ' + (result.engine_version || 'unavailable')],
     ['Derived views read', Object.entries(result.views_scanned).map(([view, count]) => view + ': ' + count).join(', ') || 'None beyond the original bytes'],
+    ['Reader coverage', coverageText(result.coverage)],
     ['Skipped rule files', String(result.skipped_rule_files)],
     ['Bytes handed to YARA', String(result.bytes_scanned)]
   ]);
   $('json').textContent = JSON.stringify(result, null, 2);
   renderStrip();
   $('status').textContent = 'Showing recorded ' + result.verdict + ' / exit ' + result.exit_code + ' for ' + example.title + ' under ' + policy + '. No scan was run in your browser.';
+}
+
+// Units per reader and state. A state other than inspected means a reader did not finish a
+// unit; those bytes were still scanned as written, and the verdict does not change.
+function coverageText(coverage) {
+  const readers = Object.entries(coverage || {});
+  if (!readers.length) return 'No archive, mail, Office, or PDF stream reader applied';
+  return readers.map(([reader, states]) => reader + ': ' + Object.entries(states).map(([state, count]) => state.replace('_', ' ') + ' ' + count).join(', ')).join('; ');
 }
 
 scoreboard();

@@ -30,8 +30,13 @@ RESULT_KEYS = {
     "units_scanned",
     "views_scanned",
     "bytes_scanned",
+    "coverage",
     "exit_code",
 }
+# The readers and states a recorded ``coverage`` may name (``models.CoverageReader`` and
+# ``models.CoverageState``); the page shows nothing else.
+COVERAGE_READERS = ("archive", "mail", "office", "pdf-stream")
+COVERAGE_STATES = ("inspected", "unsupported", "budget", "parse_failed")
 FINDING_KEYS = {"rule_id", "offset", "length", "severity", "source", "view", "member_path"}
 CASE_KEYS = {"id", "kind", "channel", "pair", "title", "description", "results"}
 SCENARIOS = 140
@@ -163,6 +168,20 @@ def validate_recordings(data: dict[str, Any]) -> None:
                 )
                 and isinstance(result["findings"], list),
                 "Coverage counters",
+            )
+            require(
+                isinstance(result["coverage"], dict)
+                and all(
+                    reader in COVERAGE_READERS
+                    and isinstance(states, dict)
+                    and states
+                    and all(
+                        state in COVERAGE_STATES and is_count(count) and count > 0
+                        for state, count in states.items()
+                    )
+                    for reader, states in result["coverage"].items()
+                ),
+                "Reader coverage",
             )
             if result["verdict"] != "incomplete":
                 rulesets.add(
