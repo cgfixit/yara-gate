@@ -63,7 +63,7 @@ for the mail; under `agent-ingest` it proposed `admit` for both.
 | The corpus of the [reader coverage record](2026-12-02-reader-coverage.md) | 6,159 | | | **0** |
 
 On the 6,159 files the count was taken from a scan with the encrypted OpenDocument record
-([that record](2026-12-02-opendocument-encrypted-coverage.md), a separate change) applied, so
+([#392](https://github.com/cgfixit/yara-gate/pull/392), a separate change) applied, so
 it covers both changes together. Twenty-four files report a gap: 17 `archive: parse_failed`
 and seven `opendocument: unsupported`. Sixteen are already `incomplete` (`archive unreadable
 or encrypted`), and `agent-ingest` already holds the other eight through a finding:
