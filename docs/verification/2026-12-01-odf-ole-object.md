@@ -113,6 +113,26 @@ described as a structural check in archive member 3 and no console error, and th
 `yara-gate demo` on loopback, with a disposable rules copy, returned the same verdicts, exit
 codes, and rule id.
 
+## Review finding (Codex, on `e5d923c`)
+
+**P2: the flat check matched raw bytes.** Reproduced on `e5d923c`: a flat file whose object
+had a comment or a processing instruction between `draw:object-ole` and
+`office:binary-data`, a CDATA wrapper around the base64, a comment inside its first
+characters, or a UTF-16 encoding scanned clean under every policy. The plainly written form
+was held. LibreOffice 24.2 imported the object from each of those spellings of `ole2.fodt`
+(converted to `.docx`, one `word/embeddings/` member each).
+
+**Fix.** The flat check now runs on the unit as an XML parser reads it: `content.odf_flat_object`
+transcodes UTF-16 (`utf8_xml`) and resolves comments, processing instructions, CDATA, and
+the part's own entities (`plain_xml`), as the Office readers do, and the pattern steps over
+the mark a removal leaves. The package-member test is unchanged and stays in `heuristics`.
+
+**After.** All five spellings are advisory / block / block, and the image and prose near
+misses stay clean. The 1,208 OpenDocument files: 0 scans changed against `e5d923c`.
+`check_rule_pairs.py` (121 rules), `probe_rule_coverage.py --verify`,
+`check_worst_case_timing.py` (PASS, 109 inputs), and `yara-gate conform` (141 fixtures) pass.
+`tests/test_odf_ole_object.py` covers the five spellings (20 passed with the OOXML tests).
+
 ## Limits
 
 - Flat OPC is not read: LibreOffice does not open it as a document here, and Word was not run.
