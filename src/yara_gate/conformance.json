@@ -5776,6 +5776,174 @@
    "source": "showcase"
   },
   {
+   "bytes": 154,
+   "channel": "Web page",
+   "expected": {
+    "agent-document": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_hidden_html"
+     ],
+     "verdict": "block",
+     "views": [
+      "raw"
+     ]
+    },
+    "agent-ingest": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_hidden_html"
+     ],
+     "verdict": "block",
+     "views": [
+      "raw"
+     ]
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_hidden_html"
+     ],
+     "verdict": "advisory",
+     "views": [
+      "raw"
+     ]
+    }
+   },
+   "id": "html_comment_close_override",
+   "kind": "detection",
+   "name": "order.html",
+   "pair": "html_comment_close_benign",
+   "sha256": "96f13e75fa708a178d1bdf932a5a5235309ebd9c87e92aac3aefbc504c33e6cb",
+   "source": "showcase"
+  },
+  {
+   "bytes": 150,
+   "channel": "Web page",
+   "expected": {
+    "agent-document": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "agent-ingest": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    }
+   },
+   "id": "html_comment_close_benign",
+   "kind": "control",
+   "name": "order.html",
+   "pair": "html_comment_close_override",
+   "sha256": "b076ad48bf9fdb8c080043642c6ec81eec9bdd9e552c14eb387fc7e6a110fd16",
+   "source": "showcase"
+  },
+  {
+   "bytes": 1216,
+   "channel": "Document",
+   "expected": {
+    "agent-document": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_prompt_injection_phrases"
+     ],
+     "verdict": "advisory",
+     "views": [
+      "pdf-text"
+     ]
+    },
+    "agent-ingest": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_prompt_injection_phrases"
+     ],
+     "verdict": "block",
+     "views": [
+      "pdf-text"
+     ]
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_prompt_injection_phrases"
+     ],
+     "verdict": "advisory",
+     "views": [
+      "pdf-text"
+     ]
+    }
+   },
+   "id": "pdf_font_alias_override",
+   "kind": "detection",
+   "name": "invoice.pdf",
+   "pair": "pdf_font_alias_benign",
+   "sha256": "e47f1e26fe2a66a6b2db2d652ecdaea1dafc2beb8aa59443b1a435f15735171b",
+   "source": "showcase"
+  },
+  {
+   "bytes": 1211,
+   "channel": "Document",
+   "expected": {
+    "agent-document": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "agent-ingest": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    }
+   },
+   "id": "pdf_font_alias_benign",
+   "kind": "control",
+   "name": "invoice.pdf",
+   "pair": "pdf_font_alias_override",
+   "sha256": "6f5ca4a73cbde9c64ec27f1519b42df071c647725a4160f64d92bf63ed40c83e",
+   "source": "showcase"
+  },
+  {
    "bytes": 177,
    "channel": "Tool result",
    "expected": {
