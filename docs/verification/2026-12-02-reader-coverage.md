@@ -76,8 +76,8 @@ corrupt PDF that stays clean, findingless, and complete under all three policies
 | Lint and types | `ruff check`, `ruff format --check`, `mypy --strict src scripts` | pass |
 
 **Differential.** 6,157 files scanned under all three policies with the base and the branch
-source (the corpus of the [OpenDocument object record](2026-12-01-odf-ole-object.md): Apache
-POI, python-docx, installed files, and LibreOffice's Word and OpenDocument test folders),
+source (the corpus of the [inline content record](2026-12-01-word-inline-content.md), Apache
+POI, python-docx, and installed files, plus LibreOffice's Word and OpenDocument test folders),
 comparing verdict, incomplete reason, and each finding's rule id, severity, view, member path,
 offset, and length: **0 scans changed**, and the 88 incomplete scans are the same in both.
 On the branch, 3,185 of those files report coverage: `archive: inspected` 3,244 units,
