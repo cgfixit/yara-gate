@@ -2384,3 +2384,35 @@ def test_keys_repeated_many_times_are_cut_to_their_values_before_they_are_combin
     many = [simple] * 20_000 + [composite] + [latin] * 20_000 + [identity]
     assert ways(*many) == [(None, True), (None, False)]
     assert time.monotonic() - started < 5
+
+
+def _aliased(depth: int, *, cycle: bool = False) -> bytes:
+    """``/F1 20 0 R``, then ``depth`` objects that are each only a reference, the last to the
+    phrase font (object 6) or, with ``cycle``, back to object 20. The chain comes last, so
+    the bytes after each header hold no font of their own."""
+    chain = [(20 + step, 0, b"%d 0 R" % (21 + step)) for step in range(depth - 1)]
+    chain.append((20 + depth - 1, 0, b"%d 0 R" % (20 if cycle else 6)))
+    font = [
+        (6, 0, samples._glyph_font(7)),
+        (7, 0, samples._stream(samples._to_unicode_cmap(PHRASE))),
+    ]
+    return samples._one_page_pdf(PHRASE, b"20 0 R", [*font, *chain])
+
+
+@pytest.mark.parametrize("depth", [1, 4, pdftext.MAX_FONT_ALIASES])
+def test_a_font_named_through_bare_references_is_read(depth: int) -> None:
+    # pdfminer.six and MuPDF follow /F1 10 0 R where object 10 is only 6 0 R
+    # (docs/verification/2026-12-02-pdf-font-alias.md); main gave the name no reading.
+    result = _read(_aliased(depth))
+    assert _shown(result) and not result.unmapped
+
+
+def test_a_font_chain_past_the_bound_is_reported_unmapped() -> None:
+    result = _read(_aliased(pdftext.MAX_FONT_ALIASES + 1))
+    assert result.unmapped and not _shown(result)
+
+
+def test_a_font_reference_cycle_is_read_as_no_font() -> None:
+    # No reader shows text through a cycle (pdfminer.six does not return from one).
+    result = _read(_aliased(3, cycle=True))
+    assert not _shown(result) and not result.unmapped
