@@ -1042,9 +1042,11 @@ def _cover_manifest(data: bytes, budget: Budget, key: tuple[str, ...]) -> None:
     """Record an OpenDocument package by its manifest.
 
     A member the manifest gives ``encryption-data`` is stored encrypted (ODF 1.2 part 3,
-    section 4.8): LibreOffice asks for the password before it shows any of it, and the
-    readers here see ciphertext, so the package is ``unsupported``. A comment or CDATA that
-    names the element is not one, as an XML parser reads it.
+    section 4.8): LibreOffice needs the password to read it, and the readers here see
+    ciphertext, so the package is ``unsupported``. That is the whole document when its
+    content is encrypted, or one part, such as a password-protected Basic library, when the
+    rest is not. A comment or CDATA that names the element is not one, as an XML parser
+    reads it.
     """
     encrypted = _ENCRYPTION_DATA.search(plain_xml(utf8_xml(data), budget, expand=False))
     state = CoverageState.inspected if encrypted is None else CoverageState.unsupported

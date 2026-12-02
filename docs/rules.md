@@ -336,7 +336,7 @@ under the worst state it reached in that order.
 | `archive` | | | A zip end record no zip reader opens (the bytes stay one unit); an entry with no directory record whose data does not inflate; an archive that does not open (also `incomplete`) |
 | `mail` | A part in a charset with no codec, scanned as written | A header block that names `Content-Type` and runs past 64 KiB, so the message is not opened | A UTF-16 or UTF-32 part that does not decode, left to the raw message |
 | `office` | | A root whose namespace or element is written through entities past the entity limit, so no Office reader takes the part | |
-| `opendocument` | A package whose manifest marks a member encrypted (`encryption-data`): LibreOffice shows none of it without the password, and the readers here see ciphertext | | |
+| `opendocument` | A package whose manifest marks a member encrypted (`encryption-data`): LibreOffice needs the password to read that member (the whole document, or one part such as a protected Basic library), and the readers here see ciphertext | | |
 | `pdf-stream` | A filter with no decoder | LZW past 2 MiB or RunLength past 8 MiB | A Flate stream that is corrupt or truncated |
 
 The field records and never decides: none of these states changes a verdict, a finding, or an
