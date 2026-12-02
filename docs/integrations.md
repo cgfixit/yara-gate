@@ -43,9 +43,10 @@ two that decoded. `unsupported` is input a reader does not read (a filter with
 no decoder, a charset with no codec), `budget` a limit that stopped it, and
 `parse_failed` input that did not parse (a corrupt stream, a part that does not
 decode, an archive that does not open). A unit is counted once per reader, under
-the worst state it reached. Those bytes were still scanned as written, and the
-field never changes a verdict or an exit code: a scan that could not finish is
-still `incomplete`. A reader that applied to nothing is absent, so `{}` is a
+the worst state it reached. Those bytes were still scanned as written. Only the
+opt-in `agent-strict` policy reads the field: it holds a clean scan with any
+state but `inspected` (exit 1). Under the other policies it changes no verdict
+or exit code, and a scan that could not finish is still `incomplete`. A reader that applied to nothing is absent, so `{}` is a
 plain text input. Read the field to tell "inspected, nothing found" from "not
 read to the end" before you trust a clean record for one of those formats
 ([reader coverage](rules.md#reader-coverage)).
@@ -66,6 +67,11 @@ Pick the policy by what the content is, then apply that policy's read rule
   `--policy agent-document`, and read a complete `clean` record or an exact
   notes-only record. File consumers can also opt in to [reviewed releases](#reviewed-document-releases). The predicate is in
   [Documents that quote attacks](#documents-that-quote-attacks).
+- **Either, when a clean record must also mean every reader finished:** `--policy
+  agent-strict`, and read only a complete `clean` record. It holds what `agent-ingest`
+  holds, and a scan whose `coverage` shows a unit a reader left `unsupported`, at a
+  `budget` limit, or `parse_failed` (`policy_reason` `agent-strict holds a unit a reader
+  did not finish`). Its holds are not releasable.
 
 For one message-like file, an ingestion caller requires a complete clean verdict:
 

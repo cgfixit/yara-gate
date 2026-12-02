@@ -29,7 +29,12 @@ FP_LIMIT = 0.02
 # Every file is also scanned under each policy, so the report can say how many distinct
 # benign files a policy holds. A per-rule limit does not bound that: several rules under
 # the limit can each hold a different file.
-POLICIES = (ScanPolicy.default, ScanPolicy.agent_ingest, ScanPolicy.agent_document)
+POLICIES = (
+    ScanPolicy.default,
+    ScanPolicy.agent_ingest,
+    ScanPolicy.agent_document,
+    ScanPolicy.agent_strict,
+)
 
 # Strings planted only in files tagged as documentary. Clean files must not contain them.
 PLANTED = {

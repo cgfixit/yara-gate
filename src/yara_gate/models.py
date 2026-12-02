@@ -33,6 +33,9 @@ class ScanPolicy(StrEnum):
     agent_ingest = "agent-ingest"
     # Holds advisory findings but records notes, for a document that may quote an attack.
     agent_document = "agent-document"
+    # Holds what agent-ingest holds, and a scan in which a reader left a unit unread
+    # (``coverage`` other than ``inspected``), for a pipeline that reads only what was read.
+    agent_strict = "agent-strict"
 
 
 # policy_reason values. A policy hold is a block that comes only from promoting advisory or note
@@ -41,6 +44,8 @@ INGEST_HOLD = "agent-ingest holds advisory and note findings"
 DOCUMENT_HOLD = "agent-document holds advisory findings"
 DOCUMENT_RELEASE = "agent-document hold released by review"
 DOCUMENT_NOTES = "agent-document records note findings"
+STRICT_HOLD = "agent-strict holds advisory and note findings"
+STRICT_COVERAGE = "agent-strict holds a unit a reader did not finish"
 # The sha256 a report carries when its bytes are not known: changed or unreadable during
 # intake, too large to hash, or a scan that failed before reading them.
 UNKNOWN_SHA256 = "0" * 64
@@ -160,6 +165,16 @@ class ScanResult(_Dumpable):
     def __post_init__(self) -> None:
         self.verdict = Verdict(self.verdict)
         self.policy = ScanPolicy(self.policy)
+
+
+def coverage_gap(coverage: dict[str, dict[str, int]]) -> bool:
+    """True when a reader left a unit in any state but ``inspected``."""
+    return any(
+        count > 0
+        for states in coverage.values()
+        for state, count in states.items()
+        if state != CoverageState.inspected.value
+    )
 
 
 def exit_code(result: ScanResult) -> int:

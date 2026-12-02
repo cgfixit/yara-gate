@@ -95,19 +95,20 @@ scan_file("attachment.pdf", policy="agent-ingest")  # never moves the file, neve
 
 ## Verdicts and policies
 
-| Verdict | Default policy | `agent-ingest` | `agent-document` | Exit |
-| --- | --- | --- | --- | --- |
-| `clean` | read | read | read | 0 |
-| `advisory`, from `note` findings only | read, report it | **held as block** | read, report it | 0 / **1** / 0 |
-| `advisory`, with an `advisory` finding | read, report it | **held as block** | **held as block** | 0 / **1** / **1** |
-| `block` | held | held | held | 1 |
-| `incomplete` | held | held | held | 2 |
+| Verdict | Default policy | `agent-ingest` | `agent-document` | `agent-strict` | Exit |
+| --- | --- | --- | --- | --- | --- |
+| `clean`, every reader finished | read | read | read | read | 0 |
+| `clean`, a reader left a unit unread (`coverage`) | read | read | read | **held as block** | 0 / 0 / 0 / **1** |
+| `advisory`, from `note` findings only | read, report it | **held as block** | read, report it | **held as block** | 0 / **1** / 0 / **1** |
+| `advisory`, with an `advisory` finding | read, report it | **held as block** | **held as block** | **held as block** | 0 / **1** / **1** / **1** |
+| `block` | held | held | held | held | 1 |
+| `incomplete` | held | held | held | held | 2 |
 
 An incomplete report keeps findings already recorded; pending reader views may be absent.
 
 A finding keeps the severity its rule declares (`note`, `advisory`, or `block`) under every policy; the policy changes only the verdict, and `policy_reason` says what it did. A `note` is a weak signal with nothing else behind it: a visible override phrase (also inside a decoded base64 run), a lone Unicode control, a PDF `/OpenAction` that only opens a page, or PDF text or page content the scanner could not decode. Every other non-blocking rule is `advisory`.
 
-`agent-ingest` exists because a weak signal is still a reason not to let a model read something unattended: a message, a tool result, or a file the agent will act on. An SMS whose whole text is "ignore previous instructions" is held. `agent-document` is for a retrieved document a person may have written about attacks: a threat report that quotes an override phrase passes with the note recorded, while a settings file that turns off approvals, a code-relay request, or a request for the system prompt is still held. The caller knows which one it is reading; the scanner does not guess from the content. A message is read only on a complete `clean` record. A document can also pass the [exact notes-only rule](docs/integrations.md#documents-that-quote-attacks) or carry a [verified reviewed release](docs/integrations.md#reviewed-document-releases). Use a separate gate home for each consumer or trust domain.
+`agent-ingest` exists because a weak signal is still a reason not to let a model read something unattended: a message, a tool result, or a file the agent will act on. An SMS whose whole text is "ignore previous instructions" is held. `agent-document` is for a retrieved document a person may have written about attacks: a threat report that quotes an override phrase passes with the note recorded, while a settings file that turns off approvals, a code-relay request, or a request for the system prompt is still held. The caller knows which one it is reading; the scanner does not guess from the content. `agent-strict` is opt-in for a pipeline that should read only what the scanner read: it holds what `agent-ingest` holds, and a clean scan whose [`coverage`](docs/rules.md#reader-coverage) shows a reader that did not finish a unit (a mail part in a charset with no codec, a corrupt PDF stream), with `policy_reason` `agent-strict holds a unit a reader did not finish`. A message is read only on a complete `clean` record. A document can also pass the [exact notes-only rule](docs/integrations.md#documents-that-quote-attacks) or carry a [verified reviewed release](docs/integrations.md#reviewed-document-releases). Use a separate gate home for each consumer or trust domain.
 
 ### Reviewing held items
 
@@ -124,7 +125,7 @@ A finding keeps the severity its rule declares (`note`, `advisory`, or `block`) 
 | `inbox/` | Drop files here |
 | `quarantine/<sha256>/` | Being scanned, or the scan did not finish |
 | `clean/<sha256>/` | Clean, advisory under the default policy, notes only under `agent-document`, or a reviewed release |
-| `blocked/<sha256>/` | A block finding, any advisory or note under `agent-ingest`, or an advisory under `agent-document` |
+| `blocked/<sha256>/` | A block finding, any advisory or note under `agent-ingest` or `agent-strict`, an advisory under `agent-document`, or a reader coverage gap under `agent-strict` |
 | `reports/<sha256>.{sarif,json}` | Latest report pair for the digest, written before the file moves |
 | `reports/events/<scan-id>.json` | One versioned record per saved scan, including repeat scans of the same bytes |
 
@@ -183,7 +184,7 @@ Open gaps and declined ideas are in the [detection backlog](docs/research/detect
 
 ## Reports and telemetry
 
-A finding records its rule ID, severity, namespace, byte offset and length within its view (of a match that made the rule fire; see [reported offsets](docs/rules.md#reported-offsets)), the `view` it came from, and its `member_path` as container positions such as `zip:0` or `mime:2`, never member names. A scan record adds the policy, `policy_reason`, engine and tool versions, a ruleset fingerprint, `detector_sha256` (a digest of the scanner's own sources and parser versions), compiled-rule and skipped-file counts, and coverage counters (`units_scanned`, `views_scanned`, `bytes_scanned`, `scan_seconds`, `yara_seconds`, and `pdf_content_unread` by filter), `match_rescan_limit` and `unguarded_rule_files` ([match limit](docs/rules.md#limits)), and `coverage`: for the archive, mail, Office, and PDF stream readers, how many units each read to the end and how many it left `unsupported`, at a `budget` limit, or `parse_failed` ([reader coverage](docs/rules.md#reader-coverage)). So a caller can see which views ran, how much work they reported, and where a reader stopped. `coverage` never changes a verdict. Reports never contain the matched bytes. Paths are shortened only at the user's home directory, and each file is written under a temporary name and renamed into place. See [reading a report](user-guide.md#5-read-a-report) and the [intake and report verification record](docs/verification/2026-11-13-intake-report-integrity.md).
+A finding records its rule ID, severity, namespace, byte offset and length within its view (of a match that made the rule fire; see [reported offsets](docs/rules.md#reported-offsets)), the `view` it came from, and its `member_path` as container positions such as `zip:0` or `mime:2`, never member names. A scan record adds the policy, `policy_reason`, engine and tool versions, a ruleset fingerprint, `detector_sha256` (a digest of the scanner's own sources and parser versions), compiled-rule and skipped-file counts, and coverage counters (`units_scanned`, `views_scanned`, `bytes_scanned`, `scan_seconds`, `yara_seconds`, and `pdf_content_unread` by filter), `match_rescan_limit` and `unguarded_rule_files` ([match limit](docs/rules.md#limits)), and `coverage`: for the archive, mail, Office, and PDF stream readers, how many units each read to the end and how many it left `unsupported`, at a `budget` limit, or `parse_failed` ([reader coverage](docs/rules.md#reader-coverage)). So a caller can see which views ran, how much work they reported, and where a reader stopped. Only the opt-in `agent-strict` policy holds on `coverage`; under the other three it never changes a verdict. Reports never contain the matched bytes. Paths are shortened only at the user's home directory, and each file is written under a temporary name and renamed into place. See [reading a report](user-guide.md#5-read-a-report) and the [intake and report verification record](docs/verification/2026-11-13-intake-report-integrity.md).
 
 ## Rules and hunting
 

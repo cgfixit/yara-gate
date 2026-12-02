@@ -1,5 +1,7 @@
-"""The note tier and the three scan policies (docs/rules.md, README verdict table)."""
+"""The note tier and the four scan policies (docs/rules.md, README verdict table)."""
 
+import json
+import zlib
 from pathlib import Path
 
 from yara_gate.models import (
@@ -43,6 +45,7 @@ def test_policies_on_a_lone_phrase(rules_copy: Path) -> None:
         (ScanPolicy.default, Verdict.advisory, None),
         (ScanPolicy.agent_ingest, Verdict.block, "agent-ingest holds advisory and note findings"),
         (ScanPolicy.agent_document, Verdict.advisory, "agent-document records note findings"),
+        (ScanPolicy.agent_strict, Verdict.block, "agent-strict holds advisory and note findings"),
     ):
         result = scan_bytes(PHRASE, name="report.md", rules_dir=rules_copy, policy=policy)
         assert result.verdict is verdict, policy
@@ -83,3 +86,58 @@ def test_reports_carry_the_note_tier(rules_copy: Path) -> None:
     assert levels["agent_prompt_injection_phrases"] == "note"
     assert levels["agent_message_code_relay"] == "warning"
     assert "ignore previous instructions" not in str(compact).lower()
+
+
+_FLATE = zlib.compress(b"BT (Quarterly totals) Tj ET")
+_CORRUPT_STREAM = _FLATE[:6] + b"\xff\xff\xff" + _FLATE[9:]
+_CORRUPT_PDF = (
+    b"%PDF-1.4\n1 0 obj\n<</Filter/FlateDecode"
+    + b"/Length %d>>\nstream\n" % len(_CORRUPT_STREAM)
+    + _CORRUPT_STREAM
+    + b"\nendstream\nendobj\ntrailer<<>>\n%%EOF\n"
+)
+_UNKNOWN_CHARSET = (
+    b"From: a@example.invalid\r\nMIME-Version: 1.0\r\n"
+    b"Content-Type: multipart/mixed; boundary=X\r\n\r\n--X\r\n"
+    b"Content-Type: text/plain; charset=x-nonesuch\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+    b"aGVsbG8=\r\n--X--\r\n"
+)
+
+
+def test_agent_strict_holds_a_reader_that_did_not_finish(rules_copy: Path) -> None:
+    for data, name in ((_CORRUPT_PDF, "a.pdf"), (_UNKNOWN_CHARSET, "m.eml")):
+        for policy in (ScanPolicy.default, ScanPolicy.agent_ingest, ScanPolicy.agent_document):
+            other = scan_bytes(data, name=name, rules_dir=rules_copy, policy=policy)
+            assert (other.verdict, other.policy_reason, exit_code(other)) == (
+                Verdict.clean,
+                None,
+                0,
+            )
+        strict = scan_bytes(data, name=name, rules_dir=rules_copy, policy="agent-strict")
+        assert strict.verdict is Verdict.block
+        assert strict.policy_reason == "agent-strict holds a unit a reader did not finish"
+        assert strict.findings == [] and exit_code(strict) == 1
+        assert compact_report(strict)["policy_reason"] == strict.policy_reason
+
+
+def test_agent_strict_admits_what_every_reader_finished(rules_copy: Path) -> None:
+    read = _UNKNOWN_CHARSET.replace(b"x-nonesuch", b"utf-8")
+    result = scan_bytes(read, name="m.eml", rules_dir=rules_copy, policy="agent-strict")
+    assert result.coverage == {"mail": {"inspected": 1}}
+    assert (result.verdict, result.policy_reason, exit_code(result)) == (Verdict.clean, None, 0)
+
+
+def test_no_catalog_recording_leaves_a_reader_unfinished() -> None:
+    """The live demo expects agent-strict to give what agent-ingest gives on the catalog."""
+    root = Path(__file__).resolve().parents[1]
+    recordings = json.loads((root / "web-demo" / "recordings.json").read_text(encoding="utf-8"))
+    gaps = [
+        case["id"]
+        for case in recordings["cases"]
+        if any(
+            state != "inspected"
+            for states in case["results"]["agent-ingest"].get("coverage", {}).values()
+            for state in states
+        )
+    ]
+    assert gaps == []

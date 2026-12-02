@@ -378,7 +378,9 @@ uv run python scripts/record_pages_demo.py --output web-demo/recordings.json
 ```
 
 The recorder scans the 140 fixed inert inputs in memory with `scan_bytes`, under
-all three policies, against disposable copies of `rules/local` and
+the three catalog policies (the opt-in `agent-strict` is in the live demo and the CLI;
+no catalog input leaves a reader unfinished, so it would record what `agent-ingest`
+records, and `tests/test_policies.py` checks the recordings for that), against disposable copies of `rules/local` and
 `rules/rules.lock`; the broken-rule case gets its own copy with one invalid rule file.
 It refuses to write when a verdict, completeness state, or skip count differs
 from the reviewed expectation, or when the scanner sources differ from `HEAD`.

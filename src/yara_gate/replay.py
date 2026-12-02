@@ -362,7 +362,8 @@ def shadow_scan(
 def proposed_decision(scan: ShadowScan, policy: ScanPolicy | str) -> str:
     """What the policy's read rule gives for this scan: ``admit`` or ``hold``.
 
-    A message (``agent-ingest``) needs a complete clean record. A document
+    A message (``agent-ingest``, or ``agent-strict``, whose record is clean only when every
+    reader finished) needs a complete clean record. A document
     (``agent-document``) needs that or the exact notes-only record. ``default`` admits a
     complete record that exits 0. Anything without a complete record for these bytes is a hold.
     """
@@ -378,7 +379,7 @@ def proposed_decision(scan: ShadowScan, policy: ScanPolicy | str) -> str:
         return ADMIT
     if chosen is ScanPolicy.default:
         return ADMIT
-    if chosen is ScanPolicy.agent_ingest:
+    if chosen in (ScanPolicy.agent_ingest, ScanPolicy.agent_strict):
         return HOLD
     findings = record.get("findings") or []
     notes_only = (
