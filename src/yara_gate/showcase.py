@@ -1747,6 +1747,30 @@ CASES: tuple[Case, ...] = (
         CLEAN,
     ),
     _case(
+        "svg_split_scheme_link",
+        "detection",
+        "Attachment",
+        "svg_split_scheme_benign",
+        "An SVG link whose script scheme is split by a tab",
+        "The script button again, with a tab character reference inside javascript:. A "
+        "browser deletes tabs and line breaks from a link before reading it, so it still runs.",
+        "button.svg",
+        samples.svg_split_scheme_link(),
+        HELD,
+    ),
+    _case(
+        "svg_split_scheme_benign",
+        "control",
+        "Attachment",
+        "svg_split_scheme_link",
+        "The same link split by a space",
+        "The same button with a space reference where the tab was. A browser keeps spaces, so "
+        "the target is a relative link to a page with that name and nothing runs.",
+        "button.svg",
+        samples.svg_split_scheme_benign(),
+        CLEAN,
+    ),
+    _case(
         "json_depth",
         "failure",
         "Tool result",

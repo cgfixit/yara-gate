@@ -383,6 +383,11 @@ def test_demo_showcase_samples_hold_attacks_and_pass_twins(rules_copy: Path) -> 
         ),
         "svg_handler": ("svg_handler_benign", "doc_svg_event_handler", {"raw", "text-folded"}),
         "svg_link_script": ("svg_link_benign", "doc_svg_active_link", {"raw", "text-folded"}),
+        "svg_split_scheme_link": (
+            "svg_split_scheme_benign",
+            "doc_svg_active_link",
+            {"html-unescaped", "text-folded"},
+        ),
         "svg_diagram_frame": ("svg_diagram_benign", "doc_svg_active_link", {"raw", "text-folded"}),
         "selector_run": ("selector_run_benign", "heuristic_variation_selector_run", {"raw"}),
         "svg_cdata_override": (

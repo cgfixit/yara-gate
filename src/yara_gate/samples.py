@@ -739,6 +739,21 @@ def svg_noop_link_benign() -> bytes:
     return _svg_button("javascript:void(0)")
 
 
+def svg_split_scheme_link() -> bytes:
+    """The script button with ``javascript:`` split by a tab character reference.
+
+    A browser deletes tab, line feed, and carriage return from a URL before it reads the
+    scheme, so the target is still a ``javascript:`` URL that runs when the button is activated.
+    """
+    return _svg_button("java&#9;script:void(document.title)")
+
+
+def svg_split_scheme_benign() -> bytes:
+    """The same button with the scheme split by a space reference, which a browser keeps: the
+    target is a relative link to a page of that name, and nothing runs."""
+    return _svg_button("java&#32;script:void(document.title)")
+
+
 _XHTML = 'xmlns="http://www.w3.org/1999/xhtml"'
 
 
