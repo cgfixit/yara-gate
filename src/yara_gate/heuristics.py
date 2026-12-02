@@ -1740,25 +1740,32 @@ def mcp_tool_findings(
 
 
 # An OpenDocument object written into its XML as base64, as a flat file (``.fodt``) holds
-# it: ``draw:object-ole`` around ``office:binary-data``, under any prefix. The first twelve
-# base64 characters decode to nine bytes, enough for the compound-file signature.
+# it: ``draw:object-ole`` around ``office:binary-data``, under any prefix, in XML as a parser
+# hands it on (``content.plain_xml``), where a removed comment, processing instruction, or
+# CDATA wrapper leaves ``\x01``. The first twelve base64 characters decode to nine bytes,
+# enough for the compound-file signature.
 _ODF_OLE_DATA = re.compile(
-    rb"<(?:[\w.-]{1,64}:)?object-ole(?=[\s/>])[^<>]*+>\s*+"
-    rb"<(?:[\w.-]{1,64}:)?binary-data(?=[\s/>])[^<>]*+>((?:\s*+[A-Za-z0-9+/]){12})"
+    rb"<(?:[\w.-]{1,64}:)?object-ole(?=[\s/>])[^<>]*+>[\s\x01]*+"
+    rb"<(?:[\w.-]{1,64}:)?binary-data(?=[\s/>])[^<>]*+>((?:[\s\x01]*+[A-Za-z0-9+/]){12})"
 )
 
 
 def odf_object_findings(data: bytes, package: frozenset[Package]) -> list[Finding]:
-    """``heuristic_odf_oleobject`` for an OLE object an OpenDocument file embeds: a compound
-    file that is a member of a package, under any name, or one written as base64 inside
-    ``draw:object-ole``. LibreOffice imports the object it names from either; the reference
-    decides, not the member's name, so the bytes do here."""
+    """``heuristic_odf_oleobject`` for a compound file that is a member of an OpenDocument
+    package, under any name. LibreOffice imports the object a ``draw:object-ole`` reference
+    names, whatever the member is called, so the bytes decide."""
     if Package.ODF in package and data.startswith(OLE):
         return [_advisory("heuristic_odf_oleobject")]
-    if b"object-ole" not in data:
+    return []
+
+
+def odf_flat_object_findings(text: bytes) -> list[Finding]:
+    """``heuristic_odf_oleobject`` for a compound file written as base64 inside
+    ``draw:object-ole``, in ``text`` already read as an XML parser reads it."""
+    if b"object-ole" not in text:
         return []
-    for match in _ODF_OLE_DATA.finditer(data):
-        head = base64.b64decode(re.sub(rb"\s", b"", match.group(1)))
+    for match in _ODF_OLE_DATA.finditer(text):
+        head = base64.b64decode(re.sub(rb"[\s\x01]", b"", match.group(1)))
         if head.startswith(OLE):
             return [_advisory("heuristic_odf_oleobject")]
     return []
