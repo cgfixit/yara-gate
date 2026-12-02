@@ -573,7 +573,7 @@ function render() {
 // unit; those bytes were still scanned as written, and the verdict does not change.
 function coverageText(coverage) {
   const readers = Object.entries(coverage || {});
-  if (!readers.length) return 'No archive, mail, Office, or PDF stream reader applied';
+  if (!readers.length) return 'No reader that reports coverage applied to this input';
   return readers.map(([reader, states]) => reader + ': ' + Object.entries(states).map(([state, count]) => state.replace('_', ' ') + ' ' + count).join(', ')).join('; ');
 }
 

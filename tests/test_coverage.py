@@ -35,6 +35,31 @@ def _pdf(dictionary: bytes, stream: bytes) -> bytes:
     )
 
 
+def _odf(manifest_entries: bytes, *, content: bytes = b"") -> bytes:
+    """An OpenDocument text package whose manifest lists ``content.xml`` with
+    ``manifest_entries`` inside its file entry."""
+    manifest = (
+        b'<?xml version="1.0" encoding="UTF-8"?>\n<manifest:manifest '
+        b'xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" '
+        b'manifest:version="1.3"><manifest:file-entry manifest:full-path="/" '
+        b'manifest:media-type="application/vnd.oasis.opendocument.text"/>'
+        b'<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml">'
+        + manifest_entries
+        + b"</manifest:file-entry></manifest:manifest>"
+    )
+    return _zip(
+        ("mimetype", b"application/vnd.oasis.opendocument.text"),
+        ("content.xml", content or b'<?xml version="1.0"?><office:document-content/>'),
+        ("META-INF/manifest.xml", manifest),
+    )
+
+
+# What LibreOffice writes for a password: the member is stored as ciphertext.
+_ENCRYPTED_ENTRY = (
+    b'<manifest:encryption-data manifest:checksum-type="SHA1/1K" manifest:checksum="AAAA">'
+    b'<manifest:algorithm manifest:algorithm-name="Blowfish CFB" '
+    b'manifest:initialisation-vector="AAAAAAAAAAA="/></manifest:encryption-data>'
+)
 _FLATE = zlib.compress(b"BT (Quarterly totals) Tj ET")
 _MAIL = (
     b"From: a@example.invalid\r\nTo: b@example.invalid\r\nSubject: s\r\nMIME-Version: 1.0\r\n"
@@ -84,6 +109,26 @@ CASES = {
         + b"\r\nbody\r\n",
         "m.eml",
         {"mail": {"budget": 1}},
+    ),
+    "OpenDocument package": (
+        _odf(b""),
+        "r.odt",
+        {"archive": {"inspected": 1}, "opendocument": {"inspected": 1}},
+    ),
+    "OpenDocument package with an encrypted member": (
+        _odf(_ENCRYPTED_ENTRY, content=bytes(range(256)) * 4),
+        "r.odt",
+        {"archive": {"inspected": 1}, "opendocument": {"unsupported": 1}},
+    ),
+    "OpenDocument manifest that names encryption only in a comment": (
+        _odf(b"<!-- <manifest:encryption-data/> --><![CDATA[<manifest:encryption-data/>]]>"),
+        "r.odt",
+        {"archive": {"inspected": 1}, "opendocument": {"inspected": 1}},
+    ),
+    "zip with a manifest but no OpenDocument mimetype is still a package": (
+        _zip(("META-INF/manifest.xml", b"<manifest:manifest/>")),
+        "a.zip",
+        {"archive": {"inspected": 1}, "opendocument": {"inspected": 1}},
     ),
     "YAML past 64 KiB, which is not mail": (
         b"".join(b"key%d: value\n" % n for n in range(9000)),

@@ -1023,12 +1023,34 @@ def _zip_members(
             if info.flag_bits & 1:
                 raise ContentLimit("archive unreadable or encrypted")
             with opened.open(info) as stream:
-                yield index, info.filename, budget.read(stream), listed
+                data = budget.read(stream)
+            if Package.ODF in listed and _PACKAGE_PARTS.get(info.filename.lower()) is Package.ODF:
+                _cover_manifest(data, budget, unit.member_path)
+            yield index, info.filename, data, listed
         base += len(entries)
     for index, name, data in _unlisted_zip_entries(
         unit.data, covered, base, budget, unit.member_path
     ):
         yield index, name, data, package
+
+
+# An element named encryption-data, under any prefix, after ``plain_xml``.
+_ENCRYPTION_DATA = re.compile(rb"<(?:[A-Za-z_][\w.-]*:)?encryption-data[\s/>]")
+
+
+def _cover_manifest(data: bytes, budget: Budget, key: tuple[str, ...]) -> None:
+    """Record an OpenDocument package by its manifest.
+
+    A member the manifest gives ``encryption-data`` is stored encrypted (ODF 1.2 part 3,
+    section 4.8): LibreOffice needs the password to read it, and the readers here see
+    ciphertext, so the package is ``unsupported``. That is the whole document when its
+    content is encrypted, or one part, such as a password-protected Basic library, when the
+    rest is not. A comment or CDATA that names the element is not one, as an XML parser
+    reads it.
+    """
+    encrypted = _ENCRYPTION_DATA.search(plain_xml(utf8_xml(data), budget, expand=False))
+    state = CoverageState.inspected if encrypted is None else CoverageState.unsupported
+    budget.cover(CoverageReader.opendocument, state, key)
 
 
 def _members(unit: ContentUnit, kind: str, budget: Budget) -> Iterator[tuple[int, str, bytes]]:

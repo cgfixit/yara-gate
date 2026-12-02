@@ -61,6 +61,9 @@ class CoverageReader(StrEnum):
     mail = "mail"
     # An Office XML part the Office readers took a role for.
     office = "office"
+    # An OpenDocument package, by its manifest: a member the manifest marks encrypted is
+    # ciphertext that no reader can read without the password.
+    opendocument = "opendocument"
     # A PDF stream with a filter, decoded to look for text.
     pdf_stream = "pdf-stream"
 

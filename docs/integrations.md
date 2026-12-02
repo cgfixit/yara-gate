@@ -36,7 +36,7 @@ A consumer that needs a ceiling sets it on the worker process, beside the hard
 timeout below, or scans through [a bounded worker pool](#a-bounded-worker-pool),
 which sets both.
 
-`coverage` says, for the archive, mail, Office, and PDF stream readers, how many
+`coverage` says, for the archive, mail, Office, OpenDocument, and PDF stream readers, how many
 units each read to the end and how many it did not: `{"pdf-stream":
 {"inspected": 2, "parse_failed": 1}}` is a PDF unit with a corrupt stream beside
 two that decoded. `unsupported` is input a reader does not read (a filter with

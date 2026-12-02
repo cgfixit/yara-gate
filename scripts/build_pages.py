@@ -35,7 +35,7 @@ RESULT_KEYS = {
 }
 # The readers and states a recorded ``coverage`` may name (``models.CoverageReader`` and
 # ``models.CoverageState``); the page shows nothing else.
-COVERAGE_READERS = ("archive", "mail", "office", "pdf-stream")
+COVERAGE_READERS = ("archive", "mail", "office", "opendocument", "pdf-stream")
 COVERAGE_STATES = ("inspected", "unsupported", "budget", "parse_failed")
 FINDING_KEYS = {"rule_id", "offset", "length", "severity", "source", "view", "member_path"}
 CASE_KEYS = {"id", "kind", "channel", "pair", "title", "description", "results"}

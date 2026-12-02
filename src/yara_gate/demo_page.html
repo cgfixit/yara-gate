@@ -584,7 +584,7 @@
         "Additional derived views": Object.entries(data.views_scanned).map(([view, count]) => view + ": " + count).join(", ") || "None (raw input counted above)",
         "Bytes handed to YARA (including views)": data.bytes_scanned.toLocaleString(),
         ...(webSkips.length ? {"Web JSON inspection limits": webSkips.map(([reason, count]) => reason + ": " + count).join(", ")} : {}),
-        "Reader coverage": coverage.map(([reader, states]) => reader + ": " + Object.entries(states).map(([state, count]) => state.replace("_", " ") + " " + count).join(", ")).join("; ") || "No archive, mail, Office, or PDF stream reader applied",
+        "Reader coverage": coverage.map(([reader, states]) => reader + ": " + Object.entries(states).map(([state, count]) => state.replace("_", " ") + " " + count).join(", ")).join("; ") || "No reader that reports coverage applied to this input",
         "Skipped rule files": String(data.skipped_rule_files)
       };
       for (const [key, value] of Object.entries(provenance)) {

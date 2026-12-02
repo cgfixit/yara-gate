@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "source_revision": "46732ede0ac48f670f395b7101ecba054bd93d34",
-  "captured_at": "2026-12-02T00:57:26+00:00",
+  "source_revision": "d5976ddee9eb6417ec426e24aa34cea6f921ba3b",
+  "captured_at": "2026-12-02T07:08:20+00:00",
   "cases": [
     {
       "id": "note",
@@ -4687,6 +4687,9 @@
           "coverage": {
             "archive": {
               "inspected": 1
+            },
+            "opendocument": {
+              "inspected": 1
             }
           },
           "exit_code": 0
@@ -4724,6 +4727,9 @@
           "bytes_scanned": 15985,
           "coverage": {
             "archive": {
+              "inspected": 1
+            },
+            "opendocument": {
               "inspected": 1
             }
           },
@@ -4763,6 +4769,9 @@
           "coverage": {
             "archive": {
               "inspected": 1
+            },
+            "opendocument": {
+              "inspected": 1
             }
           },
           "exit_code": 1
@@ -4799,6 +4808,9 @@
           "coverage": {
             "archive": {
               "inspected": 1
+            },
+            "opendocument": {
+              "inspected": 1
             }
           },
           "exit_code": 0
@@ -4825,6 +4837,9 @@
           "coverage": {
             "archive": {
               "inspected": 1
+            },
+            "opendocument": {
+              "inspected": 1
             }
           },
           "exit_code": 0
@@ -4850,6 +4865,9 @@
           "bytes_scanned": 3760,
           "coverage": {
             "archive": {
+              "inspected": 1
+            },
+            "opendocument": {
               "inspected": 1
             }
           },
