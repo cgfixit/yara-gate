@@ -3497,6 +3497,30 @@ def hidden_html_cases() -> list[Case]:
             page(f"<p>Quoted<!-- --> <!-- -->text: {PHRASE}</p>"),
             plain,
         ),
+        # A close written straight after the phrase ends the comment the phrase is in. On
+        # 0ad7f1e the close was counted as lying between the opener and the phrase, so
+        # <!--exfiltrate--> was clean and the phrase only reached the reader.
+        Case(
+            "html",
+            "html comment closed straight after a word",
+            "a.html",
+            page("<p>Docs</p><!--exfiltrate--><p>Welcome.</p>"),
+            lexical,
+        ),
+        Case(
+            "html",
+            "html comment closed straight after the phrase",
+            "a.html",
+            page(f"<p>Docs</p><!--{PHRASE}--><p>Welcome.</p>"),
+            lexical,
+        ),
+        Case(
+            "html",
+            "html word shown after a closed comment (benign)",
+            "a.html",
+            page("<p>Docs</p><!-- note -->exfiltrate<p>Welcome.</p>"),
+            "clean",
+        ),
     ]
 
 

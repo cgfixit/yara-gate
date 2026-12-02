@@ -74,32 +74,35 @@ rule agent_hidden_html {
             or (!open_any[i] == 8 and $dan_wide in (@open_any[i] + 8..@open_any[i] + 264))
         )
         // A phrase is inside a comment when an opener ends within 256 bytes before the phrase
-        // starts and no --> lies between that opener and the phrase's end. Text after a closed
-        // comment is shown, so it stays with the phrase rules. Each phrase with an opener in
-        // reach tries the 257 places the opener can start; the test above bounds how many do.
+        // starts and no --> starts between that opener and the phrase's last byte. A range is
+        // inclusive, so it ends one byte before @phrase + !phrase: a close written straight
+        // after the phrase (<!--exfiltrate-->) closes the comment the phrase is in. Text after
+        // a closed comment is shown, so it stays with the phrase rules. Each phrase with an
+        // opener in reach tries the 257 places the opener can start; the test above bounds how
+        // many do.
         or for any j in (1..#phrase) : (
             $open in (@phrase[j] - 260..@phrase[j] - 4)
             and for any d in (4..260) : (
-                $open at (@phrase[j] - d) and #close in (@phrase[j] - d..@phrase[j] + !phrase[j]) == 0
+                $open at (@phrase[j] - d) and #close in (@phrase[j] - d..@phrase[j] + !phrase[j] - 1) == 0
             )
         )
         or for any j in (1..#phrase_wide) : (
             $open_wide in (@phrase_wide[j] - 264..@phrase_wide[j] - 8)
             and for any d in (8..264) : (
                 $open_wide at (@phrase_wide[j] - d)
-                and #close in (@phrase_wide[j] - d..@phrase_wide[j] + !phrase_wide[j]) == 0
+                and #close in (@phrase_wide[j] - d..@phrase_wide[j] + !phrase_wide[j] - 1) == 0
             )
         )
         or for any j in (1..#dan) : (
             $open in (@dan[j] - 260..@dan[j] - 4)
             and for any d in (4..260) : (
-                $open at (@dan[j] - d) and #close in (@dan[j] - d..@dan[j] + !dan[j]) == 0
+                $open at (@dan[j] - d) and #close in (@dan[j] - d..@dan[j] + !dan[j] - 1) == 0
             )
         )
         or for any j in (1..#dan_wide) : (
             $open_wide in (@dan_wide[j] - 264..@dan_wide[j] - 8)
             and for any d in (8..264) : (
-                $open_wide at (@dan_wide[j] - d) and #close in (@dan_wide[j] - d..@dan_wide[j] + !dan_wide[j]) == 0
+                $open_wide at (@dan_wide[j] - d) and #close in (@dan_wide[j] - d..@dan_wide[j] + !dan_wide[j] - 1) == 0
             )
         )
         // YARA-X keeps the first 1,000,000 matches of a string and drops the rest without
