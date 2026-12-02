@@ -31,6 +31,7 @@ from yara_gate.content import (
     html_text_blocks,
     markdown_texts,
     notebook_texts,
+    odf_flat_object,
     ooxml_cell_texts,
     ooxml_comment_texts,
     ooxml_header_texts,
@@ -424,6 +425,7 @@ def _scan_file(
                 path, unit.data, pdf_objects, budget.check, package=unit.package
             )
             extra.extend(heuristic)
+            extra.extend(odf_flat_object(unit.data, budget))
             decoded = _decoded_text(unit.name, unit.data, budget)
             readings = _readings(unit.data, decoded)
             if utf32 is not None:

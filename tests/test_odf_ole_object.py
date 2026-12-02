@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from yara_gate import heuristics, samples
-from yara_gate.content import Budget, ContentUnit, content_units
+from yara_gate.content import Budget, ContentUnit, content_units, odf_flat_object
 from yara_gate.filetype import Package
 from yara_gate.models import ScanPolicy, exit_code
 from yara_gate.samples import _stored_zip
@@ -45,12 +45,43 @@ def test_a_compound_file_in_an_odf_package_is_an_object_under_any_name() -> None
     assert _ids(b"\x89PNG\r\n\x1a\n", _ODF) == []
 
 
+def _flat_ids(data: bytes) -> list[str]:
+    return [item.rule_id for item in odf_flat_object(data, Budget(float("inf")))]
+
+
 def test_a_flat_object_is_read_from_its_base64() -> None:
-    assert _ids(_flat(_OLE)) == [_RULE]
-    assert _ids(_flat(_OLE, prefix="q", wrap=True)) == [_RULE]
-    assert _ids(_flat(b"\x89PNG\r\n\x1a\n" + bytes(40))) == []
-    prose = b"draw:object-ole holds office:binary-data with the object, base64 encoded."
-    assert _ids(prose) == []
+    assert _flat_ids(_flat(_OLE)) == [_RULE]
+    assert _flat_ids(_flat(_OLE, prefix="q", wrap=True)) == [_RULE]
+    assert _flat_ids(_flat(b"\x89PNG\r\n\x1a\n" + bytes(40))) == []
+    prose = b"draw:object-ole holds office:binary-data <!-- the object -->, base64 encoded."
+    assert _flat_ids(prose) == []
+    # The package test is a separate check and reads no flat XML.
+    assert _ids(_flat(_OLE)) == []
+
+
+@pytest.mark.parametrize(
+    "spelling",
+    ["comment between", "CDATA", "comment in the base64", "processing instruction", "UTF-16"],
+)
+def test_a_flat_object_is_read_as_an_xml_parser_reads_it(spelling: str) -> None:
+    # LibreOffice 24.2 imported the object from each of these spellings of ole2.fodt.
+    encoded = base64.encodebytes(_OLE).decode()
+    between, inner = "", encoded
+    if spelling == "comment between":
+        between = "<!-- embedded -->"
+    elif spelling == "CDATA":
+        inner = f"<![CDATA[{encoded}]]>"
+    elif spelling == "comment in the base64":
+        inner = encoded[:6] + "<!--x-->" + encoded[6:]
+    elif spelling == "processing instruction":
+        between = "<?note x?>"
+    text = (
+        '<office:document xmlns:office="o" xmlns:draw="d"><draw:object-ole>'
+        f"{between}<office:binary-data>{inner}</office:binary-data></draw:object-ole>"
+        "</office:document>"
+    )
+    data = b"\xff\xfe" + text.encode("utf-16-le") if spelling == "UTF-16" else text.encode()
+    assert _flat_ids(data) == [_RULE]
 
 
 def test_a_member_knows_which_packages_its_zip_follows() -> None:
