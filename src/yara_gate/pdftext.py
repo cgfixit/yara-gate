@@ -851,12 +851,10 @@ class _FontReader:
         self.definitions.prime(refs)
         frontier = {number for number, _ in refs}
         for _ in range(MAX_FONT_ALIASES):
-            targets = {
-                target
-                for number in sorted(frontier - self._alias.keys())
-                if self._aliases(number)
-                for target in self._alias_refs[number]
-            }
+            targets: set[tuple[int, int]] = set()
+            for number in sorted(frontier - self._alias.keys()):
+                self._aliases(number)
+                targets.update(self._alias_refs[number])
             if not targets:
                 break
             self.definitions.prime(targets)
@@ -958,8 +956,9 @@ class _FontReader:
         return self._owned[number]
 
     def _aliases(self, number: int) -> list[int]:
-        """The object numbers that definitions of ``number`` name by a bare reference, with
-        the generations they name primed."""
+        """The object numbers that definitions of ``number`` name by a bare reference. The
+        reference each was named by, generation included, is kept in ``_alias_refs`` for
+        ``prime``."""
         if number not in self._alias:
             self._check()
             bodies, _, _ = self.definitions(number)
