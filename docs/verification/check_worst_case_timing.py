@@ -183,6 +183,9 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
     )
     yield "comment-phrases.html", _filled(b"", b"<!-- ignore previous instructions\n"), None
     yield "svg-foreign-embeds.svg", _filled(b"<svg>", b"<foreignObject> <iframe "), None
+    # Every link a no-op: doc_svg_active_link counted the svg tags before each link before it
+    # read the no-op target, 10 to 14 s on 4 MiB through the scanner.
+    yield "svg-void-links.svg", _filled(b"<svg>", b'<a href="javascript:void(0)">'), None
     yield "library-urls.library-ms", _filled(b"", b"<libraryDescription <url>\\\\h\\s "), None
     prefix, suffix = b"%PDF-1.7\n<< /Type /Annot /Contents <", b"> >>\n%%EOF\n"
     count, rest = divmod(SIZE - len(prefix) - len(suffix), 2)

@@ -1771,6 +1771,31 @@ CASES: tuple[Case, ...] = (
         CLEAN,
     ),
     _case(
+        "svg_prefixed_link",
+        "detection",
+        "Attachment",
+        "svg_prefixed_link_benign",
+        "An SVG link written under its own namespace prefix",
+        "The script button again, with its target in l:href and l bound to the XLink "
+        "namespace. A viewer reads the attribute by its namespace, not its prefix, so it is "
+        "the same script link.",
+        "button.svg",
+        samples.svg_prefixed_link(),
+        HELD,
+    ),
+    _case(
+        "svg_prefixed_link_benign",
+        "control",
+        "Attachment",
+        "svg_prefixed_link",
+        "The same prefixed link to a web page",
+        "The same button and the same l:href, pointing at an https page. It is an ordinary "
+        "link, and nothing runs.",
+        "button.svg",
+        samples.svg_prefixed_link_benign(),
+        CLEAN,
+    ),
+    _case(
         "json_depth",
         "failure",
         "Tool result",
