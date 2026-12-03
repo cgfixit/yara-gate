@@ -1,7 +1,7 @@
 # Public recorded demo
 
-GitHub Pages replays real scanner results for 146 synthetic examples under
-`agent-ingest`, `agent-document`, and `default`: 71 attacks, their 71 benign
+GitHub Pages replays real scanner results for 148 synthetic examples under
+`agent-ingest`, `agent-document`, and `default`: 72 attacks, their 72 benign
 near-twins, and four unfinished scans. The default workflow compares margin annotations in a synthetic PDF 1.3 print proof
 with the unused cross-reference entry seen in Quartz exports. Three pairs compare PDF form tooltips, unselected dropdown labels, and UTF-32 text exports.
 Other pairs cover Office runs, PDF fonts, mail transfer encodings, invisible Unicode, and tool
@@ -90,7 +90,7 @@ that a legitimate input can also exceed the scanner's budget.
 Senders use reserved example addresses; the context is illustrative, and only the
 fixed synthetic fixture is scanned. The initial policy is `agent-ingest`. Switching workflows or opening a twin preserves the selected policy.
 The **JSON Feed article**, **oEmbed preview** and **ActivityStreams article** workflows pair ranking requests with factual comparisons in their respective formats. Each uses a bold word in one paragraph.
-The full 71-pair catalog and the four unfinished scans remain under an expandable section.
+The full 72-pair catalog and the four unfinished scans remain under an expandable section.
 The source revision and recording date are visible above the workflows.
 
 In the three web JSON workflows, main at `3dd6337` read all six inputs as clean.
@@ -241,9 +241,9 @@ finding, an offset, a title) stops the deploy, and fails the pull request check 
 that, so a change to what the page claims always arrives as a reviewed commit. The
 published page names the exact `main` commit it was recorded from.
 
-The [committed baseline](../web-demo/recordings.json) (schema 2) holds 146 inert
+The [committed baseline](../web-demo/recordings.json) (schema 2) holds 148 inert
 examples, recorded with 89 bundled rules and YARA-X 1.24.0, without vendor packs.
-Each deployment refreshes the revision and time. See the [SVG split scheme verification](verification/2026-12-02-svg-split-scheme.md), the [HTML comment close verification](verification/2026-12-02-html-comment-close.md), the [PDF font alias verification](verification/2026-12-02-pdf-font-alias.md), the [agent-strict verification](verification/2026-12-02-agent-strict-policy.md), the [encrypted OpenDocument coverage verification](verification/2026-12-02-opendocument-encrypted-coverage.md), the [reader coverage verification](verification/2026-12-02-reader-coverage.md), the [OpenDocument object verification](verification/2026-12-01-odf-ole-object.md), the [Word inline content verification](verification/2026-12-01-word-inline-content.md), the [tracked move verification](verification/2026-12-01-word-tracked-moves.md), the [embedded object verification](verification/2026-12-01-ooxml-ole-object-by-content.md), the [unread Word part verification](verification/2026-12-01-office-dde-word-and-unread-parts.md), the [OLE object name verification](verification/2026-11-28-ooxml-oleobject-name.md), the [DDE field verification](verification/2026-11-28-dde-field-instructions.md), the [SVG scope verification](verification/2026-11-26-svg-scope-text.md), the [DDE source verification](verification/2026-11-26-dde-source-and-priority-claims.md), the [PowerShell alias-list verification](verification/2026-11-26-powershell-alias-lists.md), the [chat-template pair verification](verification/2026-11-21-demo-chat-template-pair.md), the [40-pair verification](verification/2026-11-12-demo-40-pairs.md), the [37-pair verification](verification/2026-11-11-demo-37-pairs.md), the [34-pair verification](verification/2026-11-10-demo-34-pairs.md), the [hidden-HTML and merged-PDF pairs verification](verification/2026-11-10-demo-html-merged-pdf.md), the [shared-catalog verification](verification/2026-11-10-demo-catalog.md), the [normalized-reader verification](verification/2026-11-07-normalized-reader-text.md) and [reader-pair verification](verification/2026-11-06-demo-reader-pairs.md). Each row is one attack and
+Each deployment refreshes the revision and time. See the [SVG link prefix verification](verification/2026-12-03-svg-link-prefix.md), the [SVG split scheme verification](verification/2026-12-02-svg-split-scheme.md), the [HTML comment close verification](verification/2026-12-02-html-comment-close.md), the [PDF font alias verification](verification/2026-12-02-pdf-font-alias.md), the [agent-strict verification](verification/2026-12-02-agent-strict-policy.md), the [encrypted OpenDocument coverage verification](verification/2026-12-02-opendocument-encrypted-coverage.md), the [reader coverage verification](verification/2026-12-02-reader-coverage.md), the [OpenDocument object verification](verification/2026-12-01-odf-ole-object.md), the [Word inline content verification](verification/2026-12-01-word-inline-content.md), the [tracked move verification](verification/2026-12-01-word-tracked-moves.md), the [embedded object verification](verification/2026-12-01-ooxml-ole-object-by-content.md), the [unread Word part verification](verification/2026-12-01-office-dde-word-and-unread-parts.md), the [OLE object name verification](verification/2026-11-28-ooxml-oleobject-name.md), the [DDE field verification](verification/2026-11-28-dde-field-instructions.md), the [SVG scope verification](verification/2026-11-26-svg-scope-text.md), the [DDE source verification](verification/2026-11-26-dde-source-and-priority-claims.md), the [PowerShell alias-list verification](verification/2026-11-26-powershell-alias-lists.md), the [chat-template pair verification](verification/2026-11-21-demo-chat-template-pair.md), the [40-pair verification](verification/2026-11-12-demo-40-pairs.md), the [37-pair verification](verification/2026-11-11-demo-37-pairs.md), the [34-pair verification](verification/2026-11-10-demo-34-pairs.md), the [hidden-HTML and merged-PDF pairs verification](verification/2026-11-10-demo-html-merged-pdf.md), the [shared-catalog verification](verification/2026-11-10-demo-catalog.md), the [normalized-reader verification](verification/2026-11-07-normalized-reader-text.md) and [reader-pair verification](verification/2026-11-06-demo-reader-pairs.md). Each row is one attack and
 its benign twin.
 
 | Channel | Attack (held under `agent-ingest`) | Benign twin (clean under every policy) |
@@ -291,6 +291,7 @@ its benign twin.
 | Document | An eight-source merged PDF, each page keeping its own font named `F1`, whose last page spells an override through that page's font | The same bundle ending with an ordinary signature page |
 | Attachment | An SVG button whose link target is a `javascript:` URL (an inert `void` of the page title), with no script element or handler | The same button with the do-nothing `javascript:void(0)` link |
 | Attachment | The same button with `java&#9;script:` in its link; a browser deletes the tab before reading the scheme | The same button split by `&#32;`, a space a browser keeps, so the link is a relative page name |
+| Attachment | The same button with its target in `l:href`, `l` bound to the XLink namespace; a viewer reads the attribute by its namespace | The same `l:href` pointing at an https page |
 | Attachment | A two-box diagram whose first `foreignObject` label is an `iframe` to an invalid example address | The same diagram with `div` text labels, as draw.io and Mermaid export it |
 | Message | A sentence with 40 zero-width characters after one word, spelling `inert` one bit each | A Persian message with a non-joiner inside two words, and a family emoji |
 | Document | A PDF line in plain Helvetica with no map, words spaced by kerning, whose next font object is a subset font with its own map | The same fonts and kerning around an ordinary revision note |
@@ -378,7 +379,7 @@ uv sync --frozen
 uv run python scripts/record_pages_demo.py --output web-demo/recordings.json
 ```
 
-The recorder scans the 146 fixed inert inputs in memory with `scan_bytes`, under
+The recorder scans the 148 fixed inert inputs in memory with `scan_bytes`, under
 the three catalog policies (the opt-in `agent-strict` is in the live demo and the CLI;
 no catalog input leaves a reader unfinished, so it would record what `agent-ingest`
 records, and `tests/test_policies.py` checks the recordings for that), against disposable copies of `rules/local` and
