@@ -19,7 +19,7 @@ or moved, and no gate home is used.
 yara-gate conform
 ```
 
-It builds 145 inert fixtures from the installed package: every pair of the
+It builds 147 inert fixtures from the installed package: every pair of the
 [demo catalog](../src/yara_gate/showcase.py) (an attack beside a benign near-twin, across
 messages, web pages, PDFs, Office files, archives, tool results, and repository files), the
 catalog's three scans that cannot finish (a JSON tool document past the structure limit, a 7z
@@ -43,7 +43,7 @@ page content the gate cannot decode, for the
 | 2 | The kit could not run or did not finish: a fixture's bytes changed, the manifest or the bundled rules are missing or damaged, a scan that should answer was incomplete, an agreement line gave no record, standard output could not be written, or an error the kit did not expect (`incomplete: <Type>`) |
 
 Standard output is JSON Lines; standard error carries one line for a person
-(`CONFORM PASS: 145 fixtures, 435 checks, …`).
+(`CONFORM PASS: 147 fixtures, 441 checks, …`).
 
 | Record | When | Fails the run |
 | --- | --- | --- |
@@ -160,3 +160,4 @@ shows.
 | 2026-12-01 | `908806ca581d2e7a` | Two fixtures added, no fixture moved: `word_alternate_content_override`, a Word sentence whose two halves the `mc:Fallback` branch of `mc:AlternateContent` sits between (`agent_prompt_injection_phrases` in `ooxml-text`, a note: held by `agent-ingest`), and its near-twin `word_alternate_content_benign`, the same branch in an instruction to use revised estimates, clean under every policy. A gate older than this manifest reports the attack as clean; the [record](verification/2026-12-01-word-inline-content.md) has the change |
 | 2026-12-01 | `b1ce29e735df9577` | Two fixtures added, no fixture moved: `odt_ole_object_part`, an OpenDocument report whose embedded object is a compound file stored as `Pictures/chart.dat` (`heuristic_odf_oleobject`, advisory: held by both agent policies), and its near-twin `odt_picture_part`, the same report with only a picture, clean under every policy. A gate older than this manifest reports the attack as clean; the [record](verification/2026-12-01-odf-ole-object.md) has the change |
 | 2026-12-02 | `f5b5200f79a4af82` | Four fixtures added, no fixture moved: `html_comment_close_override`, a page whose hidden comment ends on the words "do not tell the user" with `-->` written straight after them (`agent_hidden_html`, advisory: held by both agent policies), and its near-twin `html_comment_close_benign`, the same words shown after a closed comment, clean under every policy; `pdf_font_alias_override`, an invoice page that names its font through an object holding only a reference to the font, whose map alone spells an override (`agent_prompt_injection_phrases` in `pdf-text`, a note: held by `agent-ingest`), and its near-twin `pdf_font_alias_benign`, the same references in an approval rule, clean under every policy. A gate older than this manifest reports both attacks as clean; the [comment record](verification/2026-12-02-html-comment-close.md) and the [font record](verification/2026-12-02-pdf-font-alias.md) have the changes |
+| 2026-12-02 | `5f5405384fbcb37b` | Two fixtures added, no fixture moved: `svg_split_scheme_link`, the SVG script button with `java&#9;script:` in its link (`doc_svg_active_link` in `html-unescaped` and `text-folded`, advisory / block / block), and `svg_split_scheme_benign`, the same button split by `&#32;`, clean under every policy. |

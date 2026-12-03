@@ -37,7 +37,7 @@ rule doc_svg_active_link {
     meta:
         author = "yara-gate"
         description = "SVG link or animation whose target is a javascript: URL, or a foreignObject that embeds a frame, object, form, or refresh"
-        intent = "Advisory on an SVG that runs or loads something without a script element or an event handler: an a element whose href or xlink:href is a javascript: URL, a set or animate element whose to, from, or values write one, or a foreignObject that holds an iframe, object, embed, form, or meta refresh before it closes. A javascript: target that is empty, a semicolon, or void(0) is the legacy no-op link and stays clean, as do https and fragment links, foreignObject labels written as div, span, or p (diagram exports), and an embedding element after the foreignObject has closed. Scope is the test doc_svg_event_handler uses: outside an SVG document (an svg or svgz name, or an svg root element) the element must sit inside an svg element, and markup the scope proof declines, such as a page with a foreignObject, keeps the strict test. More than 1,024 svg tags or matches keep the strict test"
+        intent = "Advisory on an SVG that runs or loads something without a script element or an event handler: an a element whose href or xlink:href is a javascript: URL, a set or animate element whose to, from, or values write one, or a foreignObject that holds an iframe, object, embed, form, or meta refresh before it closes. A browser deletes tab, line feed, and carriage return from a URL, so javascript: split by them, or by their character references, counts too. A javascript: target that is empty, a semicolon, or void(0) is the legacy no-op link and stays clean when the scheme is written whole; a split scheme counts whatever its target, as do https and fragment links, foreignObject labels written as div, span, or p (diagram exports), and an embedding element after the foreignObject has closed. Scope is the test doc_svg_event_handler uses: outside an SVG document (an svg or svgz name, or an svg root element) the element must sit inside an svg element, and markup the scope proof declines, such as a page with a foreignObject, keeps the strict test. More than 1,024 svg tags or matches keep the strict test"
         severity = "advisory"
         verdict_on_match = "advisory"
         reference = "https://www.w3.org/TR/SVG2/linking.html#AElement"
@@ -50,14 +50,14 @@ rule doc_svg_active_link {
         // xlink:href in its tag that holds a javascript: URL. A well-formed tag has at most one
         // of each attribute, so the two ends cover every javascript: target the tag has; the
         // lazy string and the greedy one are separate because YARA-X does not mix them.
-        $link_first = /<([A-Za-z][\w.-]{0,32}?:)??a\s([^<>]{0,1024}?\s)??(xlink:)??href\s*?=\s*?["']??\s*?javascript:/ nocase ascii
-        $link_last = /<([A-Za-z][\w.-]{0,32}:)?a\s([^<>]{0,1024}\s)?(xlink:)?href\s*=\s*["']?\s*javascript:/ nocase ascii
+        $link_first = /<([A-Za-z][\w.-]{0,32}?:)??a\s([^<>]{0,1024}?\s)??(xlink:)??href\s*?=\s*?["']??\s*?j[\t\n\r]*?a[\t\n\r]*?v[\t\n\r]*?a[\t\n\r]*?s[\t\n\r]*?c[\t\n\r]*?r[\t\n\r]*?i[\t\n\r]*?p[\t\n\r]*?t[\t\n\r]*?:/ nocase ascii
+        $link_last = /<([A-Za-z][\w.-]{0,32}:)?a\s([^<>]{0,1024}\s)?(xlink:)?href\s*=\s*["']?\s*j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:/ nocase ascii
         // The legacy no-op target, read from the javascript: token itself: nothing, a semicolon,
         // or void(0), then the end of the value. A link whose javascript: starts one of these is
         // clean, which one offset lookup tests; void with any other operand runs it.
         $void = /javascript:(\s*(void(\s*\(\s*0\s*\)|\s+0))?\s*;?\s*["']|(void\(0\))?;?[\s\/>])/ nocase ascii
         // An animation that writes a javascript: value, the scriptless link trigger.
-        $animate = /<([A-Za-z][\w.-]{0,32}:)?(set|animate)\s([^<>]{0,1024}\s)?(to|from|values)\s*=\s*["']?[^"'<>]{0,256}javascript:/ nocase ascii
+        $animate = /<([A-Za-z][\w.-]{0,32}:)?(set|animate)\s([^<>]{0,1024}\s)?(to|from|values)\s*=\s*["']?[^"'<>]{0,256}j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:/ nocase ascii
         // A foreignObject opener, and an embedding element. The condition pairs an opener with
         // an element that starts within 4,096 bytes after it and decides there, on offsets,
         // whether the foreignObject is still open. One pattern with [\s\S]{0,4096} between the
@@ -108,7 +108,9 @@ rule doc_svg_active_link {
                 // element (docs/verification/2026-11-17-match-cap-rules.md).
                 or ((#foreign >= 1000000 or #embed >= 1000000) and $foreign and $embed)
                 // A link counts unless its javascript: token, the last 11 bytes of the match,
-                // starts a no-op target.
+                // starts a no-op target. A scheme split by a tab, line feed, or carriage return
+                // is longer than 11 bytes, so it counts whatever its target: no producer splits
+                // one, and the void lookup would need the token's start.
                 or for any of ($link_first, $link_last) : (
                     for any i in (1..#) : ( not $void at (@[i] + ![i] - 11) )
                 )

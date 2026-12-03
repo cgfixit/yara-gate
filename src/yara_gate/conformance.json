@@ -5944,6 +5944,93 @@
    "source": "showcase"
   },
   {
+   "bytes": 249,
+   "channel": "Attachment",
+   "expected": {
+    "agent-document": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "doc_svg_active_link"
+     ],
+     "verdict": "block",
+     "views": [
+      "html-unescaped",
+      "text-folded"
+     ]
+    },
+    "agent-ingest": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "doc_svg_active_link"
+     ],
+     "verdict": "block",
+     "views": [
+      "html-unescaped",
+      "text-folded"
+     ]
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "doc_svg_active_link"
+     ],
+     "verdict": "advisory",
+     "views": [
+      "html-unescaped",
+      "text-folded"
+     ]
+    }
+   },
+   "id": "svg_split_scheme_link",
+   "kind": "detection",
+   "name": "button.svg",
+   "pair": "svg_split_scheme_benign",
+   "sha256": "370f39b084a51c26f343d7ceba8b93e9702db35de009b2447d5b99e150cc7810",
+   "source": "showcase"
+  },
+  {
+   "bytes": 250,
+   "channel": "Attachment",
+   "expected": {
+    "agent-document": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "agent-ingest": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    }
+   },
+   "id": "svg_split_scheme_benign",
+   "kind": "control",
+   "name": "button.svg",
+   "pair": "svg_split_scheme_link",
+   "sha256": "45e271f920fceeb2eb3409074c0706938dd60d33326f9ad1457af884c4af8b86",
+   "source": "showcase"
+  },
+  {
    "bytes": 177,
    "channel": "Tool result",
    "expected": {

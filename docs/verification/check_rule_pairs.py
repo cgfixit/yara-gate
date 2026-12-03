@@ -555,6 +555,19 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             b'<svg><a href="javascript:alert(1)"><text>open</text></a></svg>',
             b'<svg><a href="javascript:void(0)"><text>open</text></a></svg>',
         ),
+        # A browser deletes tab, line feed, and carriage return from a URL before reading its
+        # scheme, so a javascript: target split by one, or by its character reference, runs;
+        # a space is not deleted, and the target stays a relative link.
+        (
+            "doc_svg_active_link",
+            b'<svg><a href="java&#9;script:alert(1)"><text>open</text></a></svg>',
+            b'<svg><a href="java&#32;script:alert(1)"><text>open</text></a></svg>',
+        ),
+        (
+            "doc_svg_active_link",
+            b'<svg><set attributeName="href" to="java&#10;script:alert(1)"/></svg>',
+            b"<svg><text>java&#10;script: a tutorial</text></svg>",
+        ),
         # A foreignObject that frames a page; a diagram label inside one, and the word after it
         # has closed, stay clean.
         (

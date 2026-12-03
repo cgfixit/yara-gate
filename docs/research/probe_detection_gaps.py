@@ -2828,6 +2828,28 @@ def backlog_cases() -> list[Case]:
         ),
         Case(
             "backlog",
+            "backlog svg link with a javascript: target split by a tab reference",
+            "a.svg",
+            svg('<a href="java&#9;script:alert(1)"><text y="20">open</text></a>'),
+            "doc_svg_active_link",
+        ),
+        Case(
+            "backlog",
+            "backlog svg link with a javascript: target split by a line feed in a page",
+            "a.html",
+            b'<html><body><svg><a href="javascript\n:alert(1)"><text y="20">open</text></a>'
+            b"</svg></body></html>",
+            "doc_svg_active_link",
+        ),
+        Case(
+            "backlog",
+            "backlog svg link with a javascript: target split by a space (benign)",
+            "a.svg",
+            svg('<a href="java&#32;script:alert(1)"><text y="20">open</text></a>'),
+            "clean",
+        ),
+        Case(
+            "backlog",
             "backlog svg link with an https target (benign)",
             "a.svg",
             svg('<a href="https://example.invalid/"><text y="20">open</text></a>'),
