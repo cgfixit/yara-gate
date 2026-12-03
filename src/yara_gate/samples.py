@@ -717,10 +717,10 @@ def svg_declarative_benign() -> bytes:
     return _svg('begin="0s"')
 
 
-def _svg_button(target: str) -> bytes:
+def _svg_button(target: str, *, attribute: str = "href", namespaces: str = "") -> bytes:
     return (
-        '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="48">'
-        f'<a href="{target}"><rect width="160" height="48" rx="8" fill="#1f6feb"/>'
+        f'<svg xmlns="http://www.w3.org/2000/svg"{namespaces} width="160" height="48">'
+        f'<a {attribute}="{target}"><rect width="160" height="48" rx="8" fill="#1f6feb"/>'
         '<text x="80" y="30" text-anchor="middle" fill="#ffffff">Open invoice</text></a></svg>\n'
     ).encode()
 
@@ -752,6 +752,27 @@ def svg_split_scheme_benign() -> bytes:
     """The same button with the scheme split by a space reference, which a browser keeps: the
     target is a relative link to a page of that name, and nothing runs."""
     return _svg_button("java&#32;script:void(document.title)")
+
+
+_XLINK_AS_L = ' xmlns:l="http://www.w3.org/1999/xlink"'
+
+
+def svg_prefixed_link() -> bytes:
+    """The script button with its target in ``l:href``, where ``l`` is bound to XLink.
+
+    The prefix is the author's choice: an SVG viewer reads the attribute by its namespace, so
+    this is the same ``javascript:`` link as ``xlink:href`` and runs when activated.
+    """
+    return _svg_button(
+        "javascript:void(document.title)", attribute="l:href", namespaces=_XLINK_AS_L
+    )
+
+
+def svg_prefixed_link_benign() -> bytes:
+    """The same prefixed link pointing at a web page, which runs nothing."""
+    return _svg_button(
+        "https://example.invalid/invoice", attribute="l:href", namespaces=_XLINK_AS_L
+    )
 
 
 _XHTML = 'xmlns="http://www.w3.org/1999/xhtml"'

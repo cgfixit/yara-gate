@@ -568,6 +568,15 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             b'<svg><set attributeName="href" to="java&#10;script:alert(1)"/></svg>',
             b"<svg><text>java&#10;script: a tutorial</text></svg>",
         ),
+        # A standalone SVG may bind XLink to any prefix, so href under a prefix other than
+        # xlink: runs as a link; the same prefixed link to a web page stays clean.
+        (
+            "doc_svg_active_link",
+            b'<svg xmlns:x="http://www.w3.org/1999/xlink"><a x:href="javascript:alert(1)">'
+            b"<text>open</text></a></svg>",
+            b'<svg xmlns:x="http://www.w3.org/1999/xlink"><a x:href="https://example.invalid/">'
+            b"<text>open</text></a></svg>",
+        ),
         # A foreignObject that frames a page; a diagram label inside one, and the word after it
         # has closed, stay clean.
         (

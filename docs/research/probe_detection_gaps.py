@@ -2850,6 +2850,29 @@ def backlog_cases() -> list[Case]:
         ),
         Case(
             "backlog",
+            "backlog svg link with a javascript: target in href under a prefix bound to XLink",
+            "a.svg",
+            b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:l="http://www.w3.org/1999/xlink">'
+            b'<a l:href="javascript:alert(1)"><text y="20">open</text></a></svg>',
+            "doc_svg_active_link",
+        ),
+        Case(
+            "backlog",
+            "backlog svg link with an https target in href under a prefix (benign)",
+            "a.svg",
+            b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:l="http://www.w3.org/1999/xlink">'
+            b'<a l:href="https://example.invalid/"><text y="20">open</text></a></svg>',
+            "clean",
+        ),
+        Case(
+            "backlog",
+            "backlog svg link with a javascript: target in a data-href attribute (benign)",
+            "a.svg",
+            svg('<a data-href="javascript:alert(1)"><text y="20">open</text></a>'),
+            "clean",
+        ),
+        Case(
+            "backlog",
             "backlog svg link with an https target (benign)",
             "a.svg",
             svg('<a href="https://example.invalid/"><text y="20">open</text></a>'),
