@@ -423,6 +423,11 @@ def test_demo_showcase_samples_hold_attacks_and_pass_twins(rules_copy: Path) -> 
             "doc_svg_active",
             {"raw", "text-folded"},
         ),
+        "storefront_icon_script": (
+            "storefront_icon_benign",
+            "doc_svg_active",
+            {"raw", "text-folded"},
+        ),
         "word_dde_field": ("dde_scanner_source", "heuristic_ooxml_dde", {"raw"}),
         "word_dde_split_field": ("word_page_split_field", "heuristic_ooxml_dde", {"raw"}),
         "word_dde_shaded_table": ("word_page_shaded_table", "heuristic_ooxml_dde", {"raw"}),

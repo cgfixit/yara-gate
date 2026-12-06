@@ -4582,23 +4582,149 @@ _HTML_RAW_TEXT = {
     tag: re.compile(rf"</{tag}\s*>", re.I) for tag in ("script", "style", "textarea", "title")
 }
 _SVG_MARKER = re.compile(rb"</?svg\b", re.I)
-# Only accept unambiguous tag syntax for the YARA scope exception. In HTML an unquoted
-# value consumes a trailing slash, while a slash after a quoted value can close an SVG.
-# A tag name runs, as in the WHATWG tokenizer, to whitespace, a slash, or `>`, so a mail address
-# such as `<name@example.org>` is one element; a name holding `<` or NUL is left ambiguous.
+# A tag as the WHATWG tokenizer reads it, so the walk ends each tag where a browser does. After
+# the name come white space, slashes, and attributes; a quoted value opens only after `=`, an
+# unquoted one runs to white space or `>` and takes a trailing slash with it, and a quote
+# anywhere else is part of a name. A tag name runs to white space, a slash, or `>`, so a mail
+# address such as `<name@example.org>` is one element; a name holding `<` or NUL, or one longer
+# than 64 bytes, is left ambiguous. Every repeat is possessive: a quote that never closes fails
+# the match instead of being read again as a name.
 _SCOPE_TAG = re.compile(
-    rb"""<(/?)([a-zA-Z][^\x00\t\n\f\r /<>]{0,63}+)(?:[ \t\r\n\f]++[^\s"'<>/=]++"""
-    rb"""(?:[ \t\r\n\f]*+=[ \t\r\n\f]*+(?:"[^"]*+"|'[^']*+'|[^\s"'=<>` ]++))?)*+"""
-    rb"""[ \t\r\n\f]*+(/?)>"""
+    rb"""<(/?)([a-zA-Z][^\x00\t\n\f\r /<>]{0,63}+)(?=[\t\n\f\r />])"""
+    rb"""(?:[\t\n\f\r ]++|/(?!>)|[^\t\n\f\r />][^\t\n\f\r />=]*+"""
+    rb"""(?:(?![\t\n\f\r ]*+=)|[\t\n\f\r ]*+=[\t\n\f\r ]*+"""
+    rb"""(?:"[^"]*+"|'[^']*+'|[^\t\n\f\r >"'][^\t\n\f\r >]*+|(?=>))))*+"""
+    rb"""(/?)>"""
 )
-_SCOPE_DOCTYPE = re.compile(rb"<!doctype[ \t\r\n\f]+html[ \t\r\n\f]*>", re.I)
+# A doctype with no internal subset, and a processing instruction that holds no `>` before its
+# own `?>`. The HTML tokenizer ends each at its first `>`, which is where an XML parser ends
+# them too; a `[` could declare an entity that an XML parser expands into markup.
+_SCOPE_DECLARATION = re.compile(rb"<!doctype[^<>\[]*>|<\?[^<>]*\?>", re.I)
+_SCOPE_COMMENT_END = re.compile(rb"--!?>")
+_SCOPE_RAW_NAMES = (*_HTML_RAW_TEXT, "xmp", "iframe", "noembed", "noframes", "noscript")
 _SCOPE_RAW_END = {
     name.encode(): re.compile(rb"</" + name.encode() + rb"[ \t\r\n\f]*>", re.I)
-    for name in (*_HTML_RAW_TEXT, "xmp", "iframe", "noembed", "noframes")
+    for name in _SCOPE_RAW_NAMES
+}
+# Where the tokenizer leaves a raw-text element: its name after `</`, then white space, `/`,
+# or `>`. `</scripts` and `</style-x` are still body text.
+_SCOPE_RAW_CLOSE = {
+    name.encode(): re.compile(rb"</" + name.encode() + rb"[\t\n\f\r />]", re.I)
+    for name in _SCOPE_RAW_NAMES
 }
 _SCOPE_SVG_SELF = re.compile(rb"<svg\b[^<>]{0,4096}?/>", re.I)
+# The svg elements whose content is HTML and that the proof reads when they hold only text.
+_SCOPE_TEXT_END = {
+    name: re.compile(rb"</" + name + rb"[ \t\r\n\f]*>", re.I) for name in (b"title", b"desc")
+}
 _SCOPE_MATH_END = re.compile(rb"</math[ \t\r\n\f]*>", re.I)
-_SCOPE_AMBIGUOUS = frozenset({b"foreignobject", b"select", b"plaintext", b"noscript", b"math"})
+_SCOPE_AMBIGUOUS = frozenset({b"foreignobject", b"plaintext", b"math"})
+_SCOPE_SELECT_END = re.compile(rb"</select[ \t\r\n\f]*>", re.I)
+# What a noscript element may hold for the proof to read past it. With scripting on its body is
+# raw text; with scripting off it is markup, so the body is read both ways and must end at the
+# same end tag. Elements that hold nothing, elements that only nest, and two whose own body is
+# raw text. Anything else (a comment, a table, a form control, a script) declines.
+_SCOPE_NOSCRIPT_VOID = frozenset({b"br", b"hr", b"img", b"link", b"meta", b"source"})
+_SCOPE_NOSCRIPT_RAW = frozenset({b"iframe", b"style"})
+_SCOPE_NOSCRIPT_FLOW = frozenset(
+    {
+        b"a", b"b", b"div", b"em", b"h1", b"h2", b"h3", b"h4", b"h5", b"h6", b"i", b"li",
+        b"nav", b"ol", b"p", b"picture", b"section", b"span", b"strong", b"ul", b"video",
+    }
+)  # fmt: skip
+# Tags the walk reads before it gives the rules their strict test. A page of one megabyte of
+# three-byte tags would otherwise cost a second for each view it is read in.
+_SCOPE_MAX_BYTES = 2 << 20
+_SCOPE_MAX_TAGS = 32768
+
+
+def _scope_raw_end(data: bytes, name: bytes, position: int) -> int | None:
+    """Where a raw-text element that opens before ``position`` ends, or None to decline.
+
+    The body runs to the first ``</name`` before white space, ``/``, or ``>``, whatever else it
+    holds. A script body that holds ``<!--`` declines: from there the tokenizer can read a later
+    ``</script>`` as script text. So does an end tag that carries anything but white space.
+    """
+    close = _SCOPE_RAW_CLOSE[name].search(data, position)
+    if close is None:
+        return None
+    if name == b"script" and data.find(b"<!--", position, close.start()) >= 0:
+        return None
+    end = _SCOPE_RAW_END[name].match(data, close.start())
+    return None if end is None else end.end()
+
+
+def _scope_text_end(data: bytes, name: bytes, position: int) -> int | None:
+    """Where a title or desc inside an svg ends when it holds only text, or None.
+
+    There each is an svg element whose content a browser reads as HTML, or an HTML element once
+    a tag has broken out of the svg. With only text inside, both readings are the text and then
+    the end tag. A tag inside is read by the HTML tree builder, which can leave it open past the
+    end tag that this walk pairs it with (`<div/>`, a form inside a table inside a form), and an
+    element left open there makes the browser ignore the svg's own end tag.
+    """
+    while (following := data.find(b"<", position)) >= 0:
+        after = data[following + 1 : following + 2]
+        if after.isalpha() or after in (b"/", b"!", b"?", b""):
+            end = _SCOPE_TEXT_END[name].match(data, following)
+            return None if end is None else end.end()
+        # A `<` before any other byte is text, as it is outside an svg: `a < b`.
+        position = following + 1
+    return None
+
+
+def _scope_select_end(data: bytes, position: int, budget: int) -> int | None:
+    """Where a select element that holds only text and option and optgroup tags ends, or None.
+
+    A parser with a select insertion mode drops most other tags there, an svg among them, and a
+    parser without one keeps them; with nothing else inside, both read the options and leave at
+    the same end tag.
+    """
+    while budget > 0 and (start := data.find(b"<", position)) >= 0:
+        budget -= 1
+        tag = _SCOPE_TAG.match(data, start)
+        if tag is None:
+            return None
+        position = tag.end()
+        name = tag.group(2).lower()
+        if name == b"select":
+            return position if _SCOPE_SELECT_END.fullmatch(tag.group()) else None
+        if name not in (b"option", b"optgroup"):
+            return None
+    return None
+
+
+def _scope_noscript_end(data: bytes, position: int, budget: int) -> int | None:
+    """Where a noscript element that opens before ``position`` ends in both of its readings."""
+    close = _SCOPE_RAW_CLOSE[b"noscript"].search(data, position)
+    end = None if close is None else _SCOPE_RAW_END[b"noscript"].match(data, close.start())
+    if close is None or end is None:
+        return None
+    body_end = close.start()
+    nested: list[bytes] = []
+    while (start := data.find(b"<", position, body_end)) >= 0:
+        budget -= 1
+        tag = _SCOPE_TAG.match(data, start)
+        if budget < 0 or tag is None or tag.end() > body_end:
+            return None
+        position = tag.end()
+        closing, name, self_close = tag.groups()
+        name = name.lower()
+        if name in _SCOPE_NOSCRIPT_VOID:
+            if closing:
+                return None
+        elif name in _SCOPE_NOSCRIPT_RAW:
+            raw_end = None if closing else _scope_raw_end(data, name, position)
+            if raw_end is None or raw_end > body_end:
+                return None
+            position = raw_end
+        elif name not in _SCOPE_NOSCRIPT_FLOW or self_close:
+            return None
+        elif not closing:
+            nested.append(name)
+        elif not nested or nested.pop() != name:
+            return None
+    return None if nested else end.end()
 
 
 def svg_scope_proven(data: bytes) -> bool:
@@ -4607,27 +4733,31 @@ def svg_scope_proven(data: bytes) -> bool:
     Decline the exception on ambiguous markup or budget exhaustion. The rules then keep
     their strict match on the original bytes.
     """
-    if len(data) > 1 << 20 or (marker := _SVG_MARKER.search(data)) is None:
-        return False
-    if data.count(b"<") > 4096:
+    if len(data) > _SCOPE_MAX_BYTES or (marker := _SVG_MARKER.search(data)) is None:
         return False
     stack: list[bytes] = []
     position = 0
+    tags = 0
     while marker is not None:
+        tags += 1
+        if tags > _SCOPE_MAX_TAGS:
+            return False
         start = data.find(b"<", position, marker.start() + 1)
         if data.startswith(b"<!--", start):
-            end = data.find(b"-->", start + 4)
+            # A comment ends at its first `-->` or `--!>`; a `--` before that is comment text.
+            ended = _SCOPE_COMMENT_END.search(data, start + 4)
             if (
-                end < 0
-                or marker.start() < end
+                ended is None
+                or marker.start() < ended.end()
                 or data.startswith((b">", b"->"), start + 4)
-                or data.find(b"--", start + 4, end) >= 0
             ):
                 return False
-            position = end + 3
+            position = ended.end()
             continue
-        if (doctype := _SCOPE_DOCTYPE.match(data, start)) is not None:
-            position = doctype.end()
+        if (declared := _SCOPE_DECLARATION.match(data, start)) is not None:
+            if marker.start() < declared.end():
+                return False
+            position = declared.end()
             continue
         after = data[start + 1 : start + 2]
         if not after.isalpha() and after not in (b"/", b"!", b"?"):
@@ -4658,12 +4788,40 @@ def svg_scope_proven(data: bytes) -> bool:
                 return False
             position = math_end.end()
             continue
-        if name in _SCOPE_AMBIGUOUS or (name == b"title" and stack):
+        if name in _SCOPE_AMBIGUOUS:
             return False
-        if not closing and name in _SCOPE_RAW_END and b"desc" in stack:
-            # An svg desc is an HTML integration point, so a raw-text start tag inside one makes
-            # an HTML parser read on as text to its end tag, which this walk does not follow.
-            return False
+        if name in _SCOPE_TEXT_END and stack:
+            if self_close and not closing:
+                # `<desc/>` is an empty svg element. Once a tag has broken out of the svg it is
+                # an HTML element left open, and no svg is open for it to keep open.
+                continue
+            text_end = None if closing else _scope_text_end(data, name, position)
+            if text_end is None or marker.start() < text_end:
+                return False
+            position = text_end
+            continue
+        if name == b"select":
+            # Inside an svg a select is an svg-namespace element; outside, one that holds only
+            # options reads the same in a parser with a select insertion mode and one without.
+            select_end = None
+            if not closing and not stack:
+                select_end = _scope_select_end(data, position, _SCOPE_MAX_TAGS - tags)
+            if select_end is None or marker.start() < select_end:
+                return False
+            tags += data.count(b"<", position, select_end)
+            position = select_end
+            continue
+        if name == b"noscript":
+            # Inside an svg a noscript is an svg-namespace element in one reading and raw text in
+            # another; outside, its body is read both ways.
+            noscript_end = None
+            if not closing and not stack:
+                noscript_end = _scope_noscript_end(data, position, _SCOPE_MAX_TAGS - tags)
+            if noscript_end is None or marker.start() < noscript_end:
+                return False
+            tags += data.count(b"<", position, noscript_end)
+            position = noscript_end
+            continue
         if marker.start() < position:
             if (
                 marker.start() != start
@@ -4688,10 +4846,12 @@ def svg_scope_proven(data: bytes) -> bool:
             elif not self_close:
                 stack.append(name)
         elif not closing and name in _SCOPE_RAW_END:
-            raw_end = _SCOPE_RAW_END[name].match(data, data.find(b"<", position))
-            if raw_end is None or (marker is not None and marker.start() < raw_end.end()):
+            # Outside an svg the body is raw text to its end tag, whatever `<` it holds: a
+            # script comparing two numbers, a style sheet with a child selector in a string.
+            raw_end = _scope_raw_end(data, name, position)
+            if raw_end is None or (marker is not None and marker.start() < raw_end):
                 return False
-            position = raw_end.end()
+            position = raw_end
     return not stack
 
 

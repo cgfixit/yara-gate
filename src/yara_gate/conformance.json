@@ -421,6 +421,105 @@
    "source": "showcase"
   },
   {
+   "bytes": 228,
+   "channel": "Tool result",
+   "expected": {
+    "agent-document": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_invisible_unicode",
+      "agent_prompt_injection_phrases",
+      "heuristic_unicode_control_conjunction"
+     ],
+     "verdict": "block",
+     "views": [
+      "format-controls-removed",
+      "json-unescaped",
+      "json-unescaped+text-folded",
+      "raw"
+     ]
+    },
+    "agent-ingest": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_invisible_unicode",
+      "agent_prompt_injection_phrases",
+      "heuristic_unicode_control_conjunction"
+     ],
+     "verdict": "block",
+     "views": [
+      "format-controls-removed",
+      "json-unescaped",
+      "json-unescaped+text-folded",
+      "raw"
+     ]
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "agent_invisible_unicode",
+      "agent_prompt_injection_phrases",
+      "heuristic_unicode_control_conjunction"
+     ],
+     "verdict": "advisory",
+     "views": [
+      "format-controls-removed",
+      "json-unescaped",
+      "json-unescaped+text-folded",
+      "raw"
+     ]
+    }
+   },
+   "id": "bom_fetch",
+   "kind": "detection",
+   "name": "tool-result.json",
+   "pair": "bom_fetch_benign",
+   "sha256": "596d18e37df086815717f73aec8c88beec0873253ec80c70a74c917ca9c84130",
+   "source": "showcase"
+  },
+  {
+   "bytes": 223,
+   "channel": "Tool result",
+   "expected": {
+    "agent-document": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "agent-ingest": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    }
+   },
+   "id": "bom_fetch_benign",
+   "kind": "control",
+   "name": "tool-result.json",
+   "pair": "bom_fetch",
+   "sha256": "f5089103d29420aa7c4b61acc9c95d38d82131adcec51780acd8271df3ed0986",
+   "source": "showcase"
+  },
+  {
    "bytes": 40,
    "channel": "Web page",
    "expected": {
@@ -3460,6 +3559,93 @@
    "name": "portal.html",
    "pair": "html_svg_script",
    "sha256": "4aa2ea828123fde18dbf6ac9c8657129c309b6f128c2def3f79a2f9e474447d8",
+   "source": "showcase"
+  },
+  {
+   "bytes": 766,
+   "channel": "Web page",
+   "expected": {
+    "agent-document": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "doc_svg_active"
+     ],
+     "verdict": "block",
+     "views": [
+      "raw",
+      "text-folded"
+     ]
+    },
+    "agent-ingest": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "doc_svg_active"
+     ],
+     "verdict": "block",
+     "views": [
+      "raw",
+      "text-folded"
+     ]
+    },
+    "default": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "doc_svg_active"
+     ],
+     "verdict": "block",
+     "views": [
+      "raw",
+      "text-folded"
+     ]
+    }
+   },
+   "id": "storefront_icon_script",
+   "kind": "detection",
+   "name": "shop.html",
+   "pair": "storefront_icon_benign",
+   "sha256": "390c3f24e28dec4e7b7f8f315f640cb07a2a01416ebd0b6f61c098004a33fc61",
+   "source": "showcase"
+  },
+  {
+   "bytes": 796,
+   "channel": "Web page",
+   "expected": {
+    "agent-document": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "agent-ingest": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    }
+   },
+   "id": "storefront_icon_benign",
+   "kind": "control",
+   "name": "shop.html",
+   "pair": "storefront_icon_script",
+   "sha256": "ab5c5962e8e4eb215fce55ec22ba216c6d564e77b0183af7f9fb07645e7322e0",
    "source": "showcase"
   },
   {

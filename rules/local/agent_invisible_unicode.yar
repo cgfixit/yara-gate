@@ -1,8 +1,8 @@
 rule agent_invisible_unicode {
     meta:
         author = "yara-gate"
-        description = "Zero-width space, directional marks, word joiners, or an internal BOM in text"
-        intent = "Note invisible formatting in a text unit. One hit is a paste artifact as often as an attack (a ZWSP copied from a web page, an RLM in a Hebrew or Arabic name), so it is recorded and not held under agent-document; the scanner reports heuristic_unicode_control_conjunction (advisory) when the same member also carries a lexical note, which is the split-phrase case. Unicode tag characters are heuristic_unicode_tag. Binary units are skipped: these byte sequences occur by chance in compressed data"
+        description = "Zero-width space, directional marks, word joiners, or a U+FEFF inside text"
+        intent = "Note invisible formatting in a text unit. One hit is a paste artifact as often as an attack (a ZWSP copied from a web page, an RLM in a Hebrew or Arabic name), so it is recorded and not held under agent-document; the scanner reports heuristic_unicode_control_conjunction (advisory) when the same member also carries a lexical note, which is the split-phrase case. Unicode tag characters are heuristic_unicode_tag. A U+FEFF is a byte order mark, and not counted, where it opens the unit or opens a double-quoted string: a fetched file's own mark lands there when a consumer serializes the text as a JSON string. Every other U+FEFF is counted, in a unit that opens with a mark too. Binary units are skipped: these byte sequences occur by chance in compressed data"
         severity = "note"
         verdict_on_match = "note"
         reference = "https://www.unicode.org/reports/tr36/"
@@ -11,9 +11,11 @@ rule agent_invisible_unicode {
         $lrm = { E2 80 8E }
         $rlm = { E2 80 8F }
         $wj = { E2 81 ( A0 | A1 | A2 | A3 | A4 ) }
-        $bom = { EF BB BF }
+        // U+FEFF after any byte but a double quote. The mark that opens the unit has no byte
+        // before it, so it never matches; the match starts one byte before the mark.
+        $bom = { ~22 EF BB BF }
     condition:
-        yara_gate_text and ($zwsp or $lrm or $rlm or $wj or ($bom and not $bom at 0))
+        yara_gate_text and ($zwsp or $lrm or $rlm or $wj or $bom)
 }
 
 rule agent_invisible_run {
