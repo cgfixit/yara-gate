@@ -946,10 +946,18 @@ def cases() -> list[tuple[str, bytes, str | None]]:
             b'<html><svg><image href="x" onerror="f()"/></svg></html>',
             "doc_svg_event_handler",
         ),
+        # An svg title is read by the HTML rules. One that holds a tag keeps the strict test; one
+        # that holds only text ends at its end tag in both readings, so the page script after
+        # the icon is outside the svg.
         (
             "svg-mixed-contexts.html",
-            b"<html><svg><title>Label</title><path/></svg><script>void 0</script></html>",
+            b"<html><svg><title><b>Label</b></title><path/></svg><script>void 0</script></html>",
             "doc_svg_active",
+        ),
+        (
+            "svg-titled-icon.html",
+            b"<html><svg><title>Label</title><path/></svg><script>void 0</script></html>",
+            None,
         ),
         (
             "svg-comment-text.html",

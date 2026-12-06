@@ -115,6 +115,15 @@ still read. In 1,477,415 fuzz documents, all 631 that `main` proves and the fina
 hold a tag inside a `desc`. It is the one behaviour here a maintainer has to weigh, and the pull
 request says so.
 
+Read now, and recorded on `main` as a fixture that must fire: `check_added_rules.py` held
+`svg-mixed-contexts.html`, a page script after `<svg><title>Label</title><path/></svg>`, to
+`doc_svg_active`. Chromium puts that script outside the svg. The same bytes are now the fixture
+`svg-titled-icon.html` and expect no finding, and `svg-mixed-contexts.html` holds a tag inside
+the title (`<title><b>Label</b></title>`), which keeps the strict test and fires. This is the
+second recorded expectation the change reverses, in the other direction, and the pull request
+lists it. On the page sample, 38 pages would be blocked instead of 27 if a title inside an svg
+declined as it did.
+
 Still declined, as before: `foreignObject`, `math` with markup, `plaintext`, an svg tag inside a
 skipped body or a quoted value, mismatched tags inside an svg, `<![CDATA[`, and any other `<!`.
 
@@ -254,6 +263,8 @@ prompt holds such joins.
 | `mypy --strict src scripts` | passed |
 | `lint_rules.py`, `check_rule_generator.py` | 89 rules; 22 generated files |
 | `check_rule_pairs.py` | 121 rules |
+| `check_added_rules.py` | 272 cases plus 4 vendor-override cases, after the fixture change above. The first push failed hosted CI here: the check had not been run locally |
+| `check_scan_only.py`, `check_intake.py`, `check_rules_lock.py`, `uv lock --check` | passed |
 | `probe_rule_coverage.py --verify` | exit 0 |
 | `measure_precision.py --fail-over` | 1 / 4 / 4 / 4 of 328 benign files held under `default` / `agent-ingest` / `agent-document` / `agent-strict`, as on `e43c8ec` |
 | `check_text_controls.py`, `check_doc_links.py` | passed |
