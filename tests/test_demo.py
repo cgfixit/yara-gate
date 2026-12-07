@@ -292,7 +292,8 @@ def test_demo_refuses_public_bind() -> None:
         raise AssertionError("public bind was accepted")
 
 
-def test_install_agent_plist_is_private(tmp_path: Path) -> None:
+def test_install_agent_plist_is_private(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("YARA_GATE_TEST_TOKEN", "PRIVATE-TOKEN-7731")
     dest = tmp_path / "com.cgfixit.yaragate.watch.plist"
     logs = tmp_path / "logs"
     write_launch_agent(dest, home=tmp_path / "gate", binary=Path("/usr/bin/true"), log_dir=logs)
@@ -317,9 +318,18 @@ def test_install_agent_plist_is_private(tmp_path: Path) -> None:
         "--home",
         str(tmp_path / "gate"),
     ]
-    text = dest.read_text(encoding="utf-8")
-    assert "PRIVATE" not in text
-    assert "AKIA" not in text
+    # These keys and no others: nothing of the caller's environment is written down.
+    assert set(payload) == {
+        "Label",
+        "ProgramArguments",
+        "RunAtLoad",
+        "KeepAlive",
+        "ThrottleInterval",
+        "ProcessType",
+        "StandardOutPath",
+        "StandardErrorPath",
+    }
+    assert "PRIVATE-TOKEN-7731" not in dest.read_text(encoding="utf-8")
 
 
 def test_demo_scan_stays_in_memory(rules_copy: Path, monkeypatch: pytest.MonkeyPatch) -> None:

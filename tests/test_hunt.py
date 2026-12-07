@@ -4,12 +4,13 @@ import shutil
 import zipfile
 from pathlib import Path
 
+import pytest
 import yara_x
 
 from yara_gate.hunt import hunt
 from yara_gate.models import Verdict
 from yara_gate.quarantine import GatePaths, process_inbox_file
-from yara_gate.rules import compile_sources, promote
+from yara_gate.rules import _count_rules, compile_sources, promote
 from yara_gate.samples import eicar_bytes
 from yara_gate.scanner import scan_file
 
@@ -131,15 +132,24 @@ def test_hunt_meta_truncates_before_escaping(tmp_path: Path, rules_copy: Path) -
 def test_all_local_rules_have_required_meta() -> None:
     required = {"author", "description", "severity", "verdict_on_match", "reference"}
     root = Path(__file__).resolve().parents[1] / "rules" / "local"
+    rule = re.compile(
+        r"(?ms)^(?:(?:private|global)\s+)*rule\s+(\w+)[^{]*\{\s*meta:(.*?)^\s*(?:strings|condition):"
+    )
+    checked = 0
     for path in sorted(root.glob("*.yar")):
         text = path.read_text(encoding="utf-8")
         if 'status = "candidate"' in text:
             continue
-        meta = text.split("strings:", 1)[0]
-        pairs = dict(re.findall(r'(?m)^\s*(\w+)\s*=\s*"([^"]*)"', meta))
-        missing = required - pairs.keys()
-        assert not missing, path.name
-        assert pairs["severity"] == pairs["verdict_on_match"], path.name
+        # Every rule in the file, not only the first: a file may hold several.
+        blocks = rule.findall(text)
+        assert len(blocks) == _count_rules([(path, text)]), path.name
+        for name, meta in blocks:
+            pairs = dict(re.findall(r'(?m)^\s*(\w+)\s*=\s*"([^"]*)"', meta))
+            missing = required - pairs.keys()
+            assert not missing, (path.name, name)
+            assert pairs["severity"] == pairs["verdict_on_match"], (path.name, name)
+            checked += 1
+    assert checked > 50
 
 
 def test_hunt_candidate_zero_hits_on_grown_benign_corpus(tmp_path: Path, rules_copy: Path) -> None:
@@ -178,12 +188,14 @@ def test_hunt_candidate_zero_hits_on_grown_benign_corpus(tmp_path: Path, rules_c
 def test_hunt_requires_a_reason_and_a_blocked_file(tmp_path: Path, rules_copy: Path) -> None:
     home = GatePaths(tmp_path / "gate")
     home.ensure()
-    try:
+    with pytest.raises(ValueError, match="^reason is required$"):
         hunt(home, "a" * 64, reason="   ", scope=tmp_path, rules_dir=rules_copy)
-    except ValueError as exc:
-        assert "reason" in str(exc)
-    else:
-        raise AssertionError("empty reason was accepted")
+    # A digest nothing was blocked under, and one that is not a digest at all.
+    with pytest.raises(FileNotFoundError):
+        hunt(home, "a" * 64, reason="confirmed", scope=tmp_path, rules_dir=rules_copy)
+    with pytest.raises(ValueError, match="^invalid sha256$"):
+        hunt(home, "../" + "a" * 61, reason="confirmed", scope=tmp_path, rules_dir=rules_copy)
+    assert list((rules_copy / "local").glob("hunt_*.yar")) == []
 
 
 def test_hunt_prints_a_hit_name_that_cannot_control_the_terminal(

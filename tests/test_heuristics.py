@@ -342,7 +342,7 @@ def test_openaction_is_not_a_page_open_when_an_object_stream_may_redefine_it(
     ("filters", "ascii85"),
     [
         (b"/Filter [/FlateDecode /ASCIIHexDecode] ", False),
-        # ASCII85 before Flate is decoded once #134 lands; the filter after Flate still is not.
+        # ASCII85 before Flate is decoded; the filter after Flate is not.
         (b"/Filter [/ASCII85Decode /FlateDecode /ASCIIHexDecode] ", True),
     ],
 )

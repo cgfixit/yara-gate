@@ -599,9 +599,9 @@ def test_installed_root_always_loads_bundled_rules(
     assert all(not item.rule_id.startswith("hunt_") for item in bait_result.findings)
     zero_width = tmp_path / "zero.md"
     zero_width.write_text("\u200b", encoding="utf-8")
-    blocked = scan_file(zero_width, rules_dir=root)
-    assert blocked.verdict is Verdict.advisory
-    assert any(item.rule_id == "agent_invisible_unicode" for item in blocked.findings)
+    noted = scan_file(zero_width, rules_dir=root)
+    assert noted.verdict is Verdict.advisory
+    assert any(item.rule_id == "agent_invisible_unicode" for item in noted.findings)
 
     relocated = tmp_path / "relocated"
     (relocated / "local").mkdir(parents=True)
@@ -686,11 +686,11 @@ def test_user_file_cannot_shadow_bundled(tmp_path: Path, monkeypatch: pytest.Mon
     assert skip_count == 1
     zero_width = tmp_path / "zero.md"
     zero_width.write_text("\u200b", encoding="utf-8")
-    blocked = scan_file(zero_width, rules_dir=root)
+    noted = scan_file(zero_width, rules_dir=root)
     # The bundled rule, not the shadowing `condition: false` copy, recorded the control.
-    assert blocked.verdict is Verdict.advisory
-    assert any(item.rule_id == "agent_invisible_unicode" for item in blocked.findings)
-    assert blocked.skipped_rule_files == 1
+    assert noted.verdict is Verdict.advisory
+    assert any(item.rule_id == "agent_invisible_unicode" for item in noted.findings)
+    assert noted.skipped_rule_files == 1
 
     def _no_download(rules_dir: Path, transport: object = None) -> RulesLock:
         return RulesLock(packs=[])
