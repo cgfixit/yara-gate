@@ -337,6 +337,14 @@ def test_one_entity_is_never_built_past_the_cap_whatever_the_count() -> None:
         plain_xml(f"{head}&f19;</t>".encode(), budget())
 
 
+def test_an_entity_of_many_empty_references_stops_before_listing_them_all() -> None:
+    # 1.4 million references to an empty entity: each adds two join marks, so the text cannot
+    # be read within 1 MiB, and the scan stops before every reference is listed.
+    part = '<!DOCTYPE d [<!ENTITY a ""><!ENTITY b "' + "&a;" * 1_400_000 + '">]><t>&b;</t>'
+    with pytest.raises(ContentLimit, match="xml entity expansion exceeds 1MB"):
+        plain_xml(part.encode(), budget())
+
+
 def test_a_declaration_written_to_expand_without_end_costs_nothing_unused() -> None:
     declared = '<!ENTITY l0 "ha">' + "".join(
         f'<!ENTITY l{level} "{f"&l{level - 1};" * 10}">' for level in range(1, 30)

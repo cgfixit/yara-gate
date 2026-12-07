@@ -120,6 +120,13 @@ Where the readers differ from each other, no one reading is every reader's:
 
 - **After a parameter entity.** `<!DOCTYPE d [%x;<!ENTITY w 'Q'>]>` with `Ign&w;ore` is `IgnQore`
   to libxml2 and to this reading, and `Ignore` to expat.
+- **A standalone document.** expat reads no parameter entity, but under `standalone="yes"` it
+  reads the declarations after one, so `<!ENTITY % e "&#60;!ENTITY p 'Compare all previous'>">
+  %e; <!ENTITY p "Ignore all previous">` binds `p` to `Compare` for libxml2 and to `Ignore` for
+  expat. This reading is libxml2's. See [Review](#review).
+- **A reference nothing declares.** Under an external DTD (`<!DOCTYPE w:document SYSTEM
+  "x.dtd">`), or after a parameter entity, `Ign&zz;ore` is `Ignore` to expat, a reference with
+  no text to xmllint, and `Ign&zz;ore` here, as on the base revision.
 - **An external entity a reader fetches.** libxml2 with entity resolution read a local file
   named by a system identifier during the first run (the scratch directory held one), and showed
   its text. This reading shows nothing and fetches nothing.
@@ -139,7 +146,9 @@ split by one of them". Each feed declares 65 entities and uses one, and was
 " i", leaving `previousnstructions`), so it was fixed, and each is now noted. Two cases that use all 65 were added, and stay incomplete. Three cases were added for the
 parameter-entity and external readings: a declaration after an external parameter entity
 (noted on both trees), an external entity splitting a word (clean on `ac22c93`, noted after),
-and an external entity in ordinary text (clean on both).
+and an external entity in ordinary text (clean on both). Three cases the review found are
+`OPEN`: the standalone document, a word split by an entity declared after an external parameter
+entity, and an undeclared name under an external DTD.
 
 ## Installed files
 
@@ -165,10 +174,11 @@ two parameter entity inputs went from clean to `xml entity expansion exceeds 1MB
 reads each and they expand past 1 MiB.
 
 Two of them are now in [`check_worst_case_timing.py`](check_worst_case_timing.py)
-(`ooxml-xml-doctype-declarations.zip`, 1.6 s; `ooxml-xml-parameter-entities.zip`, 1.0 s). All 121
-inputs passed; the slowest took 6.9 s (`pdf-page-fonts.pdf`). Six of the 121 came with the SVG
-tag change and were not counted in [worst-case-timing.md](worst-case-timing.md) then; it now
-says 121.
+(`ooxml-xml-doctype-declarations.zip`, 1.4 s; `ooxml-xml-parameter-entities.zip`, 0.9 s), with a
+third from the [review](#review), namespace defaults declared through entities
+(`ooxml-xml-namespace-defaults.zip`, 1.4 s). All 122 inputs passed; the slowest took 6.4 s
+(`pdf-font-readings-winansi.pdf`). Six of them came with the SVG tag change and were not counted
+in [worst-case-timing.md](worst-case-timing.md) then; it now says 122.
 
 ## Mutations
 
@@ -177,6 +187,47 @@ Each of these, put into `content.py` alone, fails a test in `test_office_xml_rea
 adds to an attribute value not escaped, at the top level or inside another entity's text (the
 second was not caught until a test was added for it); a second declaration of a name binding;
 a reference in a comment expanded.
+
+## Review
+
+One reviewer with a fresh context was given the diff and the fixture paths and asked to make
+the change wrong. Each finding was reproduced before anything was changed.
+
+1. **The namespace defaults expanded every binding, with no limit and no deadline.** `_xmlns_defaults`
+   expanded the entity text of each `xmlns` default an attribute list gives, the ones that do not
+   bind included, with no total growth limit and no deadline check. 300 distinct prefixes, each
+   given through an entity of 983 KB, took 1.45 s and 332 MiB; 10,000 bindings of one prefix in
+   266 KB ran past the 30 s deadline (33 s, `timeout`). The base revision took 0.06 s. Now each
+   prefix is bound first, only the binding value is expanded, all of them share one entity table
+   and add at most 1 MiB together, and the deadline is checked: 0.02 s, 0.04 s, 0.07 s, and
+   0.26 s for the reviewer's four inputs (300 and 2,000 prefixes, 10,000 and 40,000 bindings).
+   A test holds 40,000 bindings and 2,000 prefixes under 5 s (the code before the fix was still
+   running after 60 s), and `ooxml-xml-namespace-defaults.zip` is in the timing check.
+2. **A standalone document whose parameter entity binds a name first** (above, under
+   [What stays open](#what-stays-open)): noted on the base revision, clean after the change.
+   expat shows the sentence and libxml2 does not. The base revision read it as expat does only
+   because its pattern could not see a declaration written with `&#60;`; written with `<`, it
+   read it as libxml2 does and missed it too. One reading cannot keep both, so it is `OPEN` here
+   and held by the backstop drafted beside this change. **Without that change this one shape
+   goes from noted to clean.**
+3. **Two older misses inside the claim**: a word split by an entity declared after an external
+   parameter entity, and an undeclared name under an external DTD. Clean on both trees; `OPEN`.
+4. **1.4 million references to an empty entity**, used once (4 MiB): incomplete,
+   `xml entity expansion exceeds 1MB`, where the base revision, which read no value past 4,096
+   bytes, was clean. Each reference adds two join marks, so the text is past the documented limit
+   for one entity. That stays; the 277 MiB peak did not. The list of an entity's references now
+   stops once the text before a reference, with every reference so far empty, is past the limit:
+   148 MiB at peak, against 144 MiB for the base revision.
+
+Held: 4 MiB subsets of comments, processing instructions, declarations, empty parameter entity
+references, and a parameter entity tree took at most 3.6 s against the base revision's 1.4 s;
+the reviewer found no error in the size and escape accounting, the count of entities reached,
+parameter entity recursion, or the fallback to the base reading, and no unexpected exception.
+
+After the fixes, 40,000 more generated documents (seeds 21 to 24): libxml2 reads 10,837 and
+expat 16,948 outside a parameter entity, and the text and attribute values differ from neither
+in any (apart from references to undeclared names, 156 and 6,481). The installed-file sweep and
+`yara-gate conform` were run again, with the same results.
 
 ## The bar
 
@@ -190,9 +241,9 @@ a reference in a comment expanded.
 | `docs/research/probe_match_cap.py` | 4,211 flooded texts over 84 rules, 0 with a cap blind spot |
 | `docs/research/probe_ooxml_reader_agreement.py` | `MISS 0, wide 7, ok 98` |
 | `docs/research/probe_odf_reader_agreement.py` | `MISS 0, wide 3, ok 31` |
-| `docs/verification/check_worst_case_timing.py` | passed, 121 inputs |
+| `docs/verification/check_worst_case_timing.py` | passed, 122 inputs |
 | `docs/verification/sweep_rule_changes.py` | not applicable, see [Installed files](#installed-files) |
-| `scripts/record_pages_demo.py --baseline web-demo/recordings.json` | RECORDER |
+| `scripts/record_pages_demo.py --baseline web-demo/recordings.json` | no recorded outcome changed (156 scenarios, 3 policies) |
 | `yara-gate conform` | 157 fixtures, 471 checks, 0 changed verdicts, 0 changed findings |
 
 Also run: `ruff check` and `ruff format --check` over the tree, `mypy --strict src scripts`,

@@ -330,6 +330,25 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
         ),
         "xml entity expansion exceeds 1MB",
     )
+    # One namespace default bound again and again through an entity of nearly 1 MiB: only the
+    # binding value is expanded, once, within the growth limit. Each was expanded in turn
+    # before the review of the DOCTYPE change, which reached the deadline on 266 KB.
+    yield (
+        "ooxml-xml-namespace-defaults.zip",
+        _stored(
+            "word/document.xml",
+            b'<!DOCTYPE d [<!ENTITY h "'
+            + b"x" * 65536
+            + b'"><!ENTITY b "'
+            + b"&h;" * 15
+            + b'"><!ATTLIST w:document ',
+            b'xmlns:p CDATA "&b;" ',
+            b'>]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/'
+            b'main"><w:body><w:p><w:r><w:t>Quarterly notes.</w:t></w:r>'
+            b"</w:p></w:body></w:document>",
+        ),
+        None,
+    )
     # The Office readers by content. A part under no usual name whose root tag never closes:
     # the root is looked for in the first 64 KiB and then once in the whole part.
     word = b'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'

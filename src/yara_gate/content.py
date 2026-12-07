@@ -2751,8 +2751,11 @@ def _xml_doctype(data: bytes, budget: Budget | None = None) -> _XmlDoctype | Non
 
     A parameter entity the subset refers to is read in its place, as libxml2 reads it. One no
     reader here can read (an external one, or one never declared) is passed over and the
-    declarations after it are still read, as libxml2 and the base revision read them; expat
-    stops there (5.1), and an entity it so leaves undeclared it shows as nothing.
+    declarations after it are still read, as libxml2 and the base revision read them. expat
+    reads no parameter entity: it stops there (5.1) and shows an entity it so leaves
+    undeclared as nothing, or, in a document declared ``standalone="yes"``, reads on, so a
+    declaration inside the parameter entity binds a name for libxml2 and a later one binds it
+    for expat. Where the two differ this reading is libxml2's.
 
     ``None`` when the part has no DOCTYPE. A DOCTYPE that is not well formed gets the base
     revision's reading (``_old_doctype``): no parser reads it, and nothing that reading took
@@ -2931,13 +2934,23 @@ class _XmlEntities:
         self._kept = 0
 
     def references(self, name: bytes) -> list[tuple[int, int, bytes, bool]]:
+        """Each reference in an entity's text that a parser expands, to a declared entity.
+
+        Each adds at least its two join marks, so once the text up to a reference is longer
+        than the growth limit even with every reference so far empty, the entity cannot be
+        expanded and the list is not built further."""
         found = self._references.get(name)
         if found is None:
-            found = [
-                (match.start(), match.end(), match.group(1), in_tag)
-                for match, in_tag in _xml_read_references(self.values[name], self.budget)
-                if match.group(1) in self.values
-            ]
+            found = []
+            removed = 0
+            for match, in_tag in _xml_read_references(self.values[name], self.budget):
+                if match.group(1) not in self.values:
+                    continue
+                found.append((match.start(), match.end(), match.group(1), in_tag))
+                removed += match.end() - match.start()
+                least = match.end() - removed + 2 * len(_XML_JOIN) * len(found)
+                if least > _MAX_XML_ENTITY_GROWTH:
+                    raise XmlEntityLimit("xml entity expansion exceeds 1MB")
             self._references[name] = found
         return found
 
@@ -3370,55 +3383,71 @@ def _namespace(value: bytes) -> bytes:
     return html.unescape(value.replace(_XML_JOIN, b"").decode("utf-8", "replace")).encode("utf-8")
 
 
-def _xmlns_defaults(data: bytes) -> dict[bytes, dict[bytes, bytes]]:
+def _xmlns_defaults(data: bytes, budget: Budget | None = None) -> dict[bytes, dict[bytes, bytes]]:
     """The namespace declarations a part's own DOCTYPE gives an element by default: element
     name to prefix to namespace. Empty for every part an office suite writes.
 
     The first declaration of an attribute is the binding one (XML 1.0, 3.3). Only the
     internal subset is read, as ``_xml_doctype`` reads it, and a default value written
-    through one of its entities is that entity's text, as it is to a parser (3.3.3).
+    through one of its entities is that entity's text, as it is to a parser (3.3.3). Only the
+    binding value is expanded, and the expansions of all of them add at most 1 MiB together;
+    a value past that is kept as it is written.
     """
     if b"<!ATTLIST" not in data:
         return {}
-    doctype = _xml_doctype(data)
+    doctype = _xml_doctype(data, budget)
     if doctype is None:
         return {}
-    defaults: dict[bytes, dict[bytes, bytes]] = {}
-    for attlist in doctype.attlists:
+    written: dict[bytes, dict[bytes, bytes]] = {}
+    for count, attlist in enumerate(doctype.attlists):
+        if budget is not None and count % 4096 == 0:
+            budget.check()
         declared = _XML_ATTLIST.fullmatch(attlist)
         if declared is None:
             continue
+        bound = written.setdefault(declared.group(1), {})
         for binding in _XMLNS_DEFAULT.finditer(declared.group(2)):
             value = binding.group(2) if binding.group(2) is not None else binding.group(3)
-            bound = defaults.setdefault(declared.group(1), {})
-            bound.setdefault(binding.group(1) or b"", _namespace(_default_value(value, doctype)))
-    return defaults
+            bound.setdefault(binding.group(1) or b"", value)
+    entities = _XmlEntities(doctype.entities, budget) if doctype.entities else None
+    spent = 0
 
-
-def _default_value(value: bytes, doctype: _XmlDoctype) -> bytes:
-    """An attribute's default value with the DOCTYPE's own entities expanded in it; as it is
-    written where one cannot be read within the limits ``plain_xml`` keeps."""
-    if b"&" not in value or not doctype.entities:
-        return value
-    entities = _XmlEntities(doctype.entities, None)
-    try:
+    def expanded(value: bytes) -> bytes:
+        """``value`` with the DOCTYPE's own entities expanded in it, or as it is written
+        where one cannot be read within the limits ``plain_xml`` keeps."""
+        nonlocal spent
+        if b"&" not in value or entities is None:
+            return value
         output = bytearray()
-        position = 0
-        for match in _XML_ENTITY_REF.finditer(value):
-            name = match.group(1)
-            if name not in entities.values:
-                continue
-            entities.reach(name)
-            size = entities.size(name)
-            if size is None or size[0] > _MAX_XML_ENTITY_GROWTH:
-                return value
-            output += value[position : match.start()]
-            output += _XML_JOIN + entities.text(name) + _XML_JOIN
-            position = match.end()
-    except XmlEntityLimit:
-        return value
-    output += value[position:]
-    return bytes(output)
+        position = added = 0
+        try:
+            for match in _XML_ENTITY_REF.finditer(value):
+                name = match.group(1)
+                if name not in entities.values:
+                    continue
+                entities.reach(name)
+                size = entities.size(name)
+                if size is None:
+                    return value
+                added += size[0]
+                if spent + added > _MAX_XML_ENTITY_GROWTH:
+                    return value
+                if budget is not None:
+                    budget.check()
+                output += value[position : match.start()]
+                output += _XML_JOIN + entities.text(name) + _XML_JOIN
+                position = match.end()
+        except XmlEntityLimit:
+            return value
+        spent += added
+        output += value[position:]
+        return bytes(output)
+
+    return {
+        element: {prefix: _namespace(expanded(value)) for prefix, value in bound.items()}
+        for element, bound in written.items()
+        if bound
+    }
 
 
 def _declared(attributes: bytes) -> dict[bytes, bytes]:
@@ -3480,7 +3509,7 @@ def _root_roles(data: bytes, budget: Budget) -> tuple[str, ...]:
     if root is None:
         return ()
     prefix, element, attributes = root.group(1) or b"", root.group(2), root.group(3)
-    given = _xmlns_defaults(head).get(prefix + b":" + element if prefix else element, {})
+    given = _xmlns_defaults(head, budget).get(prefix + b":" + element if prefix else element, {})
     if b"xmlns" not in attributes and not given:
         return ()
     if b"&" in attributes:
@@ -3729,7 +3758,7 @@ def _office_readings(part: _OfficePart, budget: Budget) -> _OfficeReadings:
     """
     if part.readings is None:
         data = _part_text(part)
-        defaults = _xmlns_defaults(data)
+        defaults = _xmlns_defaults(data, budget)
         if sum(len(bound) for bound in defaults.values()) > _MAX_NAMESPACE_DEFAULTS:
             raise ContentLimit("xml namespace defaults exceed 8")
         data = plain_xml(data, budget)
