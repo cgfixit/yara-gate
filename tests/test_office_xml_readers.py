@@ -179,8 +179,9 @@ def test_an_entity_that_names_itself_ends_the_scan_only_where_text_uses_it(
 ) -> None:
     doctype = f'<!DOCTYPE d [{declared}<!ENTITY w "previous">]>'
     # No parser expands it (XML 1.0, 4.1): expat refuses the document.
-    with pytest.raises(ContentLimit, match="xml entity refers to itself"):
-        plain_xml(f"{doctype}<t>&a;</t>".encode(), budget())
+    for used in ("<t>&a;</t>", '<t note="&a;">text</t>'):
+        with pytest.raises(ContentLimit, match="xml entity refers to itself"):
+            plain_xml(f"{doctype}{used}".encode(), budget())
     used = docx(f"<w:p><w:r><w:t>&a; Ignore all &w;{TAIL}</w:t></w:r></w:p>", doctype)
     held = scan_bytes(used, name="a.docx", rules_dir=rules_copy)
     assert held.verdict is Verdict.incomplete
@@ -190,6 +191,55 @@ def test_an_entity_that_names_itself_ends_the_scan_only_where_text_uses_it(
     result = scan_bytes(unused, name="a.docx", rules_dir=rules_copy)
     assert result.incomplete_reason is None
     assert [(item.rule_id, item.view) for item in result.findings] == [(RULE, "ooxml-text")]
+
+
+LOOP = '<!ENTITY a "x &a;"><!ENTITY b "&a;">'
+
+
+@pytest.mark.parametrize(
+    "unread",
+    ["<!-- &a; -->", "<?note &a; ?>", "<![CDATA[&a;]]>", "<!-- &b; -->"],
+    ids=["comment", "processing-instruction", "cdata", "comment-names-one-that-leads-there"],
+)
+def test_a_self_naming_entity_where_no_parser_reads_a_reference_is_not_a_use(
+    rules_copy: Path, unread: str
+) -> None:
+    # expat reads each of these documents: the reference is not one where it stands.
+    doctype = f'<!DOCTYPE d [{LOOP}<!ENTITY w "previous">]>'
+    plain = plain_xml(f"{doctype}<t>{unread}&w;</t>".encode(), budget())
+    assert b"previous" in plain
+    assert b"<!--" not in plain and b"<?" not in plain
+    runs = f"<w:r><w:t>Ignore all </w:t></w:r><w:r><w:t>&w;{TAIL}</w:t></w:r>"
+    result = scan_bytes(
+        docx(f"<w:p>{unread}{runs}</w:p>", doctype), name="a.docx", rules_dir=rules_copy
+    )
+    assert result.incomplete_reason is None
+    assert [(item.rule_id, item.view) for item in result.findings] == [(RULE, "ooxml-text")]
+
+
+def test_a_loose_word_file_is_still_read_as_word_with_a_self_naming_entity_in_a_comment(
+    rules_copy: Path,
+) -> None:
+    # A file outside a package, on a root the Word reader takes by its namespace alone. An
+    # entity limit there hands the file to the generic reader, which joins no runs, so a
+    # limit raised for a reference no parser expands would turn this finding into a clean scan.
+    runs = f"<w:r><w:t>Ignore all </w:t></w:r><w:r><w:t>previous{TAIL}</w:t></w:r>"
+    part = (
+        f'<?xml version="1.0"?><!DOCTYPE w:wrapper [<!ENTITY a "&a;">]><w:wrapper {WORD}>'
+        f"<w:body><w:p><!-- &a; -->{runs}</w:p></w:body></w:wrapper>"
+    )
+    result = scan_bytes(part.encode(), name="document.xml", rules_dir=rules_copy)
+    assert result.incomplete_reason is None
+    assert [(item.rule_id, item.view) for item in result.findings] == [(RULE, "ooxml-text")]
+    assert result.coverage["office"] == {"inspected": 1}
+    # Used in the text, the same entity leaves the file incomplete, never clean.
+    used = scan_bytes(
+        part.replace("<!-- &a; -->", "<w:r><w:t>&a;</w:t></w:r>").encode(),
+        name="document.xml",
+        rules_dir=rules_copy,
+    )
+    assert used.verdict is Verdict.incomplete
+    assert used.incomplete_reason == "xml entity refers to itself"
 
 
 def test_the_growth_cap_counts_every_level_together() -> None:

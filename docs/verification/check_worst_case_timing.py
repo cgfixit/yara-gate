@@ -256,7 +256,7 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
         "xml entity expansion exceeds 1MB",
     )
     # The deepest chain 64 entities make, used once, in a part full of references the pass
-    # steps over: each entity is resolved once and the part is read once, whatever the depth.
+    # steps over: the chain's text is built once and the part is read once, whatever the depth.
     chain = b'<!ENTITY e0 "x">' + b"".join(
         b'<!ENTITY e%d "&e%d;">' % (level, level - 1) for level in range(1, 64)
     )

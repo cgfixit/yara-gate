@@ -712,13 +712,16 @@ entity's text, and a UTF-16 part is transcoded. So `Ignore all <!-- -->previous`
 or a library built on a parser shows. A run counts as joined only where markup stood
 between two stretches of its text; a run wholly in CDATA is contiguous in the raw bytes and
 is left to them. An entity whose text names another entity is expanded however deep that
-goes, as a parser expands it: each entity is resolved once and the part is read once. An
+goes, as a parser expands it: the text of each entity the part uses is built once and the
+part is read once. An
 entity with a system or public identifier is never read, fetched, or expanded. More than 64
 internal entities, references that add more than 1 MiB together, one entity whose own text
-expands past 1 MiB, or text that names an entity whose own text names it again (`xml entity
-refers to itself`; no parser expands one) makes the scan incomplete. A reference inside the DOCTYPE is not text and is not counted, so
-a declaration the text never uses costs nothing. Eight declaration shapes a parser reads and
-this reader does not are open in the
+expands past 1 MiB, or a reference in text or in an attribute value to an entity whose own
+text leads back to it (`xml entity refers to itself`; no parser expands one) makes the scan
+incomplete. The same reference in a comment, a processing instruction, or a CDATA section is
+one no parser expands, and the part is read. A reference inside the DOCTYPE is not expanded
+or counted, so a declaration the text never uses costs nothing. The shapes a parser reads
+and this reader does not are open in the
 [backlog](research/detection-backlog.md#further-candidates-not-yet-in-the-probe).
 
 `ooxml-text` joins runs in the body, header, footer, note, comment, shared-string, slide,
