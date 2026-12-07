@@ -207,8 +207,8 @@ Python 3.12.3; the slowest took 5.5 s (`pdf-font-readings-winansi.pdf`), and the
 Two inputs were added with the change that reads an
 [entity however deep its text goes](2026-12-07-xml-entity-depth.md): a Word part with the
 deepest chain 64 entities make, used once, in 4 MiB of `a &amp; b`
-(`ooxml-xml-entity-chain.zip`, 1.9 s), and one whose text is 1.4 million references to an
-entity with no text, which the growth limit never ends (`ooxml-xml-entity-empty.zip`, 2.8 s).
+(`ooxml-xml-entity-chain.zip`, 1.6 s), and one whose text is 1.4 million references to an
+entity with no text, which the growth limit never ends (`ooxml-xml-entity-empty.zip`, 2.3 s).
 The round-by-round reader `main` had would have walked the first part once per level had it
 gone to the end of the chain: 14.5 s for 64 rounds of the same text, measured apart from the
 check. All 113 passed on Linux x86_64, Python 3.12.3, with other work running on the machine;

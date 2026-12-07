@@ -160,13 +160,13 @@ incomplete on either tree.
 
 | Part | Base | After |
 | --- | --- | --- |
-| Ordinary words, one entity used once | 0.05 s | 0.06 s |
-| 420,000 `&amp;` and a 63-deep chain used once | 2.41 s (and the chain unread) | 0.18 s |
-| 1.4 million references to an entity with no text | 0.88 s | 0.86 s |
-| 1.0 million references to a one-byte entity | 0.78 s | 0.62 s |
-| A million references to an undeclared name | 0.77 s | 0.33 s |
-| A 63-deep chain of empty text, referenced 8,000 times | 0.15 s (unread past eight) | 0.08 s |
-| A fan-out of two, 18 deep, empty text, used once | 0.10 s (unread past eight) | 0.40 s |
+| Ordinary words, one entity used once | 0.10 s | 0.09 s |
+| 420,000 `&amp;` and a 63-deep chain used once | 2.36 s (and the chain unread) | 0.17 s |
+| 1.4 million references to an entity with no text | 0.83 s | 0.58 s |
+| 1.0 million references to a one-byte entity | 0.77 s | 0.52 s |
+| A million references to an undeclared name | 0.65 s | 0.32 s |
+| A 63-deep chain of empty text, referenced 8,000 times | 0.14 s (unread past eight) | 0.08 s |
+| A fan-out of two, 18 deep, empty text, used once | 0.10 s (unread past eight) | 0.41 s |
 | A fan-out of two, 17 deep, used twice | 0.10 s (unread past eight) | 0.24 s |
 | 64 entities of 4,000 bytes, each used four times | 0.04 s | 0.04 s |
 
@@ -184,8 +184,8 @@ and the deadline is checked before each entity is built. The same part stops in 
 
 **Direct**, the whole scan: two inputs of exactly 4 MiB were added to
 [`check_worst_case_timing.py`](check_worst_case_timing.py). The deepest chain 64 entities
-make, used once in a part full of `a &amp; b`, takes 1.9 s (`ooxml-xml-entity-chain.zip`); 1.4
-million references to an entity with no text, which the growth limit never ends, take 2.8 s
+make, used once in a part full of `a &amp; b`, takes 1.6 s (`ooxml-xml-entity-chain.zip`); 1.4
+million references to an entity with no text, which the growth limit never ends, take 2.3 s
 (`ooxml-xml-entity-empty.zip`). The ceiling is 10 s. All 113 inputs passed.
 
 ## The bar
