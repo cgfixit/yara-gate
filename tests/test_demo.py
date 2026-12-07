@@ -328,6 +328,9 @@ def test_demo_scan_stays_in_memory(rules_copy: Path, monkeypatch: pytest.MonkeyP
     def no_disk(*_args: object, **_kwargs: object) -> int:
         raise AssertionError("the demo wrote pasted text to disk")
 
+    # The first scan of a ruleset writes its compiled rules to the cache, which is not the
+    # pasted text: do that before a write counts as a failure.
+    scan_request(DemoRequest(text="warm"), rules_dir=rules_copy)
     monkeypatch.setattr(Path, "write_bytes", no_disk)
     monkeypatch.setattr(Path, "write_text", no_disk)
     view = scan_request(DemoRequest(text="hello from the paste box"), rules_dir=rules_copy)

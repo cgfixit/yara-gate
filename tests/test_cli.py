@@ -1,7 +1,9 @@
 import os
+import shutil
 import stat
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -9,11 +11,13 @@ import pytest
 from yara_gate.samples import clean_text, eicar_bytes, injection_markdown
 
 ROOT = Path(__file__).resolve().parents[1]
+# The command installed beside this interpreter, not whichever yara-gate PATH finds first.
+CLI = shutil.which("yara-gate", path=str(Path(sys.executable).parent)) or "yara-gate"
 
 
 def _run(home: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["yara-gate", *args, "--home", str(home)],
+        [CLI, *args, "--home", str(home)],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -23,14 +27,16 @@ def _run(home: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 def test_version() -> None:
     proc = subprocess.run(
-        ["yara-gate", "--version"],
+        [CLI, "--version"],
         cwd=ROOT,
         capture_output=True,
         text=True,
         check=False,
     )
     assert proc.returncode == 0
-    assert proc.stdout.strip() == "yara-gate 0.2.0"
+    # The package's own number and the one the wheel is built under are kept by hand.
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert proc.stdout.strip() == f"yara-gate {project['version']}"
 
 
 def test_cli_scan_of_inbox_symlink_exits_2(tmp_path: Path) -> None:
@@ -79,7 +85,7 @@ def test_dir_scan_does_not_follow_symlinks(tmp_path: Path) -> None:
 
 def test_rules_update_refuses_without_the_flag() -> None:
     proc = subprocess.run(
-        ["yara-gate", "rules", "update"],
+        [CLI, "rules", "update"],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -89,7 +95,7 @@ def test_rules_update_refuses_without_the_flag() -> None:
     assert "allow-network" in proc.stderr
 
 
-def test_scan_exit_codes(tmp_path: Path) -> None:
+def test_scan_exit_codes(tmp_path: Path, rules_copy: Path) -> None:
     home = tmp_path / "gate"
     clean = tmp_path / "notes.txt"
     clean.write_bytes(clean_text())
@@ -98,10 +104,12 @@ def test_scan_exit_codes(tmp_path: Path) -> None:
     blocked = tmp_path / "eicar.com"
     blocked.write_bytes(eicar_bytes())
     missing = tmp_path / "nope.txt"
-    clean_proc = _run(home, "scan", str(clean))
-    noted_proc = _run(home, "scan", str(noted))
-    blocked_proc = _run(home, "scan", str(blocked))
-    missing_proc = _run(home, "scan", str(missing))
+    # The shipped rules alone: an operator's installed vendor packs must not decide these.
+    rules = ("--rules", str(rules_copy))
+    clean_proc = _run(home, "scan", str(clean), *rules)
+    noted_proc = _run(home, "scan", str(noted), *rules)
+    blocked_proc = _run(home, "scan", str(blocked), *rules)
+    missing_proc = _run(home, "scan", str(missing), *rules)
     assert clean_proc.returncode == 0
     assert "clean" in clean_proc.stdout
     assert noted_proc.returncode == 0

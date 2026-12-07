@@ -8,6 +8,7 @@ import sys
 import urllib.error
 import urllib.request
 import zipfile
+from collections.abc import Callable
 from datetime import datetime
 from http.client import HTTPMessage
 from pathlib import Path
@@ -28,7 +29,6 @@ from yara_gate.rules import (
     _swap_vendor,
     _vendor_member,
     compile_sources,
-    default_rules_dir,
     install_packs,
     load_lock,
     rule_files,
@@ -644,18 +644,21 @@ def test_user_local_rule_layers_on_top(tmp_path: Path, monkeypatch: pytest.Monke
 
 
 def test_cache_without_skip_list_recompiles(
-    tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    rules_copy: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    forget_rules: Callable[[], None],
 ) -> None:
     cache = tmp_path / "cache"
     monkeypatch.setattr("yara_gate.rules._user_cache_dir", lambda: cache)
-    monkeypatch.setattr("yara_gate.rules._MEMO", {})
+    forget_rules()
     (rules_copy / "vendor" / "bad.yar").write_text(
         "rule broken { condition: nope }\n", encoding="utf-8"
     )
     assert compile_sources(rules_copy)[4] == 1
     for path in cache.glob("*.skipped"):
         path.unlink()
-    monkeypatch.setattr("yara_gate.rules._MEMO", {})
+    forget_rules()
     _rules, skipped, error, _count, skip_count = compile_sources(rules_copy)
     assert error is None
     assert skip_count == 1
@@ -990,14 +993,22 @@ def test_failed_update_keeps_vendor_and_lock(
 
 
 def test_vendor_entry_that_is_not_a_file_stays_a_visible_skip(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rules_copy: Path
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    rules_copy: Path,
+    forget_rules: Callable[[], None],
 ) -> None:
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    cache = tmp_path / "cache"
+    monkeypatch.setattr("yara_gate.rules._user_cache_dir", lambda: cache)
     (rules_copy / "vendor" / "pack" / "odd.yar").mkdir(parents=True)
     (rules_copy / "vendor" / "gone.yar").symlink_to(tmp_path / "missing.yar")
     target = tmp_path / "plain.txt"
     target.write_text("hello\n", encoding="utf-8")
-    for _attempt in ("cold cache", "warm cache"):
+    for attempt in ("compiled", "read from the cache", "remembered"):
+        if attempt == "read from the cache":
+            # A later process: the compiled rules and their skip list come from the files.
+            assert len(list(cache.glob("*.skipped"))) == 1
+            forget_rules()
         result = scan_file(target, rules_dir=rules_copy)
         assert result.verdict is Verdict.clean
         assert result.skipped_rule_files == 2
@@ -1131,8 +1142,9 @@ def test_lock_with_unexpected_shape_is_rejected(tmp_path: Path, payload: object)
 
 
 def test_checked_in_lock_round_trips_byte_for_byte(tmp_path: Path) -> None:
-    source = default_rules_dir() / "rules.lock"
-    save_lock(load_lock(default_rules_dir()), tmp_path)
+    checkout = Path(__file__).resolve().parents[1] / "rules"
+    source = checkout / "rules.lock"
+    save_lock(load_lock(checkout), tmp_path)
     assert (tmp_path / "rules.lock").read_bytes() == source.read_bytes()
     pin = PackPin(name="é", url="https://github.com/o/r.zip", pin="p", sha256="ab" * 32)
     lock = RulesLock(packs=[pin], installed_vendor_files=["a/b.yar"])

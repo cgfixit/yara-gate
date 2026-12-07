@@ -1516,9 +1516,10 @@ def test_ascii_encoded_flate_object_stream_is_decoded(
 def test_flate_binary_stream_and_corrupt_stream_stay_clean(
     tmp_path: Path, rules_copy: Path
 ) -> None:
-    import os
-
-    result = _scan(tmp_path, rules_copy, "font.pdf", _flate_pdf(os.urandom(4096)))
+    # The same bytes on every run: some draws of os.urandom spell a name the PDF heuristics
+    # act on (/JS among them), so fresh bytes failed now and then.
+    binary = hashlib.shake_256(b"font program").digest(4096)
+    result = _scan(tmp_path, rules_copy, "font.pdf", _flate_pdf(binary))
     assert result.verdict is Verdict.clean
     corrupt = _flate_pdf(b"garbage!!", compress=False).replace(
         b"/Length 9", b"/Length 9 /Filter /FlateDecode"
