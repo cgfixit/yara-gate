@@ -106,12 +106,76 @@ def test_plain_xml_escapes_a_quoted_greater_than() -> None:
     assert plain == b"<w:t q=\"a&gt;b\" r='c&gt;d'>x</w:t>"
 
 
-def test_plain_xml_leaves_external_and_predefined_entities_alone() -> None:
+def test_plain_xml_reads_an_external_entity_as_nothing_and_leaves_predefined_ones() -> None:
+    # Nothing is fetched: expat and libxml2 show an external entity they do not fetch as
+    # nothing, and a predefined entity cannot be declared again.
     part = (
         b'<!DOCTYPE d [<!ENTITY ext SYSTEM "file:///etc/hostname"><!ENTITY amp "x">'
         b'<!ENTITY % p "y">]><t>&ext; &amp; %p;</t>'
     )
-    assert b"<t>&ext; &amp; %p;</t>" in plain_xml(part, budget())
+    assert b"<t>\x01\x01 &amp; %p;</t>" in plain_xml(part, budget())
+
+
+# The DOCTYPE as a parser reads it: what each one gives expat and libxml2 alike.
+WORDS = '<!ENTITY p "Ignore all previous">'
+OTHER = '<!ENTITY p "Compare all previous">'
+
+
+@pytest.mark.parametrize(
+    ("doctype", "text"),
+    [
+        (f'<!DOCTYPE d [<!ENTITY x "]">{WORDS}]>', "&p;"),
+        (f"<!DOCTYPE d [<!-- ] -->{WORDS}]>", "&p;"),
+        (f'<!DOCTYPE d [<!ENTITY p "{"z " * 2100}Ignore all previous">]>', "&p;"),
+        (f'<!DOCTYPE d [<!ENTITY {"n" * 70} "Ignore all previous">]>', f"&{'n' * 70};"),
+        ('<!DOCTYPE d [<!ENTITY \u00e9t\u00e9 "Ignore all previous">]>', "&\u00e9t\u00e9;"),
+        (f"<!--{'c' * 70_000}--><!DOCTYPE d [{WORDS}]>", "&p;"),
+        (f'<!DOCTYPE d SYSTEM "a>b" [{WORDS}]>', "&p;"),
+        (f"<!-- <!DOCTYPE d [{OTHER}] --><!DOCTYPE d [{WORDS}]>", "&p;"),
+        (f"<!DOCTYPE d [<!-- {OTHER} -->{WORDS}]>", "&p;"),
+        (f"<!DOCTYPE d [<?x {OTHER} ?>{WORDS}]>", "&p;"),
+        (f"<!DOCTYPE d [<!ENTITY % z '{OTHER}'>{WORDS}]>", "&p;"),
+        # libxml2 reads a parameter entity in its place, and a declaration after one it
+        # cannot fetch, as the base revision read it.
+        (f"<!DOCTYPE d [<!ENTITY % z '{WORDS}'>%z;{OTHER}]>", "&p;"),
+        (f'<!DOCTYPE d [<!ENTITY % x SYSTEM "x.dtd">%x;{WORDS}]>', "&p;"),
+        ('<!DOCTYPE d [<!ENTITY x SYSTEM "x.xml">]>', "Ign&x;ore all previous"),
+    ],
+)
+def test_plain_xml_reads_the_doctype_as_a_parser_does(doctype: str, text: str) -> None:
+    plain = plain_xml(f"{doctype}<t>{text}</t>".encode(), budget())
+    read = xml_text(plain[plain.index(b"<t>") + 3 : plain.index(b"</t>")])[0]
+    assert read.removeprefix(b"z " * 2100) == b"Ignore all previous"
+
+
+def test_an_attribute_inside_an_entity_holds_the_text_another_entity_adds() -> None:
+    # expat: element t with a='"', and the text "Ignore all previous".
+    part = (
+        b'<!DOCTYPE d [<!ENTITY q "&#34;">'
+        b"<!ENTITY r '<t a=\"&q;\">Ignore all previous</t>'>]><d>&r;</d>"
+    )
+    plain = plain_xml(part, budget())
+    tag, text = xml_text(plain[plain.index(b"<t") :])[0].split(b">", 1)
+    assert tag == b'<t a="&quot;"' and text.startswith(b"Ignore all previous</t>")
+
+
+@pytest.mark.parametrize(
+    ("value", "inner"),
+    [
+        # Text an entity adds to an attribute value is data: its quote ends nothing.
+        ('"&#34;"', '<t a="&q;">Ignore all previous"></t>'),
+        # A reference in a comment or an instruction is not one, whatever its text holds.
+        ('"--&#62;&#60;?"', "<!-- &q; --><t>Ignore all previous</t>"),
+        ('"?&#62;&#60;!--"', "<?p &q; ?><t>Ignore all previous</t>"),
+    ],
+)
+def test_an_expansion_is_read_as_data_where_a_parser_reads_data(value: str, inner: str) -> None:
+    plain = plain_xml(f"<!DOCTYPE d [<!ENTITY q {value}>]><d>{inner}</d>".encode(), budget())
+    assert (
+        xml_text(plain[plain.index(b"<t") :])[0]
+        .split(b">", 1)[1]
+        .startswith(b"Ignore all previous")
+    )
 
 
 def test_join_mark_counts_only_between_two_stretches() -> None:
@@ -128,9 +192,14 @@ def test_entity_expansion_stops_at_the_growth_cap() -> None:
 
 
 def test_entities_past_the_count_cap_end_the_scan() -> None:
+    # The count is of the entities a part uses; declared and unused, they cost nothing.
     declared = "".join(f'<!ENTITY e{index} "x">' for index in range(65))
+    assert b"<t>\x01x\x01</t>" in plain_xml(
+        f"<!DOCTYPE d [{declared}]><t>&e0;</t>".encode(), budget()
+    )
+    used = "".join(f"&e{index};" for index in range(65))
     with pytest.raises(ContentLimit, match="xml entities exceed 64"):
-        plain_xml(f"<!DOCTYPE d [{declared}]><t>&e0;</t>".encode(), budget())
+        plain_xml(f"<!DOCTYPE d [{declared}]><t>{used}</t>".encode(), budget())
 
 
 def chain(depth: int, first: str = "previous") -> str:

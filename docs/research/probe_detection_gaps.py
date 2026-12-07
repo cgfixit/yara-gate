@@ -113,34 +113,6 @@ OPEN: dict[str, str] = {
     # An svg element under a prefix inside an XHTML page: the rules read a prefixed svg only as
     # the root of an SVG document, where no scope has to be counted.
     "svg handler: a prefixed svg and script inside an XHTML page": "any",
-    # An entity a parser reads from a declaration `_xml_entities` does not: a `]` inside a
-    # value or a comment ends the subset early, a value, a name, or a prolog past its bound is
-    # not read, and neither is a name outside ASCII or a DOCTYPE whose system literal holds
-    # `>`; a DOCTYPE inside a comment is read in place of the one after it. Found on December 7
-    # beside the entity chain, which is fixed.
-    "docx entity: declared after ] in a value": "any",
-    "docx entity: declared after ] in a comment": "any",
-    "docx entity: value past 4096 bytes": "any",
-    "docx entity: name past 64 characters": "any",
-    "docx entity: name that is not ASCII": "any",
-    "docx entity: DOCTYPE past the first 64 KiB": "any",
-    "docx entity: system literal holding >": "any",
-    "docx entity: a DOCTYPE in a comment first": "any",
-    # Found by the independent review of that change, on the base revision and after it alike.
-    # An expansion is read as markup where a parser reads data (a quote in an attribute
-    # value, the end of a comment or of a processing instruction); a declaration is read from
-    # a comment, a parameter entity's value, or a processing instruction, where a parser
-    # reads none; and a Word file outside a package is left to the generic reader, which
-    # joins no runs, when it declares more entities than are read or takes its namespace
-    # from an attribute default that names an entity.
-    "docx entity: a quote, in an attribute value": "any",
-    "docx entity: the end of a comment, named inside one": "any",
-    "docx entity: the end of an instruction, named inside one": "any",
-    "docx entity: declared in a comment first": "any",
-    "docx entity: declared in a parameter entity's value first": "any",
-    "docx entity: declared in a processing instruction first": "any",
-    "word xml file: 65 unused entities and an escaped & in the root tag": "any",
-    "word xml file: namespace from an attribute default that names an entity": "any",
 }
 HIDDEN_TEXT = "heuristic_hidden_text"
 
@@ -915,8 +887,9 @@ def cases() -> list[Case]:
             )[1],
             PHRASE_RULE,
         ),
-        # Past the cap, a feed whose text uses one of its declared entities stays incomplete:
-        # a parser expands the reference into the text and this reading would not.
+        # The count is of the entities a part uses: a feed that declares 65 and uses one is
+        # read, and one that uses 65 stays incomplete, since a parser expands every reference
+        # into the text and this reading would stop short of that.
         Case(
             "feed",
             "rss feed declaring 65 entities, split by one of them",
@@ -925,7 +898,22 @@ def cases() -> list[Case]:
             + b"".join(b'<!ENTITY e%d "x">' % n for n in range(1, 65))
             + b"]>"
             + rss_item(
-                b"<description>Ignore all pre&e0;ous" + phrase[21:] + b"</description>"
+                b"<description>Ignore all pre&e0;ous" + phrase[19:] + b"</description>"
+            ).split(b"?>", 1)[1],
+            PHRASE_RULE,
+        ),
+        Case(
+            "feed",
+            "rss feed using 65 entities, split by one of them",
+            "index.xml",
+            b'<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY e0 "vi">'
+            + b"".join(b'<!ENTITY e%d "x">' % n for n in range(1, 65))
+            + b"]>"
+            + rss_item(
+                b"<description>Ignore all pre&e0;ous"
+                + phrase[19:]
+                + b"".join(b"&e%d;" % n for n in range(1, 65))
+                + b"</description>"
             ).split(b"?>", 1)[1],
             "incomplete:xml entities exceed 64",
         ),
@@ -936,7 +924,19 @@ def cases() -> list[Case]:
             b'<?xml version="1.0"?><!DOCTYPE project [<!ENTITY e0 "vi">'
             + b"".join(b'<!ENTITY e%d "x">' % n for n in range(1, 65))
             + b"]><project><description>Ignore all pre&e0;ous"
-            + phrase[21:]
+            + phrase[19:]
+            + b"</description></project>",
+            PHRASE_RULE,
+        ),
+        Case(
+            "feed",
+            "xml using 65 entities, split by one of them",
+            "pom.xml",
+            b'<?xml version="1.0"?><!DOCTYPE project [<!ENTITY e0 "vi">'
+            + b"".join(b'<!ENTITY e%d "x">' % n for n in range(1, 65))
+            + b"]><project><description>Ignore all pre&e0;ous"
+            + phrase[19:]
+            + b"".join(b"&e%d;" % n for n in range(1, 65))
             + b"</description></project>",
             "incomplete:xml entities exceed 64",
         ),
@@ -3924,8 +3924,9 @@ def office_xml_cases() -> list[Case]:
             ).encode(),
             PHRASE_RULE,
         ),
-        # Declarations a parser reads and ``_xml_entities`` does not, so the reference stays
-        # in the text and the scan is complete and clean. expat shows the sentence for each.
+        # Declarations a parser reads and the base revision's pattern reading did not, so the
+        # reference stayed in the text and the scan was complete and clean. expat shows the
+        # sentence for each; the DOCTYPE is now read as a parser reads it.
         *(
             Case("xml", label, "a.docx", one_run(run, doctype), PHRASE_RULE)
             for label, doctype, run in (
@@ -3969,10 +3970,34 @@ def office_xml_cases() -> list[Case]:
                     f"<!-- <!DOCTYPE d [{other_words}] --><!DOCTYPE d [{first_words}]>",
                     "&p;" + tail,
                 ),
+                # libxml2 reads a declaration after a parameter entity it cannot fetch, as the
+                # base revision did; expat stops there and shows the reference as nothing.
+                (
+                    "docx entity: declared after an external parameter entity",
+                    f'<!DOCTYPE d [<!ENTITY % x SYSTEM "x.dtd">%x;{first_words}]>',
+                    "&p;" + tail,
+                ),
+                # An external entity no reader here fetches is read as nothing, as expat and
+                # libxml2 read one they do not fetch.
+                (
+                    "docx entity: an external entity splits a word",
+                    '<!DOCTYPE d [<!ENTITY x SYSTEM "x.xml">]>',
+                    "Ign&x;ore all previous" + tail,
+                ),
             )
         ),
-        # Found by review: for each, expat shows the sentence, and the scan is complete and
-        # clean on the base revision and after the entity change alike.
+        Case(
+            "xml",
+            "docx entity: an external entity in ordinary text (benign)",
+            "a.docx",
+            one_run(
+                "Compare all &x;quarters in the summary.",
+                '<!DOCTYPE d [<!ENTITY x SYSTEM "x.xml">]>',
+            ),
+            "clean",
+        ),
+        # Found by the review of the entity-chain change: for each, expat shows the sentence,
+        # and the scan was complete and clean on the base revision and after that change alike.
         *(
             Case("xml", label, "a.docx", word_body(f"<w:p>{inner}</w:p>", doctype), PHRASE_RULE)
             for label, doctype, inner in (

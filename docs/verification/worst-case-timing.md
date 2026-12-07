@@ -1,6 +1,6 @@
 # Worst-case scan timing tripwire
 
-[`check_worst_case_timing.py`](check_worst_case_timing.py) scans 113 deterministic
+[`check_worst_case_timing.py`](check_worst_case_timing.py) scans 121 deterministic
 inert inputs of exactly 4 MiB with the real `scan_bytes` API and a disposable copy
 of bundled local rules. The CI step runs on macOS 15 (Ubuntu was dropped from the full check on November 15,
 2026), after the detection-gap probe. It has a ten-minute job-step limit, raised from five on November 15,
@@ -213,3 +213,16 @@ The round-by-round reader `main` had would have walked the first part once per l
 gone to the end of the chain: 14.5 s for 64 rounds of the same text, measured apart from the
 check. All 113 passed on Linux x86_64, Python 3.12.3, with other work running on the machine;
 the slowest took 7.2 s (`mail-nested-charset.eml`), and the scans summed 283 s.
+
+## December 7, 2026: a DOCTYPE read one declaration at a time
+
+Six inputs were added with the [SVG tag reading](2026-12-07-svg-tag-reading.md) change
+(`svg-handler-names.html`, `svg-set-words.svg`, `svg-prefixed-set-words.svg`,
+`svg-bare-name-tags.svg`, `svg-handler-tags.svg`, `svg-onload-runs.svg`) and the count above was
+not moved then. Two were added with the change that reads
+[a DOCTYPE as a parser reads it](2026-12-07-xml-doctype-reading.md): a Word part whose internal
+subset is 4 MiB of entity declarations and comments holding `]`, of which the text uses one
+(`ooxml-xml-doctype-declarations.zip`, 1.6 s), and one that refers 200,000 times to a parameter
+entity which fans out eight ways nine deep, which must end `xml entity expansion exceeds 1MB`
+(`ooxml-xml-parameter-entities.zip`, 1.0 s). All 121 passed on Linux x86_64, Python 3.12.3; the
+slowest took 6.9 s (`pdf-page-fonts.pdf`), and the scans summed 304 s.

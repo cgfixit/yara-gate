@@ -1026,9 +1026,10 @@ def test_a_look_at_the_root_never_ends_a_scan(rules_copy: Path) -> None:
     )
     result = scan_bytes(docbook.encode(), name="article.xml", rules_dir=rules_copy)
     assert result.verdict.value == "clean" and result.incomplete_reason is None
-    # Text that uses one of the entities past the cap is not read as a parser would read it,
-    # so xml-text leaves the scan incomplete rather than pass it.
-    used = docbook.replace("<para>Meeting notes", "<para>&e1; notes")
+    # Text that uses more entities than are read is not read as a parser would read it, so
+    # xml-text leaves the scan incomplete rather than pass it.
+    every = "".join(f"&e{number};" for number in range(70))
+    used = docbook.replace("<para>Meeting notes", f"<para>{every} notes")
     held = scan_bytes(used.encode(), name="article.xml", rules_dir=rules_copy)
     assert held.incomplete_reason == "xml entities exceed 64"
     assert roles("article.xml", docbook.encode(), budget()) == ()
