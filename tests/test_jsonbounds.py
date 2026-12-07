@@ -34,6 +34,21 @@ def test_depth_and_deadline() -> None:
         check_json_structure('["' + r"\n" * 10000 + '"]', Budget(time.monotonic() - 1).check)
 
 
+def test_the_deadline_is_checked_while_a_long_string_is_read() -> None:
+    calls = 0
+
+    def spent_after_three() -> None:
+        nonlocal calls
+        calls += 1
+        if calls > 3:
+            raise ContentLimit("timeout")
+
+    # A string of 200,000 characters is checked about twenty-five times on the way through.
+    with pytest.raises(ContentLimit, match="timeout"):
+        check_json_structure('["' + r"\n" * 100_000 + '"]', spent_after_three)
+    assert calls == 4
+
+
 @pytest.mark.parametrize("kind", ["mcp", "jsonc", "notebook", "keras", "hdf5"])
 def test_dense_inputs_never_reach_json_decoder(kind: str, monkeypatch: pytest.MonkeyPatch) -> None:
     body = '["x",' + '"x",' * MAX_JSON_STRUCTURE + '"last"]'

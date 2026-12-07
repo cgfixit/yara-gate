@@ -11,6 +11,8 @@ from types import ModuleType
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+# The command installed beside this interpreter, not whichever yara-gate PATH finds first.
+CLI = shutil.which("yara-gate", path=str(Path(sys.executable).parent)) or "yara-gate"
 MARKER = "OUTSIDE-FOLDER-INERT-MARKER"
 
 
@@ -76,6 +78,7 @@ def test_an_entry_swapped_after_listing_is_not_read(
     monkeypatch.setattr(example, "_settled", swap_after_the_listing)
     home = tmp_path / "gate"
     argv = ["sync_folder_gate.py", str(sync), str(home), "--rules", str(rules_copy)]
+    argv += ["--yara-gate", CLI]
     monkeypatch.setattr(sys, "argv", argv)
 
     assert example.main() == 0
@@ -100,6 +103,7 @@ def test_a_settled_regular_file_is_still_staged_and_allowed(
     os.utime(note, (settled_long_ago, settled_long_ago))
     home = tmp_path / "gate"
     argv = ["sync_folder_gate.py", str(sync), str(home), "--rules", str(rules_copy)]
+    argv += ["--yara-gate", CLI]
     monkeypatch.setattr(sys, "argv", argv)
 
     assert example.main() == 0

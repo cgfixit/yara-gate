@@ -37,9 +37,10 @@ def _shown(result: pdftext.PdfText) -> bool:
 
 
 def test_a_huge_tj_array_respects_the_deadline() -> None:
-    body = b"BT /F1 12 Tf [" + b"1 " * 400_000 + b"] TJ ET"
+    # Under the item cap, so only the deadline can stop it: ten times the time allowed.
+    body = b"BT /F1 12 Tf [" + b"1 " * 90_000 + b"] TJ ET"
     started = time.monotonic()
-    with pytest.raises(ContentLimit):
+    with pytest.raises(ContentLimit, match="^timeout$"):
         _blocks(body, deadline=time.monotonic() + 0.01)
     assert time.monotonic() - started < 2
 
@@ -1919,7 +1920,8 @@ def test_the_windows_composite_cue_is_kept_for_a_map_the_font_names() -> None:
     # simple font's codes up in a map written for two-byte codes, and a two-byte string
     # then shows the phrase; the composite reading the window gave is what decodes it.
     rows = b"".join(b"<%04X> <%04X>\n" % (ord(c) + 0x100, ord(c)) for c in sorted(set(PHRASE)))
-    bare = (40, 0, samples._stream(b"begincmap\n62 beginbfchar\n" + rows + b"endbfchar\nendcmap\n"))
+    head = b"begincmap\n%d beginbfchar\n" % len(set(PHRASE))
+    bare = (40, 0, samples._stream(head + rows + b"endbfchar\nendcmap\n"))
     font = (6, 0, _HELVETICA % b"/ToUnicode 40 0 R ")
     data = _font_file(_SHOWN, font, (5, 0, _TYPE0 % 9), bare)
     assert _font_ways(data) == ([(40, True), (40, False)], True)
@@ -2402,7 +2404,7 @@ def _aliased(depth: int, *, cycle: bool = False) -> bytes:
 @pytest.mark.parametrize("depth", [1, 4, pdftext.MAX_FONT_ALIASES])
 def test_a_font_named_through_bare_references_is_read(depth: int) -> None:
     # pdfminer.six and MuPDF follow /F1 10 0 R where object 10 is only 6 0 R
-    # (docs/verification/2026-12-02-pdf-font-alias.md); main gave the name no reading.
+    # (docs/verification/2026-12-02-pdf-font-alias.md). Before that the name had no reading.
     result = _read(_aliased(depth))
     assert _shown(result) and not result.unmapped
 

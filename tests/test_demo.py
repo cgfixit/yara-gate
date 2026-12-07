@@ -292,7 +292,8 @@ def test_demo_refuses_public_bind() -> None:
         raise AssertionError("public bind was accepted")
 
 
-def test_install_agent_plist_is_private(tmp_path: Path) -> None:
+def test_install_agent_plist_is_private(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("YARA_GATE_TEST_TOKEN", "PRIVATE-TOKEN-7731")
     dest = tmp_path / "com.cgfixit.yaragate.watch.plist"
     logs = tmp_path / "logs"
     write_launch_agent(dest, home=tmp_path / "gate", binary=Path("/usr/bin/true"), log_dir=logs)
@@ -317,9 +318,18 @@ def test_install_agent_plist_is_private(tmp_path: Path) -> None:
         "--home",
         str(tmp_path / "gate"),
     ]
-    text = dest.read_text(encoding="utf-8")
-    assert "PRIVATE" not in text
-    assert "AKIA" not in text
+    # These keys and no others: nothing of the caller's environment is written down.
+    assert set(payload) == {
+        "Label",
+        "ProgramArguments",
+        "RunAtLoad",
+        "KeepAlive",
+        "ThrottleInterval",
+        "ProcessType",
+        "StandardOutPath",
+        "StandardErrorPath",
+    }
+    assert "PRIVATE-TOKEN-7731" not in dest.read_text(encoding="utf-8")
 
 
 def test_demo_scan_stays_in_memory(rules_copy: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -328,6 +338,9 @@ def test_demo_scan_stays_in_memory(rules_copy: Path, monkeypatch: pytest.MonkeyP
     def no_disk(*_args: object, **_kwargs: object) -> int:
         raise AssertionError("the demo wrote pasted text to disk")
 
+    # The first scan of a ruleset writes its compiled rules to the cache, which is not the
+    # pasted text: do that before a write counts as a failure.
+    scan_request(DemoRequest(text="warm"), rules_dir=rules_copy)
     monkeypatch.setattr(Path, "write_bytes", no_disk)
     monkeypatch.setattr(Path, "write_text", no_disk)
     view = scan_request(DemoRequest(text="hello from the paste box"), rules_dir=rules_copy)

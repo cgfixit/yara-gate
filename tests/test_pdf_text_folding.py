@@ -116,6 +116,9 @@ def test_pdf_folding_stops_after_scan_deadline(
 
     monkeypatch.setattr(scanner, "folded_text", slow_fold)
     pdf = samples._glyph_pdf(tuple(("F1", f"Sl0w item {n}") for n in range(4)))
+    # Compile the rules first: on a cold cache that alone outlasts the one-second deadline,
+    # and the scan would time out before it folded anything.
+    assert scan_bytes(b"warm", name="warm.txt", rules_dir=rules_copy).incomplete_reason is None
     result = scan_bytes(pdf, name="input.pdf", rules_dir=rules_copy, timeout_s=1)
     assert result.incomplete_reason == "timeout"
     assert calls == 1

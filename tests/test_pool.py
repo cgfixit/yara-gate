@@ -23,6 +23,14 @@ _SLOW = b"plain words of an ordinary report " * 400_000
 _TIMES = {"scan_seconds", "yara_seconds"}
 
 
+def _until_scanning(pool: ScanPool) -> None:
+    """Wait until the pool's one worker is taken, which a fixed sleep only hopes for."""
+    deadline = time.monotonic() + 30
+    while not pool._idle.empty():
+        assert time.monotonic() < deadline, "the scan never started"
+        time.sleep(0.01)
+
+
 def test_an_answer_is_the_scan_bytes_record(rules_copy: Path) -> None:
     with ScanPool(rules_dir=rules_copy, workers=1) as pool:
         for policy in ("default", "agent-ingest"):
@@ -44,14 +52,14 @@ def test_a_scan_past_the_hard_deadline_is_incomplete_and_the_pool_recovers(
         assert pool.scan(_ATTACK, name="a.txt").verdict.value == "advisory"
 
 
-def test_a_full_pool_refuses_before_scanning_and_close_refuses_waiters(
+def test_a_full_pool_refuses_before_scanning_and_a_closed_pool_refuses(
     rules_copy: Path,
 ) -> None:
     pool = ScanPool(rules_dir=rules_copy, workers=1, max_pending=0)
     pool.scan(b"warm", name="w.txt")
     running = threading.Thread(target=pool.scan, args=(_SLOW * 3,), kwargs={"name": "b.txt"})
     running.start()
-    time.sleep(0.3)
+    _until_scanning(pool)
     with pytest.raises(PoolBusy):
         pool.scan(_ATTACK, name="a.txt")
     running.join()
@@ -148,7 +156,7 @@ def test_a_full_pool_refuses_without_copying_and_an_oversized_copy_is_capped(
     pool.scan(b"warm", name="w.txt")
     running = threading.Thread(target=pool.scan, args=(_SLOW * 3,), kwargs={"name": "b.txt"})
     running.start()
-    time.sleep(0.3)
+    _until_scanning(pool)
     body = memoryview(bytearray(64 << 20))
     huge = bytearray(200 << 20)
     # Each peak is measured above what was in use just before the call: the copy it made.

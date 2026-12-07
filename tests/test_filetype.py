@@ -130,7 +130,7 @@ def test_double_extension_covers_launchers_and_padding() -> None:
         assert not double_extension(Path(name)), name
 
 
-def test_extension_expectations_cover_packages_add_ins_and_text_formats(tmp_path: Path) -> None:
+def test_extension_expectations_cover_packages_add_ins_and_text_formats() -> None:
     from yara_gate.filetype import extension_kind, mismatch
     from yara_gate.samples import mini_pe
 

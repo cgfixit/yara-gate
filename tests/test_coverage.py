@@ -1,4 +1,4 @@
-"""A scan reports, per reader, how it left each unit, and that record never moves a verdict."""
+"""A scan reports, per reader, how it left each unit. Only ``agent-strict`` acts on that record."""
 
 from __future__ import annotations
 

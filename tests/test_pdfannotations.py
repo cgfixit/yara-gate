@@ -129,14 +129,13 @@ def test_annotations_never_join_each_other_or_unrelated_contents(rules_copy: Pat
     )
 
 
-def _stream_file(dictionary: bytes, body: bytes, *, tail: bytes = b"") -> bytes:
+def _stream_file(dictionary: bytes, body: bytes) -> bytes:
     return (
         b"%PDF-1.7\n1 0 obj\n"
         + dictionary
         + b"\nstream\n"
         + body
         + b"\nendstream\nendobj\n"
-        + tail
         + b"%%EOF\n"
     )
 
@@ -153,32 +152,32 @@ def _file(dictionary: bytes, body: bytes) -> bytes:
 # of an older revision. incomplete: an uncertain length must not scan clean.
 # read: the phrase is found and the scan completes. clean: no phrase, and complete.
 _BOUNDARY = (
-    ("comment-missing", "incomplete", "incomplete"),
-    ("comment-unaligned", "incomplete", "incomplete"),
-    ("literal-missing", "incomplete", "incomplete"),
-    ("literal-unaligned", "incomplete", "incomplete"),
-    ("hex-missing", "incomplete", "incomplete"),
-    ("hex-unaligned", "incomplete", "incomplete"),
-    ("fake-header-missing", "incomplete", "incomplete"),
-    ("fake-header-unaligned", "incomplete", "incomplete"),
-    ("next-object-missing-length", "incomplete", "incomplete"),
-    ("aligned-literal-lookalike", "header", "header"),
-    ("aligned-comment-lookalike", "header", "header"),
-    ("aligned-hex-lookalike", "header", "header"),
-    ("aligned-fake-header", "header", "header"),
-    ("aligned-random-binary", "read", "read"),
-    ("aligned-flate-keywords", "read", "read"),
-    ("aligned-endstreaming", "read", "read"),
-    ("benign-no-stream", "clean", "clean"),
-    ("benign-annotation", "clean", "clean"),
-    ("benign-lengthless-stream", "incomplete", "incomplete"),
-    ("benign-unaligned-length", "incomplete", "incomplete"),
-    ("later-endstream", "incomplete", "incomplete"),
-    ("later-endstream-comment-split", "incomplete", "incomplete"),
+    ("comment-missing", "incomplete"),
+    ("comment-unaligned", "incomplete"),
+    ("literal-missing", "incomplete"),
+    ("literal-unaligned", "incomplete"),
+    ("hex-missing", "incomplete"),
+    ("hex-unaligned", "incomplete"),
+    ("fake-header-missing", "incomplete"),
+    ("fake-header-unaligned", "incomplete"),
+    ("next-object-missing-length", "incomplete"),
+    ("aligned-literal-lookalike", "header"),
+    ("aligned-comment-lookalike", "header"),
+    ("aligned-hex-lookalike", "header"),
+    ("aligned-fake-header", "header"),
+    ("aligned-random-binary", "read"),
+    ("aligned-flate-keywords", "read"),
+    ("aligned-endstreaming", "read"),
+    ("benign-no-stream", "clean"),
+    ("benign-annotation", "clean"),
+    ("benign-lengthless-stream", "incomplete"),
+    ("benign-unaligned-length", "incomplete"),
+    ("later-endstream", "incomplete"),
+    ("later-endstream-comment-split", "incomplete"),
     # Digits glued to endstream are one token, not a keyword, so the landed length stands.
-    ("later-endstream-glued", "header", "header"),
-    ("aligned-prose-endstream", "incomplete", "incomplete"),
-    ("aligned-jpeg-comment-endstream", "incomplete", "incomplete"),
+    ("later-endstream-glued", "header"),
+    ("aligned-prose-endstream", "incomplete"),
+    ("aligned-jpeg-comment-endstream", "incomplete"),
 )
 
 
@@ -277,13 +276,9 @@ def _length_then(look: bytes, real: bytes) -> bytes:
     )
 
 
-@pytest.mark.parametrize(("name", "expect", "classification"), _BOUNDARY)
-def test_stream_boundary_matrix(
-    name: str, expect: str, classification: str, rules_copy: Path
-) -> None:
-    # classification is the asserted class for this fixture, not a recorded old revision.
-    assert classification == expect
-    assert classification in {"clean", "read", "incomplete", "header"}
+@pytest.mark.parametrize(("name", "expect"), _BOUNDARY)
+def test_stream_boundary_matrix(name: str, expect: str, rules_copy: Path) -> None:
+    assert expect in {"clean", "read", "incomplete", "header"}
     data = _boundary_pdf(name)
     try:
         texts = read(data)

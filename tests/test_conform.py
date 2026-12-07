@@ -159,7 +159,6 @@ def test_unreadable_manifest_is_exit_2(monkeypatch: pytest.MonkeyPatch, tmp_path
         path = tmp_path / "conformance.json"
         path.write_text(text, encoding="utf-8")
         monkeypatch.setattr(conform, "MANIFEST", path)
-        monkeypatch.setattr(conform.load_manifest, "__defaults__", (path,))
         code, records, err = run()
         assert code == 2 and records == [] and "incomplete: manifest" in err
 
@@ -339,6 +338,5 @@ def test_a_damaged_manifest_entry_is_exit_2_not_1(
     path = tmp_path / "conformance.json"
     path.write_text(json.dumps(manifest), encoding="utf-8")
     monkeypatch.setattr(conform, "MANIFEST", path)
-    monkeypatch.setattr(conform.load_manifest, "__defaults__", (path,))
     code, records, err = run()
     assert code == 2 and records == [] and "incomplete: KeyError" in err

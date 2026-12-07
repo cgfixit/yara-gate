@@ -1,5 +1,6 @@
 """The scanner's answer when YARA-X stops recording a string at its match limit."""
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -121,11 +122,14 @@ def test_every_bundled_rule_file_is_guarded(rules_copy: Path) -> None:
 
 
 def test_cached_guarded_ruleset_is_read_when_a_long_view_first_needs_it(
-    tmp_path: Path, cap_rules: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    cap_rules: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    forget_rules: Callable[[], None],
 ) -> None:
     cache = tmp_path / "cache"
     monkeypatch.setattr("yara_gate.rules._user_cache_dir", lambda: cache)
-    monkeypatch.setattr("yara_gate.rules._MEMO", {})
+    forget_rules()
     assert compile_ruleset(cap_rules)[2] is None
     reads: list[str] = []
     read = rules_module._read_guard_cache
@@ -136,7 +140,7 @@ def test_cached_guarded_ruleset_is_read_when_a_long_view_first_needs_it(
 
     monkeypatch.setattr("yara_gate.rules._read_guard_cache", counted)
     # A later process: nothing in memory, both rulesets in the cache.
-    monkeypatch.setattr("yara_gate.rules._MEMO", {})
+    forget_rules()
     short = scan_bytes(b"a" * 900_000 + b"aMARKER", name="t.txt", rules_dir=cap_rules)
     assert short.verdict is Verdict.block
     assert short.unguarded_rule_files == 0
@@ -150,16 +154,19 @@ def test_cached_guarded_ruleset_is_read_when_a_long_view_first_needs_it(
 
 
 def test_damaged_guard_cache_is_built_again_for_the_view_that_needs_it(
-    tmp_path: Path, cap_rules: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    cap_rules: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    forget_rules: Callable[[], None],
 ) -> None:
     cache = tmp_path / "cache"
     monkeypatch.setattr("yara_gate.rules._user_cache_dir", lambda: cache)
-    monkeypatch.setattr("yara_gate.rules._MEMO", {})
+    forget_rules()
     assert compile_ruleset(cap_rules)[2] is None
     (stored,) = cache.glob("*.guard*.yarc")
     whole = stored.read_bytes()
     stored.write_bytes(whole[: len(whole) // 2])
-    monkeypatch.setattr("yara_gate.rules._MEMO", {})
+    forget_rules()
     # The guard still answers: the marker lies past the first million matches of "a".
     result = scan_bytes(b"a" * 1_500_000 + b"aMARKER", name="t.txt", rules_dir=cap_rules)
     assert result.verdict is Verdict.block
