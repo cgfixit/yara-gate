@@ -92,7 +92,8 @@ a name the animation walk reads inside a value written with white space before i
 are over-reads `ac22c93` has too, and pass.
 
 After `2de6842` moved the scheme the oracle compares into the plan, a run of 32,568 documents
-(`--length 3 --fuzz 3000`) gives 0 read differently. The full plan was being run again on `2de6842` when this was written.
+(`--length 3 --fuzz 3000`) gives 0 read differently. The full plan, run again on the probe as of `2de6842`, gives the same
+counts in every family: `3273680 documents, 0 read differently, Chromium 158.0.8127.88`.
 
 ### Timing
 
