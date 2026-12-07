@@ -112,16 +112,15 @@ Declined now, accepted on `main`: **any tag inside an svg `desc`**. This reverse
 recorded on `main`: `<desc><b>Quarterly</b> sales</desc>` beside a page script is held again.
 Text, character references, a `<` before a non-letter (`a < b`), and an empty `<desc/>` are
 still read. In 1,477,415 fuzz documents, all 631 that `main` proves and the final proof declines
-hold a tag inside a `desc`. It is the one behaviour here a maintainer has to weigh, and the pull
-request says so.
+hold a tag inside a `desc`. The maintainer weighed it and kept it ([decisions](#decisions)).
 
 Read now, and recorded on `main` as a fixture that must fire: `check_added_rules.py` held
 `svg-mixed-contexts.html`, a page script after `<svg><title>Label</title><path/></svg>`, to
 `doc_svg_active`. Chromium puts that script outside the svg. The same bytes are now the fixture
 `svg-titled-icon.html` and expect no finding, and `svg-mixed-contexts.html` holds a tag inside
 the title (`<title><b>Label</b></title>`), which keeps the strict test and fires. This is the
-second recorded expectation the change reverses, in the other direction, and the pull request
-lists it. On the page sample, 38 pages would be blocked instead of 27 if a title inside an svg
+second recorded expectation the change reverses, in the other direction, and the maintainer
+kept it too. On the page sample, 38 pages would be blocked instead of 27 if a title inside an svg
 declined as it did.
 
 Still declined, as before: `foreignObject`, `math` with markup, `plaintext`, an svg tag inside a
@@ -271,7 +270,28 @@ prompt holds such joins.
 | `pytest tests/test_conform.py`, the two demo catalog tests, `tests/test_pages_build.py` | 20 and 11 passed |
 | `yara-gate selftest` | `SELFTEST PASS`, exit 0 |
 
-The broad pytest suite was left to hosted CI.
+The whole pytest suite was then run on `4f3af5f`: 1665 passed, 5 skipped. The Windows job ran in
+hosted CI only.
+
+## Decisions
+
+The pull request put three reversals of what `main` recorded to the maintainer, each with three
+options. On December 6 the maintainer kept all three as built.
+
+| Reversal | Kept | Turned down |
+| --- | --- | --- |
+| A tag inside an svg `desc` beside a page script is held again | A `desc` or `title` holds text only | A short list of paired phrasing tags (`b`, `i`, `em`, `strong`, `span`): it rests on how the tree builder reconstructs formatting elements and has no `nest` enumeration of its own. `main`'s pairing: it reads the two shapes above wrongly |
+| A second U+FEFF in a unit that opens with one is a note, so `agent-ingest` holds two mark-led files joined end to end | A mark is counted unless it opens the unit or follows a double quote | Also exempting a mark after a line break: none of the 60,000 installed files needs it, and a mark that opens a line would go unreported. The old clause: it keeps the #294 false hold and hides every later mark |
+| A page script after an svg with a text-only `title` is clean, where a fixture required a block | A text-only `title` is read | Declining on any `title` inside an svg: 38 sample pages blocked instead of 27. Reading a `title` only when it holds no `<` and no `&`: a label such as "Search & filter" declines, and a character reference does not move the end of the tag |
+
+One reason the pull request gave against the line-break exemption was wrong, and it was still on
+the page when the choice was made: it said the exemption needs a condition that reads where
+matches lie. One regex string, `/[^\x22\x0a\x0d]\xef\xbb\xbf/`, does it with no count or place
+read; run beside the hex string it left both joined files clean, still noted a mark that splits
+a word, and was no slower on three 4 MiB inputs. It also passed a mark that opens a line between
+the two halves of a phrase. The reasons in the table still hold, the pull request description
+is corrected, and the exemption stays a small change if a capture shows joined mark-led exports
+held. It was not swept over installed text.
 
 ## What this does not show
 
