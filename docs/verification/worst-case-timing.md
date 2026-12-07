@@ -1,6 +1,6 @@
 # Worst-case scan timing tripwire
 
-[`check_worst_case_timing.py`](check_worst_case_timing.py) scans 111 deterministic
+[`check_worst_case_timing.py`](check_worst_case_timing.py) scans 113 deterministic
 inert inputs of exactly 4 MiB with the real `scan_bytes` API and a disposable copy
 of bundled local rules. The CI step runs on macOS 15 (Ubuntu was dropped from the full check on November 15,
 2026), after the detection-gap probe. It has a ten-minute job-step limit, raised from five on November 15,
@@ -201,3 +201,15 @@ deadline check interrupts. On `main` the worker was killed at the watchdog, and 
 the same shape took 79 s against the 30 s deadline. With the change the input took 1.3 s. All 106 passed on Linux x86_64,
 Python 3.12.3; the slowest took 5.5 s (`pdf-font-readings-winansi.pdf`), and the scans summed
 193 s.
+
+## December 7, 2026: an entity behind other entities
+
+Two inputs were added with the change that reads an
+[entity however deep its text goes](2026-12-07-xml-entity-depth.md): a Word part with the
+deepest chain 64 entities make, used once, in 4 MiB of `a &amp; b`
+(`ooxml-xml-entity-chain.zip`, 1.6 s), and one whose text is 1.4 million references to an
+entity with no text, which the growth limit never ends (`ooxml-xml-entity-empty.zip`, 2.3 s).
+The round-by-round reader `main` had would have walked the first part once per level had it
+gone to the end of the chain: 14.5 s for 64 rounds of the same text, measured apart from the
+check. All 113 passed on Linux x86_64, Python 3.12.3, with other work running on the machine;
+the slowest took 7.2 s (`mail-nested-charset.eml`), and the scans summed 283 s.

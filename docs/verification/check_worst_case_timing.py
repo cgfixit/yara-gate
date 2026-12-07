@@ -255,6 +255,32 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
         ),
         "xml entity expansion exceeds 1MB",
     )
+    # The deepest chain 64 entities make, used once, in a part full of references the pass
+    # steps over: the chain's text is built once and the part is read once, whatever the depth.
+    chain = b'<!ENTITY e0 "x">' + b"".join(
+        b'<!ENTITY e%d "&e%d;">' % (level, level - 1) for level in range(1, 64)
+    )
+    yield (
+        "ooxml-xml-entity-chain.zip",
+        _stored(
+            "word/document.xml",
+            b"<!DOCTYPE d [" + chain + b"]><w:document><w:body><w:p><w:r><w:t>&e63;",
+            b"a &amp; b ",
+            b"</w:t></w:r></w:p></w:body></w:document>",
+        ),
+        None,
+    )
+    # References to an entity with no text: nothing grows, so the cap never ends the pass.
+    yield (
+        "ooxml-xml-entity-empty.zip",
+        _stored(
+            "word/document.xml",
+            b'<!DOCTYPE d [<!ENTITY w "">]><w:document><w:body><w:p><w:r><w:t>',
+            b"&w;",
+            b"</w:t></w:r></w:p></w:body></w:document>",
+        ),
+        None,
+    )
     # The Office readers by content. A part under no usual name whose root tag never closes:
     # the root is looked for in the first 64 KiB and then once in the whole part.
     word = b'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'

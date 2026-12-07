@@ -2681,14 +2681,14 @@ _XML_PROLOG_WINDOW = 64 * 1024
 # element was not contiguous in the part's raw bytes.
 _XML_JOIN = b"\x01"
 _MAX_XML_ENTITIES = 64
-# Entity references may nest; a parser expands them all. Eight rounds is deeper than any text
-# needs, and the growth cap ends a document written to expand without end.
-_MAX_XML_ENTITY_ROUNDS = 8
+# What every reference outside the DOCTYPE may add to a part, counted together, and the most
+# one entity's own text may expand to.
 _MAX_XML_ENTITY_GROWTH = 1024 * 1024
 
 
 class XmlEntityLimit(ContentLimit):
-    """A part declares more entities, or expands them further, than ``plain_xml`` reads."""
+    """A part declares more entities, or expands them further, than ``plain_xml`` reads, or
+    uses, where a parser would expand it, an entity whose own text leads back to it."""
 
 
 def _xml_char(match: re.Match[bytes]) -> bytes:
@@ -2718,6 +2718,108 @@ def _xml_entities(data: bytes) -> dict[bytes, bytes]:
         value = match.group(2) if match.group(2) is not None else match.group(3)
         entities[name] = _XML_CHAR_REF.sub(_xml_char, value)
     return entities
+
+
+def _xml_entity_sizes(entities: dict[bytes, bytes]) -> dict[bytes, int | None]:
+    """The length of each entity's text once every entity that text names is expanded, each
+    expansion between two join marks; ``None`` for an entity whose text names it again, at
+    any remove, or names an entity that does. No parser expands either (XML 1.0, 4.1, "No
+    Recursion").
+
+    Lengths are counted, never built, so a declaration written to expand without end costs
+    nothing here.
+    """
+    sizes: dict[bytes, int | None] = {}
+    opened: set[bytes] = set()
+
+    def size(name: bytes) -> int | None:
+        if name in sizes:
+            return sizes[name]
+        if name in opened:
+            return None
+        opened.add(name)
+        total = len(entities[name])
+        ends = True
+        for match in _XML_ENTITY_REF.finditer(entities[name]):
+            if match.group(1) not in entities:
+                continue
+            inner = size(match.group(1))
+            if inner is None:
+                ends = False
+                break
+            total += inner + 2 * len(_XML_JOIN) - len(match.group())
+        opened.discard(name)
+        sizes[name] = total if ends else None
+        return sizes[name]
+
+    for name in entities:
+        size(name)
+    return sizes
+
+
+def _xml_entity_text(name: bytes, entities: dict[bytes, bytes]) -> bytes:
+    """An entity's text with the entities it names expanded, as a parser includes it. The
+    caller has checked its size, so this ends and builds no more than that."""
+    return _XML_ENTITY_REF.sub(
+        lambda match: (
+            _XML_JOIN + _xml_entity_text(match.group(1), entities) + _XML_JOIN
+            if match.group(1) in entities
+            else match.group()
+        ),
+        entities[name],
+    )
+
+
+def _expand_xml_entities(
+    data: bytes, entities: dict[bytes, bytes], budget: Budget
+) -> tuple[bytes, set[bytes]]:
+    """``data`` with each reference to a declared entity replaced by that entity's whole text,
+    and the entities that have none (``_xml_entity_sizes``) whose references were left.
+
+    A parser expands a reference however many entities deep its text goes, so an entity the
+    part uses is built in full and the part is read once. A reference inside the DOCTYPE is
+    left alone: a declaration that is never used costs a parser nothing. A reference to an
+    entity that has no text is left too, for ``plain_xml`` to judge once it knows whether the
+    reference stands where a parser reads one.
+    """
+    sizes = _xml_entity_sizes(entities)
+    doctype = _XML_DOCTYPE.search(data, 0, _XML_PROLOG_WINDOW)
+    opens, closes = doctype.span() if doctype is not None else (0, 0)
+    marks = 2 * len(_XML_JOIN)
+    marked: dict[bytes, bytes] = {}
+    endless: set[bytes] = set()
+    # Built in place: joining a list would take a buffer record for every piece, some 80
+    # bytes for each reference in the part.
+    output = bytearray()
+    position = growth = 0
+    for count, match in enumerate(_XML_ENTITY_REF.finditer(data)):
+        if count % 4096 == 0:
+            budget.check()
+        name = match.group(1)
+        if name not in entities:
+            continue
+        at, after = match.span()
+        if opens <= at < closes:
+            continue
+        size = sizes[name]
+        if size is None:
+            endless.add(name)
+            continue
+        # A reference longer than its entity's text takes from the count, so the count alone
+        # would let a part full of those pay for one entity of any size.
+        growth += size + marks - (after - at)
+        if size > _MAX_XML_ENTITY_GROWTH or growth > _MAX_XML_ENTITY_GROWTH:
+            raise XmlEntityLimit("xml entity expansion exceeds 1MB")
+        if name not in marked:
+            budget.check()
+            marked[name] = _XML_JOIN + _xml_entity_text(name, entities) + _XML_JOIN
+        output += data[position:at]
+        output += marked[name]
+        position = after
+    if not position:
+        return data, endless
+    output += data[position:]
+    return bytes(output), endless
 
 
 def utf8_xml(data: bytes) -> bytes:
@@ -2767,33 +2869,20 @@ def plain_xml(data: bytes, budget: Budget, *, expand: bool = True) -> bytes:
     A part that uses none of these is returned as it is, which is every part an office suite
     writes. Nothing external is read: an entity with a system or public identifier has no
     literal value and stays a reference. With ``expand`` false no entity is expanded.
+
+    ``XmlEntityLimit`` is raised for a part that declares more than 64 entities, whose
+    references add more than 1 MiB together or name an entity that expands past 1 MiB, or
+    that refers, in text or in an attribute value, to an entity whose own text leads back to
+    it. The same reference in a comment, a processing instruction, or a CDATA section is one
+    no parser expands, and the part is read.
     """
     if b"<!" not in data and data.find(b"<?", 1) < 0 and not _XML_QUOTED_GT.search(data):
         return data
     budget.check()
     entities = _xml_entities(data) if expand and b"<!ENTITY" in data[:_XML_PROLOG_WINDOW] else {}
-    for _ in range(_MAX_XML_ENTITY_ROUNDS if entities else 0):
-        growth = sum(
-            len(entities[match.group(1)]) + 2 - len(match.group())
-            for match in _XML_ENTITY_REF.finditer(data)
-            if match.group(1) in entities
-        )
-        if growth > _MAX_XML_ENTITY_GROWTH:
-            raise XmlEntityLimit("xml entity expansion exceeds 1MB")
-        budget.check()
-        expanded = _XML_ENTITY_REF.sub(
-            lambda match: (
-                _XML_JOIN + entities[match.group(1)] + _XML_JOIN
-                if match.group(1) in entities
-                else match.group()
-            ),
-            data,
-        )
-        if expanded == data:
-            break
-        if len(expanded) > len(data) + _MAX_XML_ENTITY_GROWTH:
-            raise XmlEntityLimit("xml entity expansion exceeds 1MB")
-        data = expanded
+    endless: set[bytes] = set()
+    if entities:
+        data, endless = _expand_xml_entities(data, entities, budget)
     output = bytearray()
     position = 0
     for count, match in enumerate(_XML_NOISE.finditer(data)):
@@ -2814,6 +2903,14 @@ def plain_xml(data: bytes, budget: Budget, *, expand: bool = True) -> bytes:
             )
             output += _XML_JOIN
     output += data[position:]
+    if endless:
+        # What is left of the part is what a parser reads references in: a comment and a
+        # processing instruction are gone, and a CDATA section's "&" is escaped.
+        for count, match in enumerate(_XML_ENTITY_REF.finditer(output)):
+            if count % 4096 == 0:
+                budget.check()
+            if match.group(1) in endless:
+                raise XmlEntityLimit("xml entity refers to itself")
     return bytes(output)
 
 

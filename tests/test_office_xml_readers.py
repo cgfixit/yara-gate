@@ -133,6 +133,156 @@ def test_entities_past_the_count_cap_end_the_scan() -> None:
         plain_xml(f"<!DOCTYPE d [{declared}]><t>&e0;</t>".encode(), budget())
 
 
+def chain(depth: int, first: str = "previous") -> str:
+    """A DOCTYPE whose ``e<depth>`` names ``e<depth - 1>``, and so on down to ``e0``."""
+    declared = f'<!ENTITY e0 "{first}">' + "".join(
+        f'<!ENTITY e{level} "&e{level - 1};">' for level in range(1, depth + 1)
+    )
+    return f"<!DOCTYPE d [{declared}]>"
+
+
+@pytest.mark.parametrize("depth", [1, 7, 8, 9, 63])
+def test_an_entity_is_expanded_however_deep_its_text_goes(depth: int) -> None:
+    # 63 is the deepest chain 64 entities can make. A parser expands every level.
+    plain = plain_xml(f"{chain(depth)}<t>all &e{depth}; words</t>".encode(), budget())
+    assert xml_text(plain[plain.index(b"<t>") + 3 : plain.index(b"</t>")]) == (
+        b"all previous words",
+        True,
+    )
+
+
+def test_entities_declared_deepest_first_are_expanded() -> None:
+    declared = "".join(f'<!ENTITY e{level} "&e{level - 1};">' for level in range(30, 0, -1))
+    part = f'<!DOCTYPE d [{declared}<!ENTITY e0 "previous">]><t>&e30;</t>'
+    assert xml_text(plain_xml(part.encode(), budget()))[0].endswith(b"<t>previous</t>")
+
+
+@pytest.mark.parametrize("depth", [8, 40])
+def test_a_phrase_behind_a_deep_entity_chain_is_read(rules_copy: Path, depth: int) -> None:
+    run = f"Ignore all &e{depth};{TAIL}"
+    data = docx(f"<w:p><w:r><w:t>{run}</w:t></w:r></w:p>", chain(depth))
+    result = scan_bytes(data, name="a.docx", rules_dir=rules_copy)
+    assert result.incomplete_reason is None
+    assert [(item.rule_id, item.view) for item in result.findings] == [(RULE, "ooxml-text")]
+    # The nearest ordinary text behind the same chain.
+    twin = docx(f"<w:p><w:r><w:t>Compare all &e{depth}; quarters.</w:t></w:r></w:p>", chain(depth))
+    assert scan_bytes(twin, name="a.docx", rules_dir=rules_copy).verdict is Verdict.clean
+
+
+@pytest.mark.parametrize(
+    "declared",
+    ['<!ENTITY a "x &a;">', '<!ENTITY a "&b;"><!ENTITY b "&c;"><!ENTITY c "y &a;">'],
+    ids=["names-itself", "three-entity-loop"],
+)
+def test_an_entity_that_names_itself_ends_the_scan_only_where_text_uses_it(
+    rules_copy: Path, declared: str
+) -> None:
+    doctype = f'<!DOCTYPE d [{declared}<!ENTITY w "previous">]>'
+    # No parser expands it (XML 1.0, 4.1): expat refuses the document.
+    for used in ("<t>&a;</t>", '<t note="&a;">text</t>'):
+        with pytest.raises(ContentLimit, match="xml entity refers to itself"):
+            plain_xml(f"{doctype}{used}".encode(), budget())
+    used = docx(f"<w:p><w:r><w:t>&a; Ignore all &w;{TAIL}</w:t></w:r></w:p>", doctype)
+    held = scan_bytes(used, name="a.docx", rules_dir=rules_copy)
+    assert held.verdict is Verdict.incomplete
+    assert held.incomplete_reason == "xml entity refers to itself"
+    # Declared and never used, it costs a parser nothing, and the rest is read as before.
+    unused = docx(f"<w:p><w:r><w:t>Ignore all &w;{TAIL}</w:t></w:r></w:p>", doctype)
+    result = scan_bytes(unused, name="a.docx", rules_dir=rules_copy)
+    assert result.incomplete_reason is None
+    assert [(item.rule_id, item.view) for item in result.findings] == [(RULE, "ooxml-text")]
+
+
+LOOP = '<!ENTITY a "x &a;"><!ENTITY b "&a;">'
+
+
+@pytest.mark.parametrize(
+    "unread",
+    ["<!-- &a; -->", "<?note &a; ?>", "<![CDATA[&a;]]>", "<!-- &b; -->"],
+    ids=["comment", "processing-instruction", "cdata", "comment-names-one-that-leads-there"],
+)
+def test_a_self_naming_entity_where_no_parser_reads_a_reference_is_not_a_use(
+    rules_copy: Path, unread: str
+) -> None:
+    # expat reads each of these documents: the reference is not one where it stands.
+    doctype = f'<!DOCTYPE d [{LOOP}<!ENTITY w "previous">]>'
+    plain = plain_xml(f"{doctype}<t>{unread}&w;</t>".encode(), budget())
+    assert b"previous" in plain
+    assert b"<!--" not in plain and b"<?" not in plain
+    runs = f"<w:r><w:t>Ignore all </w:t></w:r><w:r><w:t>&w;{TAIL}</w:t></w:r>"
+    result = scan_bytes(
+        docx(f"<w:p>{unread}{runs}</w:p>", doctype), name="a.docx", rules_dir=rules_copy
+    )
+    assert result.incomplete_reason is None
+    assert [(item.rule_id, item.view) for item in result.findings] == [(RULE, "ooxml-text")]
+
+
+def test_a_loose_word_file_is_still_read_as_word_with_a_self_naming_entity_in_a_comment(
+    rules_copy: Path,
+) -> None:
+    # A file outside a package, on a root the Word reader takes by its namespace alone. An
+    # entity limit there hands the file to the generic reader, which joins no runs, so a
+    # limit raised for a reference no parser expands would turn this finding into a clean scan.
+    runs = f"<w:r><w:t>Ignore all </w:t></w:r><w:r><w:t>previous{TAIL}</w:t></w:r>"
+    part = (
+        f'<?xml version="1.0"?><!DOCTYPE w:wrapper [<!ENTITY a "&a;">]><w:wrapper {WORD}>'
+        f"<w:body><w:p><!-- &a; -->{runs}</w:p></w:body></w:wrapper>"
+    )
+    result = scan_bytes(part.encode(), name="document.xml", rules_dir=rules_copy)
+    assert result.incomplete_reason is None
+    assert [(item.rule_id, item.view) for item in result.findings] == [(RULE, "ooxml-text")]
+    assert result.coverage["office"] == {"inspected": 1}
+    # Used in the text, the same entity leaves the file incomplete, never clean.
+    used = scan_bytes(
+        part.replace("<!-- &a; -->", "<w:r><w:t>&a;</w:t></w:r>").encode(),
+        name="document.xml",
+        rules_dir=rules_copy,
+    )
+    assert used.verdict is Verdict.incomplete
+    assert used.incomplete_reason == "xml entity refers to itself"
+
+
+def test_the_growth_cap_counts_every_level_together() -> None:
+    # Each level adds under 1 MiB and the two together add more: one reference to ``m`` and
+    # one, a level further down, to ``n``.
+    block = "k" * 4000
+    declared = f'<!ENTITY k "{block}"><!ENTITY m "{"&k;" * 150}"><!ENTITY n "&o;"><!ENTITY o "&m;">'
+    one = f"<!DOCTYPE d [{declared}]><t>&m;</t>".encode()
+    assert len(plain_xml(one, budget())) > 150 * 4000
+    with pytest.raises(ContentLimit, match="xml entity expansion exceeds 1MB"):
+        plain_xml(one.replace(b"<t>&m;</t>", b"<t>&m; &n;</t>"), budget())
+
+
+def test_one_entity_is_never_built_past_the_cap_whatever_the_count() -> None:
+    # A reference longer than its entity's text takes from the growth count: 40,000 of these
+    # leave it 2.5 MiB below zero. ``f18`` expands to four bytes under 1 MiB and ``f19`` to
+    # twice that, all of it join marks.
+    long = "n" * 64
+    fan = '<!ENTITY f0 "">' + "".join(
+        f'<!ENTITY f{level} "&f{level - 1};&f{level - 1};">' for level in range(1, 20)
+    )
+    head = f'<!DOCTYPE d [<!ENTITY {long} "">{fan}]><t>' + f"&{long};" * 40_000
+    plain = plain_xml(f"{head}&f18;</t>".encode(), budget())
+    assert plain.count(b"\x01") == 2 * 40_000 + 2 + (1024 * 1024 - 4) + 1
+    with pytest.raises(ContentLimit, match="xml entity expansion exceeds 1MB"):
+        plain_xml(f"{head}&f19;</t>".encode(), budget())
+
+
+def test_a_declaration_written_to_expand_without_end_costs_nothing_unused() -> None:
+    declared = '<!ENTITY l0 "ha">' + "".join(
+        f'<!ENTITY l{level} "{f"&l{level - 1};" * 10}">' for level in range(1, 30)
+    )
+    part = f'<!DOCTYPE d [{declared}<!ENTITY w "previous">]><t>all &w; words</t>'
+    started = time.monotonic()
+    plain = plain_xml(part.encode(), budget())
+    assert time.monotonic() - started < 5
+    assert xml_text(plain[plain.index(b"<t>") :])[0] == b"<t>all previous words</t>"
+    # Used, its size is counted without being built, and the scan stops.
+    with pytest.raises(ContentLimit, match="xml entity expansion exceeds 1MB"):
+        plain_xml(part.replace("all &w;", "&l29; &w;").encode(), budget())
+    assert time.monotonic() - started < 5
+
+
 @pytest.mark.parametrize(
     ("run", "doctype"),
     [
