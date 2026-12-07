@@ -248,7 +248,7 @@ in any (apart from references to undeclared names, 156 and 6,481). The installed
 
 Also run: `ruff check` and `ruff format --check` over the tree, `mypy --strict src scripts`,
 `check_text_controls.py`, `check_doc_links.py`, and the six Office, OpenDocument, and
-conformance test files (365 passed).
+conformance test files (358 passed at the head, after the review).
 
 ## What was not established
 
