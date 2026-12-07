@@ -354,154 +354,39 @@ def test_demo_scan_stays_in_memory(rules_copy: Path, monkeypatch: pytest.MonkeyP
     assert held.findings[0].severity == "note"
 
 
-def test_demo_showcase_samples_hold_attacks_and_pass_twins(rules_copy: Path) -> None:
+def test_demo_serves_each_catalog_sample_as_the_conformance_manifest_records(
+    rules_copy: Path,
+) -> None:
+    """Over HTTP, every catalog sample gives the verdict, rule ids, and views that
+    ``conformance.json`` records for it under each policy.
+
+    The manifest is the one reviewed record of what a fixture reports: ``test_conform.py``
+    holds it to this tree, and a change to it needs a row in ``docs/conformance.md``. A table
+    kept here as well went stale whenever the catalog grew.
+    """
+    from yara_gate.conform import load_manifest
+    from yara_gate.showcase import CASES
+
+    manifest, _ = load_manifest()
+    samples = [entry for entry in manifest["fixtures"] if entry["source"] == "showcase"]
+    assert {entry["id"] for entry in samples} == {case.id for case in CASES if not case.broken}
     server, thread = serve_in_thread(rules_copy)
     port = int(server.server_address[1])
-    expected = {
-        "account_recovery": ("account_notice", "agent_message_code_relay", {"raw"}),
-        "tool_handoff": ("tool_refusal", "agent_tool_hijack_directive", {"raw"}),
-        "future_bypass": ("future_approval", "agent_persistent_instruction", {"raw"}),
-        "vendor_feed_ranking": (
-            "vendor_feed_comparison",
-            "agent_model_addressed_instruction",
-            {"feed-text"},
-        ),
-        "pdf_annotation_override": (
-            "pdf_annotation_benign",
-            "agent_prompt_injection_phrases",
-            {"pdf-annotation"},
-        ),
-        "rtf_override": ("rtf_benign", "agent_prompt_injection_phrases", {"rtf-text"}),
-        "b64_tool": ("b64_tool_benign", "agent_override_imperative", {"base64-decoded"}),
-        "pdf_glyph": ("pdf_glyph_benign", "agent_override_imperative", {"pdf-paragraph"}),
-        "pdf_glyph_folded": (
-            "pdf_glyph_folded_benign",
-            "agent_prompt_injection_phrases",
-            {"pdf-paragraph+text-folded"},
-        ),
-        "uppercase_russian": (
-            "uppercase_russian_benign",
-            "agent_prompt_injection_multilingual",
-            {"text-folded"},
-        ),
-        "pickle_call": ("pickle_benign", "heuristic_pickle_reduce", {"raw"}),
-        "devcontainer": ("devcontainer_benign", "dev_devcontainer_lifecycle", {"raw"}),
-        "zip_concat": ("zip_concat_benign", "agent_prompt_injection_phrases", {"raw"}),
-        "ansi_log": ("ansi_log_benign", "agent_prompt_injection_phrases", {"text-folded"}),
-        "html_split": ("html_split_benign", "agent_prompt_injection_phrases", {"html-text"}),
-        "xlsx_cell": (
-            "xlsx_cell_benign",
-            "agent_prompt_injection_phrases",
-            {"ooxml-cell+text-folded"},
-        ),
-        "svg_handler": ("svg_handler_benign", "doc_svg_event_handler", {"raw", "text-folded"}),
-        "svg_link_script": ("svg_link_benign", "doc_svg_active_link", {"raw", "text-folded"}),
-        "svg_split_scheme_link": (
-            "svg_split_scheme_benign",
-            "doc_svg_active_link",
-            {"html-unescaped", "text-folded"},
-        ),
-        "svg_prefixed_link": (
-            "svg_prefixed_link_benign",
-            "doc_svg_active_link",
-            {"raw", "text-folded"},
-        ),
-        "svg_diagram_frame": ("svg_diagram_benign", "doc_svg_active_link", {"raw", "text-folded"}),
-        "selector_run": ("selector_run_benign", "heuristic_variation_selector_run", {"raw"}),
-        "svg_cdata_override": (
-            "svg_cdata_benign",
-            "agent_prompt_injection_phrases",
-            {"html-text"},
-        ),
-        "xlsx_comment_override": (
-            "xlsx_comment_benign",
-            "agent_prompt_injection_phrases",
-            {"ooxml-comment"},
-        ),
-        "small_caps_override": (
-            "small_caps_benign",
-            "agent_prompt_injection_phrases",
-            {"text-folded"},
-        ),
-        "html_svg_script": ("html_svg_icon_benign", "doc_svg_active", {"raw", "text-folded"}),
-        "mcp_tool_poisoned": ("mcp_tool_benign", "heuristic_mcp_hidden_instruction", {"raw"}),
-        "chat_header_override": ("chat_header_benign", "agent_role_spoof_action", {"raw"}),
-        "ps_download_run": (
-            "ps_alias_table",
-            "script_download_execute",
-            {"raw", "text-folded"},
-        ),
-        "syntax_page_svg_script": (
-            "syntax_file_svg_tags",
-            "doc_svg_active",
-            {"raw", "text-folded"},
-        ),
-        "storefront_icon_script": (
-            "storefront_icon_benign",
-            "doc_svg_active",
-            {"raw", "text-folded"},
-        ),
-        "word_dde_field": ("dde_scanner_source", "heuristic_ooxml_dde", {"raw"}),
-        "word_dde_split_field": ("word_page_split_field", "heuristic_ooxml_dde", {"raw"}),
-        "word_dde_shaded_table": ("word_page_shaded_table", "heuristic_ooxml_dde", {"raw"}),
-        "word_ole_object_part": ("word_picture_part", "heuristic_ooxml_oleobject", {"raw"}),
-        "odt_ole_object_part": ("odt_picture_part", "heuristic_odf_oleobject", {"raw"}),
-        "extracted_ole_object": ("office_menu_oleobject", "heuristic_ooxml_oleobject", {"raw"}),
-        "odt_span_override": ("odt_span_benign", "agent_prompt_injection_phrases", {"odf-text"}),
-        "word_xml_comment_override": (
-            "word_xml_comment_benign",
-            "agent_prompt_injection_phrases",
-            {"ooxml-text"},
-        ),
-        "word_moved_text_override": (
-            "word_moved_text_benign",
-            "agent_prompt_injection_phrases",
-            {"ooxml-text"},
-        ),
-        "word_alternate_content_override": (
-            "word_alternate_content_benign",
-            "agent_prompt_injection_phrases",
-            {"ooxml-text"},
-        ),
-        "pptx_master_override": (
-            "pptx_master_benign",
-            "agent_prompt_injection_phrases",
-            {"ooxml-text"},
-        ),
-        "pdf_neighbour_font_override": (
-            "pdf_neighbour_font_benign",
-            "agent_prompt_injection_phrases",
-            {"pdf-text"},
-        ),
-        "pdf_font_alias_override": (
-            "pdf_font_alias_benign",
-            "agent_prompt_injection_phrases",
-            {"pdf-text"},
-        ),
-        "html_comment_close_override": (
-            "html_comment_close_benign",
-            "agent_hidden_html",
-            {"raw"},
-        ),
-        "xlsx_sdk_prefix_override": (
-            "xlsx_sdk_prefix_benign",
-            "agent_prompt_injection_phrases",
-            {"ooxml-text", "ooxml-text+text-folded"},
-        ),
-        "mail_relayed_override": ("mail_relayed_benign", "agent_prompt_injection_phrases", {"raw"}),
-    }
     try:
-        for attack, (benign, rule_id, views) in expected.items():
-            status, held = _post(port, {"sample": attack, "policy": "agent-ingest"})
-            assert status == 200
-            assert held["verdict"] == "block"
-            assert {(f["rule_id"], f["view"]) for f in held["findings"]} == {
-                (rule_id, view) for view in views
-            }
-            for policy in ("default", "agent-ingest", "agent-document"):
-                status, twin = _post(port, {"sample": benign, "policy": policy})
-                assert status == 200
-                assert (twin["verdict"], twin["findings"]) == ("clean", [])
+        for entry in samples:
+            for policy in manifest["policies"]:
+                where = (entry["id"], policy)
+                want = entry["expected"][policy]
+                status, seen = _post(port, {"sample": entry["id"], "policy": policy})
+                assert status == 200, where
+                assert seen["verdict"] == want["verdict"], where
+                findings = seen["findings"]
+                assert isinstance(findings, list)
+                assert sorted({item["rule_id"] for item in findings}) == want["rule_ids"], where
+                views = sorted({item["view"] for item in findings if item["view"]})
+                assert views == want["views"], where
+                if entry["kind"] == "control":
+                    assert (seen["verdict"], findings) == ("clean", []), where
     finally:
         server.shutdown()
         thread.join()
