@@ -67,6 +67,9 @@ SVG_NS = "http://www.w3.org/2000/svg"
 XLINK_NS = "http://www.w3.org/1999/xlink"
 # The namespaces a link family's root binds: x to XLink, y to something else.
 LINK_NS = f'xmlns:x="{XLINK_NS}" xmlns:y="urn:y"'
+# The URL schemes a link family's oracle answers 1 for: the one the rule counts. A data: or
+# vbscript: target is not the rule's subject, so the oracle is not asked about one.
+LINK_SCHEMES = ["javascript:"]
 # The element under test is the only counted element in a document: the svg that holds it is
 # left out of the names the oracle counts, so "no element" means the tag made none.
 FAMILIES: dict[str, dict[str, Any]] = {
@@ -109,6 +112,7 @@ FAMILIES: dict[str, dict[str, Any]] = {
         "open": "<p>x</p><svg><a",
         "close": '><path id="z"/></svg>',
         "kind": "link",
+        "schemes": LINK_SCHEMES,
         "handler": "href",
         "names": ["a"],
         "ext": "html",
@@ -118,6 +122,7 @@ FAMILIES: dict[str, dict[str, Any]] = {
         "open": f'<svg xmlns="{SVG_NS}" {LINK_NS}><a',
         "close": "/></svg>",
         "kind": "link",
+        "schemes": LINK_SCHEMES,
         "handler": "href",
         "names": ["a"],
         "ext": "svg",
@@ -127,6 +132,7 @@ FAMILIES: dict[str, dict[str, Any]] = {
         "open": f'<s:svg xmlns:s="{SVG_NS}" {LINK_NS}><s:a',
         "close": "/></s:svg>",
         "kind": "link",
+        "schemes": LINK_SCHEMES,
         "handler": "href",
         "names": ["a"],
         "ext": "svg",
@@ -144,7 +150,7 @@ FAMILIES: dict[str, dict[str, Any]] = {
         "ext": "html",
     },
 }
-SHARED = ("type", "open", "close", "handler", "names", "kind")
+SHARED = ("type", "open", "close", "handler", "names", "kind", "schemes")
 # What ends an element name for the HTML tokenizer; any other first character is more name.
 NAME_END = "\t\n\x0c\r />"
 

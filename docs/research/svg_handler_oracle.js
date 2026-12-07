@@ -60,7 +60,8 @@ function readHandlers([family, alphabet, length, first, count, texts]) {
         } catch (error) {
           protocol = '';
         }
-        active = protocol === 'javascript:';
+        // The plan names the schemes the rule counts. This measures a rule; it filters nothing.
+        active = family.schemes.includes(protocol);
       } else if (family.kind === 'animate') {
         active = ['to', 'from', 'values'].some((name) =>
           /javascript:/i.test((el.getAttribute(name) || '').replace(/[\t\n\r]/g, '')),
