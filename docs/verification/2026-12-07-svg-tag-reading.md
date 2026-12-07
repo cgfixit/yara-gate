@@ -70,11 +70,12 @@ prefix, so `<s:script>` under a prefix bound to the SVG namespace is an SVG scri
 
 Timing the first change found two costs that are on `main`. Each is a 4 MiB file through
 `scan_bytes` with the rules of `0d2bc8c`; the figures were taken while other jobs ran, so they
-are high, and the ratios are what to read.
+are high, and the ratios are what to read. [Timing](#timing) has the same inputs measured again
+after the change.
 
 | 4 MiB of | `0d2bc8c` | Why |
 | --- | --- | --- |
-| `set ` after `<svg>` | 30 s, **incomplete** (`deadline`) | `doc_svg_active_link`'s animation string began with an optional prefix, `<([A-Za-z][\w.-]{0,32}:)?(set\|animate)\s…`, so YARA-X searched for the word and read up to 1,024 bytes after each |
+| `set ` after `<svg>` | 30 s, **incomplete** (`timeout`) | `doc_svg_active_link`'s animation string began with an optional prefix, `<([A-Za-z][\w.-]{0,32}:)?(set\|animate)\s…`, so YARA-X searched for the word and read up to 1,024 bytes after each |
 | `x:set ` after `<svg>` | 26 s | the same string |
 | `onerror=1 ` in a page | 16 to 17 s | `doc_svg_event_handler`'s strings ran from the element name to the handler; the engine searched for the handler's name and read each tag backward |
 | `onbegin=1 ` in a page | 19 s | the same |
@@ -137,6 +138,10 @@ Held on the branch with no handler in the browser. Each is in
   case-sensitive, and the rule cannot tell which parser will read the file.
 - In an SVG document, a `script` element under a prefix bound to another vocabulary, and a
   prefixed SVG document named `.html` (block). The rules read no namespace declarations.
+- A covered start tag written inside another attribute's quoted value,
+  `<image alt="<image onerror=f()>">` (advisory, as on `0d2bc8c`). The walk starts at every
+  element name; it cannot know that one sits inside a value. The handler alone inside a value,
+  with no tag before it, is what the change cleared.
 
 Cleared on the branch, held on `0d2bc8c`: the four rows of the first table that Chromium gives
 no handler. One of them depends on which attribute a reader keeps. Chromium keeps the first of
@@ -160,7 +165,7 @@ the last would turn `onerror="" onerror="f()"` into a live handler. No such tool
 | A real full list | scratch: 1,100,000 handler names, tags, or prefixed names before one handler tag | `tokens.html`, `tags.html`, `prefixed-tokens.svg`: advisory with `doc_svg_event_handler`, `match_rescan_limit` 4,000,000 |
 | Coverage probe | `docs/research/probe_rule_coverage.py --verify` | `"passed": true`, exit 0 |
 | Precision | `docs/verification/measure_precision.py --fail-over` | exit 0, unchanged: 1, 4, 4, 4 of 328 held under default, agent-ingest, agent-document, agent-strict, all four in the documented Windows shortcut files; no rule over 2% |
-| Worst-case timing | `docs/verification/check_worst_case_timing.py` | **Pending**: running when this commit was made; the next commit on the branch records it |
+| Worst-case timing | `docs/verification/check_worst_case_timing.py` | `PASS: 119 adversarial inputs, each exactly 4 MiB`, exit 0. The six new inputs took 1.2 to 4.8 s; the slowest of the run is `pdf-encrypt-tokens.pdf` at 7.8 s |
 | Every markup file on the machine | `docs/verification/sweep_rule_changes.py --base-ref HEAD` over a copy of the 6,844 distinct `.svg`, `.html`, `.htm`, `.xhtml`, and `.xml` files under 512 KiB (4,688 SVG, 312 HTML, 1,844 XML; one is empty) | `6843 files, 0 with changed findings, 170 hits before and 170 after` |
 | Installed files | the same sweep over `/usr/share/doc`, `/usr/lib/python3.12`, `/usr/share/vim`, `/opt/node-tools/node_modules`, `/opt/google-cloud-sdk/platform`, `/opt/node24/lib`, `/usr/local/go`, `/opt/rbenv`, `--limit 60000` | **Pending**: running when this commit was made; the next commit on the branch records it |
 | Conformance | `yara-gate conform` | `CONFORM PASS: 157 fixtures, 471 checks, 0 changed verdicts, 0 changed findings`; `scripts/build_conformance.py --check`: `current: conformance.json` |
@@ -175,8 +180,27 @@ this change reads.
 
 ### Timing
 
-**Pending**: the base-against-branch table is taken after the timing check, on a quiet machine,
-and is in the next commit on the branch.
+Each input is 4 MiB through `scan_bytes` under the default policy, with the rules of `0d2bc8c`
+and of the branch, in one process per tree after a warm-up scan. A two-process sweep was running
+on the four-core container throughout, so read the pairs, not the absolute figures.
+
+| Input (`check_worst_case_timing.py`) | `0d2bc8c` | Branch |
+| --- | --- | --- |
+| `svg-handler-names.html`: `onerror=1 ` in a page | 15.77 s | 1.28 s |
+| `svg-set-words.svg`: `set ` | 29.80 s, incomplete (`timeout`) | 1.20 s |
+| `svg-prefixed-set-words.svg`: `x:set ` | 23.41 s | 1.82 s |
+| `svg-bare-name-tags.svg`: `<use ` and 2,000 names without values | 1.71 s | **4.74 s** |
+| `svg-handler-tags.svg`: `<use onerror=1 ` | 2.65 s | **4.21 s** |
+| `svg-onload-runs.svg`: `onload`, 255 spaces, `x` | 1.07 s | 1.08 s |
+| `svg-void-links.svg` | 2.54 s | 2.88 s |
+| `svg-foreign-embeds.svg` | 2.83 s | 2.76 s |
+
+Two inputs are slower. The walk reads a tag through more states than `[^<>]{0,1024}` did, and it
+reads four times as far, so a file of long tags costs 1.6 to 2.8 times what it did. A tag of
+names without values is the slowest shape found. Start tags nested inside quoted values, so
+that two or three walks read the same bytes (`<use x="<use y='<use a a a …'">`), took 1.5 to
+3.8 s against 0.8 to 1.8 s on `0d2bc8c`, less than the tag of bare names. Both slower inputs
+are in the timing check, at about half its ceiling here.
 
 ## Demo
 
@@ -234,10 +258,16 @@ Each is verified clean on `0d2bc8c` and on the branch under every policy, has an
   Chromium gives each element the `javascript:` address. The link strings were not moved to a
   walk: they find the first and last target of a tag and read the no-op target at a fixed
   distance from the match's end, which a walk changes. Six `OPEN` cases.
-- **The link rule's cost on `href=javascript: ` with no tag**: 3.1 s per MiB for the rule file
-  alone, measured under load. The whole scan stays under the ceiling
-  (`svg-void-links.svg` in the timing check is the nearest input); the string still searches for
-  `href`.
+- **The link rule is over the timing ceiling on a file of `href=javascript: ` with no tag.**
+  4 MiB of it after `<svg>` took 15.5 to 17.8 s through `scan_bytes` on `0d2bc8c` and 15.7 to
+  17.2 s on the branch, clean both times; `x:href="javascript:f()" ` took 10.7 to 12.3 s on
+  both. That is over the 10 s ceiling of `check_worst_case_timing.py` and under the 30 s scan
+  deadline, and the check has no input like it: one cannot be added while it would fail. The
+  link strings hold `href` as a literal, so the engine searches for it and reads up to 1,024
+  bytes backward from each, the cost this change removed from the handler rule. Writing the
+  element name as `<a` with no optional prefix, the split that fixed the animation string, does
+  not help: that string alone still took 6.4 s on the flood against 6.8 s, because `href` is
+  the longer literal. The fix is the walk in the bullet above.
 - **A prefixed svg inside an XHTML page.** Chromium runs `<s:svg><s:script>` in a document whose
   root is `html` when the file is read as XHTML. In a page the svg has to be found before what it
   holds counts, and the scope proof reads tags as the HTML tokenizer does. One `OPEN` case.
