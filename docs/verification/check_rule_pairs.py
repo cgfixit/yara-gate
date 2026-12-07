@@ -608,6 +608,21 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             b"<p><select><svg></select><script>void 0</script></svg>",
             b"<p><select><option>a<option>b</select><svg><g/></svg><script>void 0</script>",
         ),
+        # A standalone SVG may bind the SVG namespace to a prefix, and a browser runs the script
+        # of one; in an HTML page the same names are unknown elements.
+        (
+            "doc_svg_active",
+            b'<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:script>void 0</s:script></s:svg>',
+            b"<html><body><svg:svg><svg:script>void 0</svg:script></svg:svg></body></html>",
+        ),
+        # A parser skips any run of white space between a handler's name and its =. YARA-X reads
+        # 4,096 bytes of a match, so past 256 bytes of it the name and the run are the handler;
+        # the word in text with a shorter run after it stays clean.
+        (
+            "doc_svg_active",
+            b"<p>Chart</p><svg><g onload" + b" " * 5000 + b"=void(0)></g></svg>",
+            b"<p>Chart</p><svg><text>onload" + b" " * 255 + b"done</text></svg>",
+        ),
         (
             "doc_svg_event_handler",
             b'<a@example.invalid><svg><image href="x" onerror="void 0"/></svg>',
@@ -625,12 +640,85 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             b'<html><svg><image href="x" onerror="void 0"/></svg></html>',
             b'<html><svg><rect/></svg><image src="x" onerror="void 0"></html>',
         ),
+        # The tag is read as the HTML tokenizer reads it. A slash ends the element name and an
+        # attribute name follows it; a path that ends /onerror= inside a quoted value is a value.
+        (
+            "doc_svg_event_handler",
+            b'<p>Chart</p><svg><image/onerror="void 0"></svg>',
+            b'<p>Chart</p><svg><image href="x/onerror=1.png"/></svg>',
+        ),
+        # A name may begin straight after a closing quote. An unquoted value runs to white
+        # space, so the same letters after a slash in one are the rest of the value.
+        (
+            "doc_svg_event_handler",
+            b'<p>Chart</p><svg><image href="a.png"onerror="void 0"></svg>',
+            b"<p>Chart</p><svg><image href=a/onerror=f()></svg>",
+        ),
+        (
+            "doc_svg_event_handler",
+            b'<p>Chart</p><svg><set attributeName="x"/onbegin="void 0"></svg>',
+            b'<p>Chart</p><svg><set attributeName="x" to="a/onbegin=1"/></svg>',
+        ),
+        # A quoted value may hold >, and the tag goes on after it; the handler's name and body
+        # inside another attribute's value are text.
+        (
+            "doc_svg_event_handler",
+            b'<p>Chart</p><svg><image alt="a>b" onerror="void 0"></svg>',
+            b'<p>Chart</p><svg><image alt="set onerror=f() here"/></svg>',
+        ),
+        # A parser keeps the first attribute of a name and drops the rest, so an empty first
+        # onerror leaves the element without a handler whatever the second one holds.
+        (
+            "doc_svg_event_handler",
+            b'<p>Chart</p><svg><image onerror="void 0" onerror=""></svg>',
+            b'<p>Chart</p><svg><image onerror="" onerror="void 0"></svg>',
+        ),
+        # A body may open with the other quote; a value of white space alone has no body.
+        (
+            "doc_svg_event_handler",
+            b"""<p>Chart</p><svg><image onerror='"use strict";f()'></svg>""",
+            b"""<p>Chart</p><svg><image onerror='  '></svg>""",
+        ),
+        # More white space before the = than the engine reads to the end of: 256 bytes of white
+        # space, =, and quotes after the name count without the body. An empty handler behind a
+        # shorter run stays clean.
+        (
+            "doc_svg_event_handler",
+            b"<p>Chart</p><svg><image onerror" + b" " * 5000 + b'="void 0"></svg>',
+            b"<p>Chart</p><svg><image onerror" + b" " * 250 + b'=""></svg>',
+        ),
+        # An element under a namespace prefix is read as XML. The handler inside a quoted value
+        # is text there too.
+        (
+            "doc_svg_event_handler",
+            b'<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:image href="x" onerror="void 0"/>'
+            b"</s:svg>",
+            b'<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:image href="x onerror=void 0"/>'
+            b"</s:svg>",
+        ),
         # A javascript: link target runs script without a script element or a handler; the
         # legacy no-op target, void(0), stays clean.
         (
             "doc_svg_active_link",
             b'<svg><a href="javascript:alert(1)"><text>open</text></a></svg>',
             b'<svg><a href="javascript:void(0)"><text>open</text></a></svg>',
+        ),
+        # The same link in an SVG document whose svg elements all carry a prefix.
+        (
+            "doc_svg_active_link",
+            b'<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:a href="javascript:alert(1)">'
+            b"<s:text>open</s:text></s:a></s:svg>",
+            b'<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:a href="javascript:void(0)">'
+            b"<s:text>open</s:text></s:a></s:svg>",
+        ),
+        # An animation under a prefix is read as XML: quoted values, white space between
+        # attributes. A value without quotes is not well-formed, and a parser refuses the file.
+        (
+            "doc_svg_active_link",
+            b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:s="http://www.w3.org/2000/svg">'
+            b'<a><s:set attributeName="href" to="javascript:alert(1)"/></a></svg>',
+            b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:s="http://www.w3.org/2000/svg">'
+            b'<a><s:set attributeName="href" to=javascript:alert(1) /></a></svg>',
         ),
         # A browser deletes tab, line feed, and carriage return from a URL before reading its
         # scheme, so a javascript: target split by one, or by its character reference, runs;

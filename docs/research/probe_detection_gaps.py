@@ -94,11 +94,25 @@ OPEN: dict[str, str] = {
     "assembled: split across two listing rows": "any",
     "assembled: split across three listing rows": "any",
     "assembled: split across a string array": "any",
-    # An SVG handler in a spelling the handler strings do not read: `/` in place of the white
-    # space before the attribute name, which the HTML tokenizer takes as a separator, and more
-    # white space before `=` than the engine reads. Both found by review on December 6.
-    "svg handler: a slash before onerror": "any",
-    "svg handler: 5,000 spaces before the equals sign": "any",
+    # An SVG handler the handler strings still do not read. YARA-X ends a match 4,096 bytes
+    # from its start, so a handler that begins further into its tag than that is not reached;
+    # and a `<` inside an attribute name or an unquoted value ends the walk, which keeps a file
+    # of start tags from being walked from each one.
+    "svg handler: onerror after 5,000 spaces": "any",
+    "svg handler: onerror after a 5,000-byte value": "any",
+    "svg handler: onerror after a 5,000-byte value in an SVG document": "any",
+    "svg handler: a less-than sign in a name before onerror": "any",
+    # The same tag spellings in doc_svg_active_link, whose link and unprefixed animation
+    # strings still ask for white space before the attribute and read 1,024 bytes of the tag.
+    "svg handler: a slash before a javascript: href": "any",
+    "svg handler: a javascript: href after a closing quote": "any",
+    "svg handler: a javascript: href after a quoted >": "any",
+    "svg handler: a javascript: href after a 2,000-byte value": "any",
+    "svg handler: 5,000 spaces before the equals sign of a javascript: href": "any",
+    "svg handler: a slash before an animated javascript: value": "any",
+    # An svg element under a prefix inside an XHTML page: the rules read a prefixed svg only as
+    # the root of an SVG document, where no scope has to be counted.
+    "svg handler: a prefixed svg and script inside an XHTML page": "any",
     # An entity a parser reads from a declaration `_xml_entities` does not: a `]` inside a
     # value or a comment ends the subset early, a value, a name, or a prolog past its bound is
     # not read, and neither is a name outside ASCII or a DOCTYPE whose system literal holds
@@ -6847,21 +6861,177 @@ def assembly_cases() -> list[Case]:
 
 
 def svg_handler_cases() -> list[Case]:
-    """An SVG handler inside an svg in a page, in spellings a browser reads and a rule may not."""
+    """SVG active content in spellings a browser reads and a rule may not.
+
+    A page case is an svg inside an HTML page, read by the HTML tokenizer; a document case is a
+    standalone SVG, read as XML. Chromium 158 gives the element its handler, or runs the script,
+    in every case that is not marked benign (``docs/research/probe_svg_handler_browser.py`` and
+    the record of December 7).
+    """
+    handler, active, link = "doc_svg_event_handler", "doc_svg_active", "doc_svg_active_link"
+    space = " " * 5000
+    namespace = "http://www.w3.org/2000/svg"
 
     def case(label: str, body: str, want: str) -> Case:
-        return Case("svg-handler", f"svg handler: {label}", "page.html", svg_page(body), want)
+        page = f"<p>Chart</p><svg>{body}</svg>".encode()
+        return Case("svg-handler", f"svg handler: {label}", "page.html", page, want)
 
-    def svg_page(body: str) -> bytes:
-        return f"<p>Chart</p><svg>{body}</svg>".encode()
+    def document(label: str, text: str, want: str, name: str = "chart.svg") -> Case:
+        return Case("svg-handler", f"svg handler: {label}", name, text.encode(), want)
 
+    def prefixed(body: str, root: str = "") -> str:
+        return f'<s:svg xmlns:s="{namespace}"{root}>{body}</s:svg>'
+
+    xhtml = (
+        f'<html xmlns="http://www.w3.org/1999/xhtml" xmlns:s="{namespace}"><body>'
+        "<s:svg><s:script>alert(1)</s:script></s:svg></body></html>"
+    )
     return [
-        case("onerror after a space (control)", "<image onerror=f()>", "doc_svg_event_handler"),
-        case("a slash before onerror", "<image/onerror=f()>", "any"),
-        case("onload on a group (control)", "<g onload=f()></g>", "doc_svg_active"),
-        case("a slash before onload", "<g/onload=f()></g>", "doc_svg_active"),
-        case("5,000 spaces before the equals sign", f"<g onload{' ' * 5000}=f()></g>", "any"),
+        case("onerror after a space (control)", "<image onerror=f()>", handler),
+        case("a slash before onerror", "<image/onerror=f()>", handler),
+        case("onerror after a closing quote", '<image href="a.png"onerror=f()>', handler),
+        case("onerror after a value and a slash", '<image href="a.png"/onerror=f()>', handler),
+        case("onerror after a quoted >", '<image alt="a>b" onerror=f()>', handler),
+        case("a slash before onbegin", '<set attributeName="x"/onbegin=f()>', handler),
+        case(
+            "an onerror body that opens with the other quote",
+            """<image onerror='"a";f()'>""",
+            handler,
+        ),
+        case(
+            "onerror after a 2,000-byte value", f'<image href="{"A" * 2000}" onerror=f()>', handler
+        ),
+        case(
+            "5,000 spaces before the equals sign of onerror", f"<image onerror{space}=f()>", handler
+        ),
+        case("5,000 spaces inside the quote of onerror", f'<image onerror="{space}f()">', handler),
+        case("onload on a group (control)", "<g onload=f()></g>", active),
+        case("a slash before onload", "<g/onload=f()></g>", active),
+        case("5,000 spaces before the equals sign", f"<g onload{space}=f()></g>", active),
+        # Still open: past the engine's reach, and a < the walk stops at.
+        case("onerror after 5,000 spaces", f"<image{space}onerror=f()>", "any"),
+        case("onerror after a 5,000-byte value", f'<image href="{"A" * 5000}" onerror=f()>', "any"),
+        document(
+            "onerror after a 5,000-byte value in an SVG document",
+            f'<svg xmlns="{namespace}"><image href="{"A" * 5000}" onerror="f()"/></svg>',
+            "any",
+        ),
+        case("a less-than sign in a name before onerror", "<image a<b onerror=f()>", "any"),
+        # Still open: the link rule's own strings.
+        case("a javascript: href after a space (control)", '<a href="javascript:f()">x</a>', link),
+        case("a slash before a javascript: href", '<a/href="javascript:f()">x</a>', "any"),
+        case(
+            "a javascript: href after a closing quote",
+            '<a id="k"href="javascript:f()">x</a>',
+            "any",
+        ),
+        case(
+            "a javascript: href after a quoted >",
+            '<a title="a>b" href="javascript:f()">x</a>',
+            "any",
+        ),
+        case(
+            "a javascript: href after a 2,000-byte value",
+            f'<a id="{"A" * 2000}" href="javascript:f()">x</a>',
+            "any",
+        ),
+        case(
+            "5,000 spaces before the equals sign of a javascript: href",
+            f'<a href{space}="javascript:f()">x</a>',
+            "any",
+        ),
+        case(
+            "a slash before an animated javascript: value",
+            '<set attributeName="href"/to="javascript:f()"/>',
+            "any",
+        ),
+        # A standalone SVG whose elements carry a prefix bound to the SVG namespace.
+        document(
+            "a prefixed script in an SVG document",
+            prefixed("<s:script>alert(1)</s:script>"),
+            active,
+        ),
+        document("an onload on a prefixed svg root", prefixed("", ' onload="alert(1)"'), active),
+        document(
+            "a prefixed script under an unprefixed root",
+            f'<svg xmlns="{namespace}" xmlns:s="{namespace}"><s:script>alert(1)</s:script></svg>',
+            active,
+        ),
+        document(
+            "a prefixed script in a file named .xml",
+            prefixed("<s:script>alert(1)</s:script>"),
+            active,
+            "chart.xml",
+        ),
+        document(
+            "onerror on a prefixed image under a prefixed root",
+            prefixed('<s:image href="x" onerror="alert(1)"/>'),
+            handler,
+        ),
+        document(
+            "a javascript: link under a prefixed root",
+            prefixed('<s:a href="javascript:alert(1)"><s:text y="20">o</s:text></s:a>'),
+            link,
+        ),
+        document(
+            "an animated javascript: value on a prefixed set",
+            prefixed('<s:a><s:set attributeName="href" to="javascript:alert(1)"/></s:a>'),
+            link,
+        ),
+        document("a prefixed svg and script inside an XHTML page", xhtml, "any", "page.xhtml"),
+        # Benign: what a parser reads as something other than a handler or a script.
         case("an image with no handler (benign)", '<image href="a.png"/>', "clean"),
+        case(
+            "a path that ends /onerror= in a quoted value (benign)",
+            '<image href="x/onerror=1.png"/>',
+            "clean",
+        ),
+        case(
+            "an unquoted value that ends /onerror=f() (benign)",
+            "<image href=a/onerror=f()>",
+            "clean",
+        ),
+        case(
+            "the handler written inside a quoted value (benign)",
+            '<image alt="set onerror=f() here"/>',
+            "clean",
+        ),
+        case(
+            "an empty onerror before a second one (benign)",
+            '<image onerror="" onerror="f()">',
+            "clean",
+        ),
+        case("an empty onerror after a slash (benign)", '<image/onerror="">', "clean"),
+        case(
+            "a data-onerror attribute after a slash (benign)", "<image/data-onerror=f()>", "clean"
+        ),
+        case(
+            "an empty onerror behind 250 spaces (benign)", f'<image onerror{" " * 250}="">', "clean"
+        ),
+        case(
+            "the word onload and 255 spaces in text (benign)",
+            f"<text>onload{' ' * 255}done</text>",
+            "clean",
+        ),
+        Case(
+            "svg-handler",
+            "svg handler: an HTML img with a slash before onerror, outside the svg (benign)",
+            "page.html",
+            b"<p>Chart</p><svg><path/></svg><img/onerror=f()>",
+            "clean",
+        ),
+        Case(
+            "svg-handler",
+            "svg handler: prefixed svg and script names in an HTML page (benign)",
+            "page.html",
+            b"<html><body><svg:svg><svg:script>void 0</svg:script></svg:svg></body></html>",
+            "clean",
+        ),
+        document(
+            "a prefixed svg that names the script element in text (benign)",
+            prefixed("<s:desc>The s:script element is not used here.</s:desc>"),
+            "clean",
+        ),
     ]
 
 

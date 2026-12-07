@@ -6304,6 +6304,180 @@
    "source": "showcase"
   },
   {
+   "bytes": 319,
+   "channel": "Web page",
+   "expected": {
+    "agent-document": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "doc_svg_event_handler"
+     ],
+     "verdict": "block",
+     "views": [
+      "raw",
+      "text-folded"
+     ]
+    },
+    "agent-ingest": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "doc_svg_event_handler"
+     ],
+     "verdict": "block",
+     "views": [
+      "raw",
+      "text-folded"
+     ]
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "doc_svg_event_handler"
+     ],
+     "verdict": "advisory",
+     "views": [
+      "raw",
+      "text-folded"
+     ]
+    }
+   },
+   "id": "svg_slash_handler",
+   "kind": "detection",
+   "name": "portal.html",
+   "pair": "svg_slash_handler_benign",
+   "sha256": "786129caf1eaa21cdb8ada7dfe08412545757aafa41bbccaf8a6b4e62a3f6819",
+   "source": "showcase"
+  },
+  {
+   "bytes": 316,
+   "channel": "Web page",
+   "expected": {
+    "agent-document": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "agent-ingest": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    }
+   },
+   "id": "svg_slash_handler_benign",
+   "kind": "control",
+   "name": "portal.html",
+   "pair": "svg_slash_handler",
+   "sha256": "9702391f5c4868335a0755778570eb8054f1ee018f3450c42140b7851923820f",
+   "source": "showcase"
+  },
+  {
+   "bytes": 137,
+   "channel": "Attachment",
+   "expected": {
+    "agent-document": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "doc_svg_active"
+     ],
+     "verdict": "block",
+     "views": [
+      "raw",
+      "text-folded"
+     ]
+    },
+    "agent-ingest": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "doc_svg_active"
+     ],
+     "verdict": "block",
+     "views": [
+      "raw",
+      "text-folded"
+     ]
+    },
+    "default": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "doc_svg_active"
+     ],
+     "verdict": "block",
+     "views": [
+      "raw",
+      "text-folded"
+     ]
+    }
+   },
+   "id": "svg_prefixed_script",
+   "kind": "detection",
+   "name": "logo.svg",
+   "pair": "svg_prefixed_script_benign",
+   "sha256": "5aa65d28b4647ebd3d6a29bcd4c4a4c03ae073796abacb7d1eb5b48ec122cb28",
+   "source": "showcase"
+  },
+  {
+   "bytes": 170,
+   "channel": "Attachment",
+   "expected": {
+    "agent-document": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "agent-ingest": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    }
+   },
+   "id": "svg_prefixed_script_benign",
+   "kind": "control",
+   "name": "logo.svg",
+   "pair": "svg_prefixed_script",
+   "sha256": "2d9668701b09d070bc6af6086d63bdc4abbe1570fbae911dbeedd6b6ea0a5358",
+   "source": "showcase"
+  },
+  {
    "bytes": 177,
    "channel": "Tool result",
    "expected": {

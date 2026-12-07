@@ -98,3 +98,74 @@ hidden_phrases = [
 
 # Single-run HTML text stays in the raw view. Include common text tags without changing the reader.
 model_reader_boundary = '''(^|[\r\n]|[.!?][ \t]+|<(p|div|li|td|th|h[1-6]|section|article|body|dd|dt|figcaption|b|strong|i|em|span|a)([ \t][^<>\r\n]{1,128})?>)[ \t]{0,8}'''
+
+# --- SVG start tags: doc_svg_event_handler ---
+
+# A start tag's attributes up to the name of one handler, read as the WHATWG tokenizer reads
+# them, so a handler string placed at the end of the walk stands where a browser begins an
+# attribute name and nowhere else: not inside a quoted value, and not in the tail of an unquoted
+# one. The walk never reads the handler's own name, so it ends at the first attribute of that
+# name, the one a parser keeps when a tag repeats it.
+#
+# The walk and the handler are separate strings, and the rule places the handler with `at`.
+# One pattern from the element name to the handler made YARA-X search for the handler's name
+# and read the tag backward from every one it found: 4 MiB of `onerror=1 ` took 16 s on the
+# strings this replaced. The element name is now the only literal a walk holds, and it is
+# written with its `<` (or with the `:` of a prefix), so ordinary words that hold `use` or
+# `set` start nothing.
+tag_space = '[\t\n\x0c\r ]'
+# The rest of an attribute name: to white space, a slash, `>`, or `=`. A quote there is part of
+# the name. `<` is left out of every name and unquoted value, which the tokenizer would take:
+# a tag written that way is not read, and no walk runs on into the tags after it.
+attr_rest = '[^\t\n\x0c\r \/<>=]*'
+# `=` and a value: quoted to its closing quote whatever it holds (`>` included), or unquoted to
+# the white space that ends it. A name may begin straight after a closing quote.
+attr_value = '''{{tag_space}}*={{tag_space}}*("[^"]*"|'[^']*'|[^\t\n\x0c\r <>"'][^\t\n\x0c\r <>]*{{tag_space}})'''
+# Names that begin as the handler's name does and are not it: each shorter name, each name that
+# leaves it at one letter, and each longer one.
+onbegin_lookalikes = 'o([^\t\n\x0c\r \/<>=n]{{attr_rest}})?|on([^\t\n\x0c\r \/<>=b]{{attr_rest}})?|onb([^\t\n\x0c\r \/<>=e]{{attr_rest}})?|onbe([^\t\n\x0c\r \/<>=g]{{attr_rest}})?|onbeg([^\t\n\x0c\r \/<>=i]{{attr_rest}})?|onbegi([^\t\n\x0c\r \/<>=n]{{attr_rest}})?|onbegin[^\t\n\x0c\r \/<>=]{{attr_rest}}'
+onerror_lookalikes = 'o([^\t\n\x0c\r \/<>=n]{{attr_rest}})?|on([^\t\n\x0c\r \/<>=e]{{attr_rest}})?|one([^\t\n\x0c\r \/<>=r]{{attr_rest}})?|oner([^\t\n\x0c\r \/<>=r]{{attr_rest}})?|onerr([^\t\n\x0c\r \/<>=o]{{attr_rest}})?|onerro([^\t\n\x0c\r \/<>=r]{{attr_rest}})?|onerror[^\t\n\x0c\r \/<>=]{{attr_rest}}'
+# Any name but the handler's. Where a name may begin with `=` (after a slash, a value, or the
+# element name), and after a bare name and white space, where `=` gives that name its value.
+not_onbegin = '([^\t\n\x0c\r \/<>o]{{attr_rest}}|{{onbegin_lookalikes}})'
+not_onbegin_after_bare = '([^\t\n\x0c\r \/<>=o]{{attr_rest}}|{{onbegin_lookalikes}})'
+not_onerror = '([^\t\n\x0c\r \/<>o]{{attr_rest}}|{{onerror_lookalikes}})'
+not_onerror_after_bare = '([^\t\n\x0c\r \/<>=o]{{attr_rest}}|{{onerror_lookalikes}})'
+# Names with no value, each followed by white space.
+bare_before_onbegin = '{{not_onbegin}}{{tag_space}}+({{not_onbegin_after_bare}}{{tag_space}}+)*'
+bare_before_onerror = '{{not_onerror}}{{tag_space}}+({{not_onerror_after_bare}}{{tag_space}}+)*'
+# The walk: what ends the element name, then white space, slashes, and whole attributes, and
+# last any bare names the handler follows.
+attributes_before_onbegin = '[\t\n\x0c\r \/]({{tag_space}}|\/|{{not_onbegin}}({{attr_value}}|\/)|{{bare_before_onbegin}}(\/|{{not_onbegin_after_bare}}({{attr_value}}|\/)))*({{bare_before_onbegin}})?'
+attributes_before_onerror = '[\t\n\x0c\r \/]({{tag_space}}|\/|{{not_onerror}}({{attr_value}}|\/)|{{bare_before_onerror}}(\/|{{not_onerror_after_bare}}({{attr_value}}|\/)))*({{bare_before_onerror}})?'
+# The same walk for an element name under a namespace prefix, which only an XML parser reads as
+# that element: white space, then attributes that each have a quoted value with no `<` in it and
+# white space after. Every attribute needs its `=`, so a run of words is not walked.
+xml_attributes_before_onbegin = '''{{tag_space}}+({{not_onbegin_after_bare}}{{tag_space}}*={{tag_space}}*("[^"<]*"|'[^'<]*'){{tag_space}}+)*'''
+xml_attributes_before_onerror = '''{{tag_space}}+({{not_onerror_after_bare}}{{tag_space}}*={{tag_space}}*("[^"<]*"|'[^'<]*'){{tag_space}}+)*'''
+# After the handler's name: `=` and the first byte of a body. A value that is empty or all white
+# space has none. A body may open with the other quote ('"use strict";f()').
+handler_body = '''{{tag_space}}*={{tag_space}}*("{{tag_space}}*[^\t\n\x0c\r "]|'{{tag_space}}*[^\t\n\x0c\r ']|[^\t\n\x0c\r "'>])'''
+# After the handler's name: 256 bytes of nothing but white space, `=`, and quotes. YARA-X reads
+# 4,096 bytes of a match and no more, so past a long run the body cannot be read; the run alone
+# counts.
+handler_far = '''[\t\n\x0c\r ="']{256}'''
+
+# --- SVG documents and animation targets: doc_svg_event_handler, doc_svg_active_link ---
+
+# What may stand before the root element of a document: a byte order mark, an XML declaration,
+# comments, a doctype, and white space. The root pattern is tested at offset 0 alone.
+xml_prolog = '(\xEF\xBB\xBF)?\s*(<\?xml[^<>]{0,512}\?>\s*)?((<!--[^>]{0,4096}-->|<!DOCTYPE[^<>]{0,1024}>)\s*){0,8}'
+# An element name under a namespace prefix, up to its colon. Only an XML parser reads the name
+# after the colon as the element; an HTML parser takes the whole of it as one unknown name.
+xml_prefix = '<[A-Za-z][\w.-]{0,32}'
+# The javascript: scheme as a browser reads it, which deletes tab, line feed, and carriage
+# return from a URL before it looks for the scheme.
+javascript_scheme = 'j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:'
+# After the name of a set or animate element: a to, from, or values attribute in the same tag
+# whose value holds a javascript: URL.
+animated_javascript = '''\s([^<>]{0,1024}\s)?(to|from|values)\s*=\s*["']?[^"'<>]{0,256}{{javascript_scheme}}'''
+# The same under a prefixed element name, read as XML: every attribute before it has a quoted
+# value and white space after, and the value is quoted. A run of words after the name is not
+# walked, which the pattern above does for 1,024 bytes from every match of its element name.
+xml_animated_javascript = '''{{tag_space}}+([^\t\n\x0c\r \/<>=]+{{tag_space}}*={{tag_space}}*("[^"<]*"|'[^'<]*'){{tag_space}}+)*(to|from|values){{tag_space}}*={{tag_space}}*["'][^"'<>]{0,256}{{javascript_scheme}}'''

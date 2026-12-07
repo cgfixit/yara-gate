@@ -47,6 +47,12 @@ VERDICTS = {
     "hidden-cue-phrases.html": "advisory",
     "comment-phrases.html": "advisory",
     "svg-foreign-embeds.svg": "advisory",
+    "svg-handler-names.html": "clean",
+    "svg-set-words.svg": "clean",
+    "svg-prefixed-set-words.svg": "clean",
+    "svg-bare-name-tags.svg": "clean",
+    "svg-handler-tags.svg": "advisory",
+    "svg-onload-runs.svg": "clean",
     "library-urls.library-ms": "block",
     "text-stray-joiners.txt": "advisory",
     # One base64 run of 4 MiB, which is agent_base64_blob whatever its segments decode to.
@@ -186,6 +192,22 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
     # Every link a no-op: doc_svg_active_link counted the svg tags before each link before it
     # read the no-op target, 10 to 14 s on 4 MiB through the scanner.
     yield "svg-void-links.svg", _filled(b"<svg>", b'<a href="javascript:void(0)">'), None
+    # A handler's name on its own, with no tag before it. One pattern ran from the element name
+    # to the handler with the name's prefix optional, so YARA-X searched for the handler and
+    # read 1,024 bytes backward from each: 16 to 19 s on 4 MiB. The tag and the handler are
+    # separate strings now (2026-12-07-svg-tag-reading.md).
+    yield "svg-handler-names.html", _filled(b"<p>x</p><svg>", b"onerror=1 "), None
+    # The word an element is named for, with no tag: the animation string searched for the word
+    # and read 1,024 bytes after each. The bare word reached the 30 s deadline, and under a
+    # prefix it took 26 s.
+    yield "svg-set-words.svg", _filled(b"<svg>", b"set "), None
+    yield "svg-prefixed-set-words.svg", _filled(b"<svg>", b"x:set "), None
+    # Start tags the walk reads to the engine's limit: names without values, which it reads
+    # through the most states, and a handler on every tag, which the condition places.
+    yield "svg-bare-name-tags.svg", _filled(b"<svg>", b"<use " + b"a " * 2000), None
+    yield "svg-handler-tags.svg", _filled(b"<svg>", b"<use onerror=1 "), None
+    # The word and a run of white space one byte short of what counts without its =.
+    yield "svg-onload-runs.svg", _filled(b"<svg>", b"onload" + b" " * 255 + b"x"), None
     yield "library-urls.library-ms", _filled(b"", b"<libraryDescription <url>\\\\h\\s "), None
     prefix, suffix = b"%PDF-1.7\n<< /Type /Annot /Contents <", b"> >>\n%%EOF\n"
     count, rest = divmod(SIZE - len(prefix) - len(suffix), 2)
