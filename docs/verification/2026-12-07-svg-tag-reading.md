@@ -152,7 +152,7 @@ the last would turn `onerror="" onerror="f()"` into a live handler. No such tool
 
 | Check | Command | Result |
 | --- | --- | --- |
-| The inputs above | scratch probe over both rule trees | the tables above; 51 spellings, 3 policies each |
+| The inputs above | scratch probe over both rule trees, and `DOMParser` in Chromium for each page row | the tables above; 54 spellings, 3 policies each |
 | Tag walk against the browser | `docs/research/probe_svg_handler_browser.py write OUT --length 6 --xml-length 6 --fuzz 400000`, `node docs/research/svg_handler_oracle.js OUT`, `… compare OUT` | `6096634 documents, 0 read differently, Chromium 158.0.8127.88`, exit 0. In a page: 2,347,953 `onerror` tags and 2,347,933 `onbegin` tags agree, 1,548 are cut by the end of the document, and 11 are known cases. Under a prefix: 698,557 and 698,582 agree, 2,047 are in a document the XML parser refuses for something outside the tag, and 3 are known cases. The oracle's self-check passed: no handler ran, and a malformed document was refused |
 | The probe finds a planted error | `… compare OUT --fault slash` and `--fault inside` on a 121,585-tag plan | exit 1 for each: 19 `MISS` (the walk no longer reads `/`), 143 `WRONG` (the handler read inside a quoted value) |
 | Prefixed documents in the browser | scratch script, 11 files opened from `file://` | the second table |
@@ -166,12 +166,12 @@ the last would turn `onerror="" onerror="f()"` into a live handler. No such tool
 | Coverage probe | `docs/research/probe_rule_coverage.py --verify` | `"passed": true`, exit 0 |
 | Precision | `docs/verification/measure_precision.py --fail-over` | exit 0, unchanged: 1, 4, 4, 4 of 328 held under default, agent-ingest, agent-document, agent-strict, all four in the documented Windows shortcut files; no rule over 2% |
 | Worst-case timing | `docs/verification/check_worst_case_timing.py` | `PASS: 119 adversarial inputs, each exactly 4 MiB`, exit 0. The six new inputs took 1.2 to 4.8 s; the slowest of the run is `pdf-encrypt-tokens.pdf` at 7.8 s |
-| Every markup file on the machine | `docs/verification/sweep_rule_changes.py --base-ref HEAD` over a copy of the 6,844 distinct `.svg`, `.html`, `.htm`, `.xhtml`, and `.xml` files under 512 KiB (4,688 SVG, 312 HTML, 1,844 XML; one is empty) | `6843 files, 0 with changed findings, 170 hits before and 170 after` |
-| Installed files | the same sweep over `/usr/share/doc`, `/usr/lib/python3.12`, `/usr/share/vim`, `/opt/node-tools/node_modules`, `/opt/google-cloud-sdk/platform`, `/opt/node24/lib`, `/usr/local/go`, `/opt/rbenv`, `--limit 60000` | **Pending**: running when this commit was made; the next commit on the branch records it |
+| Every markup file on the machine | `docs/verification/sweep_rule_changes.py --base-ref HEAD` (`HEAD` was `0d2bc8c` when both sweeps ran) over a copy of the 6,844 distinct `.svg`, `.html`, `.htm`, `.xhtml`, and `.xml` files under 512 KiB (4,688 SVG, 312 HTML, 1,844 XML; one is empty) | `6843 files, 0 with changed findings, 170 hits before and 170 after` |
+| Installed files | the same sweep over `/usr/share/doc`, `/usr/lib/python3.12`, `/usr/share/vim`, `/opt/node-tools/node_modules`, `/opt/google-cloud-sdk/platform`, `/opt/node24/lib`, `/usr/local/go`, `/opt/rbenv`, `--limit 60000` | `28806 files, 0 with changed findings, 82 hits before and 82 after`: every text file under those roots, below the limit. Twelve rules hit, the same files each time; `doc_svg_active` on 5 files before and after, the two advisory SVG rules on none |
 | Conformance | `yara-gate conform` | `CONFORM PASS: 157 fixtures, 471 checks, 0 changed verdicts, 0 changed findings`; `scripts/build_conformance.py --check`: `current: conformance.json` |
 | Selftest | `yara-gate selftest` | `SELFTEST PASS` |
 | Focused tests | `pytest tests/test_conform.py tests/test_demo.py tests/test_pages_build.py tests/test_pages_deploy.py` | `54 passed` |
-| Static | `ruff check`, `ruff format --check`, `mypy --strict src scripts`, `check_text_controls.py`, `check_doc_links.py` | all pass: 371 files formatted, `Success: no issues found in 38 source files`, `text control check passed (487 files)`, `doc link check passed (1350 relative links)` |
+| Static | `ruff check`, `ruff format --check`, `mypy --strict src scripts`, `check_text_controls.py`, `check_doc_links.py` | all pass: 371 files formatted, `Success: no issues found in 38 source files`, `text control check passed (488 files)`, `doc link check passed (1352 relative links)` |
 
 The markup sweep is a thin test of these strings. Its files hold no prefixed `svg` or `script`
 element, no `set` or `animate` tag, 3 files with the word `onerror`, and 5 with `onload`. It
@@ -201,6 +201,15 @@ names without values is the slowest shape found. Start tags nested inside quoted
 that two or three walks read the same bytes (`<use x="<use y='<use a a a …'">`), took 1.5 to
 3.8 s against 0.8 to 1.8 s on `0d2bc8c`, less than the tag of bare names. Both slower inputs
 are in the timing check, at about half its ceiling here.
+
+### Hosted CI
+
+On the first pushed head, `3f8bf72` (rules, fixtures, and recordings as here), every job passed.
+`check (macos-15)`: `PASS: 119 adversarial inputs, each exactly 4 MiB`, with
+`svg-bare-name-tags.svg` at 4.85 s, `svg-handler-tags.svg` at 4.49 s, the three fixed floods at
+1.1 to 1.8 s, and the slowest input of the run at 7.04 s (`mail-quoted-parameter.eml`);
+`SELFTEST PASS`; pytest `1841 passed, 1 skipped`. `scan-only (windows-latest)`, the demo
+re-record against the committed baseline, and CodeQL passed.
 
 ## Demo
 
@@ -240,9 +249,9 @@ commit and checks it against the committed baseline.
 
 ## What stays open
 
-Each is verified clean on `0d2bc8c` and on the branch under every policy, has an `OPEN` case in
-`probe_detection_gaps.py`, and has a row in the
-[backlog](../research/detection-backlog.md).
+Each detection gap below is verified clean on `0d2bc8c` and on the branch under every policy and
+has an `OPEN` case in `probe_detection_gaps.py`. The timing item has no check. All have a row in
+the [backlog](../research/detection-backlog.md).
 
 - **A handler more than about 4,000 bytes into its tag.** `<image`, 5,000 spaces, `onerror=…`,
   or a 5,000-byte address before the handler, in a page or a standalone SVG. YARA-X ends a match
@@ -266,8 +275,9 @@ Each is verified clean on `0d2bc8c` and on the branch under every policy, has an
   link strings hold `href` as a literal, so the engine searches for it and reads up to 1,024
   bytes backward from each, the cost this change removed from the handler rule. Writing the
   element name as `<a` with no optional prefix, the split that fixed the animation string, does
-  not help: that string alone still took 6.4 s on the flood against 6.8 s, because `href` is
-  the longer literal. The fix is the walk in the bullet above.
+  not help: that string alone still took 6.4 s on the flood against 6.8 s, and nothing on a
+  flood of `<a x `, so the engine still searches for `href` (read from timing). The fix is the
+  walk in the bullet above.
 - **A prefixed svg inside an XHTML page.** Chromium runs `<s:svg><s:script>` in a document whose
   root is `html` when the file is read as XHTML. In a page the svg has to be found before what it
   holds counts, and the scope proof reads tags as the HTML tokenizer does. One `OPEN` case.
@@ -282,5 +292,6 @@ Each is verified clean on `0d2bc8c` and on the branch under every policy, has an
   timing check's 10 s ceiling is the contract; the table is a comparison.
 - The sweeps are regression checks on files already on this machine, not a false-positive rate,
   and the precision corpus is synthetic.
-- The broad pytest suite and the Windows job were not run locally; hosted CI runs them. Four
-  test files whose expectations come from the catalog, the manifest, and the recordings were.
+- The broad pytest suite and the Windows job were not run locally. Hosted CI ran them on
+  `3f8bf72` ([above](#hosted-ci)); four test files whose expectations come from the catalog, the
+  manifest, and the recordings were also run here.
