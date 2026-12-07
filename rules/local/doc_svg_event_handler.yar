@@ -85,7 +85,7 @@ rule doc_svg_active_link {
     meta:
         author = "yara-gate"
         description = "SVG link or animation whose target is a javascript: URL, or a foreignObject that embeds a frame, object, form, or refresh"
-        intent = "Advisory on an SVG that runs or loads something without a script element or an event handler: an a element whose href, xlink:href, or href under another namespace prefix is a javascript: URL (a standalone SVG may bind XLink to any prefix; one bound elsewhere, or a prefixed href in an HTML page, runs nothing and counts too), a set or animate element whose to, from, or values write one, or a foreignObject that holds an iframe, object, embed, form, or meta refresh before it closes. A browser deletes tab, line feed, and carriage return from a URL, so javascript: split by them, or by their character references, counts too. A javascript: target that is empty, a semicolon, or void(0) is the legacy no-op link and stays clean when the scheme is written whole; a split scheme counts whatever its target, as do https and fragment links, foreignObject labels written as div, span, or p (diagram exports), and an embedding element after the foreignObject has closed. Scope is the test doc_svg_event_handler uses: outside an SVG document (an svg or svgz name, or an svg root element) the element must sit inside an svg element, and markup the scope proof declines, such as a page with a foreignObject, keeps the strict test. More than 1,024 svg tags or matches keep the strict test. A set or animate element under a namespace prefix is read as XML, with quoted values and white space between attributes, and an SVG document whose svg elements all carry a prefix is read by its name or its root element"
+        intent = "Advisory on an SVG that runs or loads something without a script element or an event handler: an a element whose href, xlink:href, or href under another namespace prefix is a javascript: URL (a standalone SVG may bind XLink to any prefix; one bound elsewhere, or a prefixed href in an HTML page, runs nothing and counts too), a set or animate element whose to, from, or values write one, or a foreignObject that holds an iframe, object, embed, form, or meta refresh before it closes. A browser deletes tab, line feed, and carriage return from a URL, so javascript: split by them, or by their character references, counts too. A javascript: target that is empty, a semicolon, or void(0) is the legacy no-op link and stays clean when the scheme is written whole; a split scheme counts whatever its target, as do https and fragment links, foreignObject labels written as div, span, or p (diagram exports), and an embedding element after the foreignObject has closed. Scope is the test doc_svg_event_handler uses: outside an SVG document (an svg or svgz name, or an svg root element) the element must sit inside an svg element, and markup the scope proof declines, such as a page with a foreignObject, keeps the strict test. More than 1,024 svg tags or matches keep the strict test. A link's tag is read as an HTML parser reads it: the first unprefixed href is the one that counts, after white space, a slash, or the closing quote of another value, and after a quoted value that holds >, so an unprefixed javascript: href inside another attribute's value, or after an href that is something else, is not matched. An href under a prefix counts wherever it starts in that tag up to its unprefixed href, a quoted value included. An animation's to, from, or values is read after the same separators. An href followed by 256 or more bytes of white space, =, and quotes counts whatever follows, and one more than about 4,000 bytes into its tag is not read. A set or animate element under a namespace prefix is read as XML, with quoted values and white space between attributes, and an SVG document whose svg elements all carry a prefix is read by its name or its root element"
         severity = "advisory"
         verdict_on_match = "advisory"
         reference = "https://www.w3.org/TR/SVG2/linking.html#AElement"
@@ -94,23 +94,32 @@ rule doc_svg_active_link {
         technique = "T1566.001"
     strings:
         $svg = /<svg\b/ nocase ascii
-        // A link element (optionally namespace-prefixed) and the first and the last href in its
-        // tag that holds a javascript: URL. The href takes any prefix: a standalone SVG may bind
-        // XLink to a name other than xlink:, and the rule reads no namespace declarations. A
-        // well-formed tag has at most one of each attribute, so the two ends cover every
-        // javascript: target the tag has; the lazy string and the greedy one are separate
-        // because YARA-X does not mix them.
-        $link_first = /<([A-Za-z][\w.-]{0,32}?:)??a\s([^<>]{0,1024}?\s)??([A-Za-z][\w.-]{0,32}?:)??href\s*?=\s*?["']??\s*?j[\t\n\r]*?a[\t\n\r]*?v[\t\n\r]*?a[\t\n\r]*?s[\t\n\r]*?c[\t\n\r]*?r[\t\n\r]*?i[\t\n\r]*?p[\t\n\r]*?t[\t\n\r]*?:/ nocase ascii
-        $link_last = /<([A-Za-z][\w.-]{0,32}:)?a\s([^<>]{0,1024}\s)?([A-Za-z][\w.-]{0,32}:)?href\s*=\s*["']?\s*j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:/ nocase ascii
-        // The legacy no-op target, read from the javascript: token itself: nothing, a semicolon,
-        // or void(0), then the end of the value. A link whose javascript: starts one of these is
-        // clean, which one offset lookup tests; void with any other operand runs it.
-        $void = /javascript:(\s*(void(\s*\(\s*0\s*\)|\s+0))?\s*;?\s*["']|(void\(0\))?;?[\s\/>])/ nocase ascii
-        // An animation that writes a javascript: value, the scriptless link trigger. The
-        // element name is written with its <, and under a prefix with its colon, so that
-        // YARA-X searches for the tag: with the prefix optional it searched for the word,
-        // and a file of `set ` reached the scan deadline.
-        $animate = /(<set|<animate)\s([^<>]{0,1024}\s)?(to|from|values)\s*=\s*["']?[^"'<>]{0,256}j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:/ nocase ascii
+        // A link's start tag up to its unprefixed href, or to where the tag's attributes end.
+        // The walk (rules/templates/fragments.toml) reads the tag as the HTML tokenizer does,
+        // and for an element name under a prefix as well-formed XML. The condition places a
+        // javascript: href where a walk ends, which is the first href the tag has and the one
+        // a browser follows; and it looks for an href under a prefix in the bytes the walk
+        // read, since a standalone SVG may bind XLink to any prefix and a tag may hold several.
+        // That one is not placed at a name, so one inside another attribute's value counts.
+        $link_tag = /(<a)[\t\n\x0c\r \/]([\t\n\x0c\r ]|\/|([^\t\n\x0c\r \/<>h][^\t\n\x0c\r \/<>=]*|h([^\t\n\x0c\r \/<>=r][^\t\n\x0c\r \/<>=]*)?|hr([^\t\n\x0c\r \/<>=e][^\t\n\x0c\r \/<>=]*)?|hre([^\t\n\x0c\r \/<>=f][^\t\n\x0c\r \/<>=]*)?|href[^\t\n\x0c\r \/<>=][^\t\n\x0c\r \/<>=]*)([\t\n\x0c\r ]*=[\t\n\x0c\r ]*("[^"]*"|'[^']*'|[^\t\n\x0c\r <>"'][^\t\n\x0c\r <>]*[\t\n\x0c\r ])|\/)|([^\t\n\x0c\r \/<>h][^\t\n\x0c\r \/<>=]*|h([^\t\n\x0c\r \/<>=r][^\t\n\x0c\r \/<>=]*)?|hr([^\t\n\x0c\r \/<>=e][^\t\n\x0c\r \/<>=]*)?|hre([^\t\n\x0c\r \/<>=f][^\t\n\x0c\r \/<>=]*)?|href[^\t\n\x0c\r \/<>=][^\t\n\x0c\r \/<>=]*)[\t\n\x0c\r ]+(([^\t\n\x0c\r \/<>=h][^\t\n\x0c\r \/<>=]*|h([^\t\n\x0c\r \/<>=r][^\t\n\x0c\r \/<>=]*)?|hr([^\t\n\x0c\r \/<>=e][^\t\n\x0c\r \/<>=]*)?|hre([^\t\n\x0c\r \/<>=f][^\t\n\x0c\r \/<>=]*)?|href[^\t\n\x0c\r \/<>=][^\t\n\x0c\r \/<>=]*)[\t\n\x0c\r ]+)*(\/|([^\t\n\x0c\r \/<>=h][^\t\n\x0c\r \/<>=]*|h([^\t\n\x0c\r \/<>=r][^\t\n\x0c\r \/<>=]*)?|hr([^\t\n\x0c\r \/<>=e][^\t\n\x0c\r \/<>=]*)?|hre([^\t\n\x0c\r \/<>=f][^\t\n\x0c\r \/<>=]*)?|href[^\t\n\x0c\r \/<>=][^\t\n\x0c\r \/<>=]*)([\t\n\x0c\r ]*=[\t\n\x0c\r ]*("[^"]*"|'[^']*'|[^\t\n\x0c\r <>"'][^\t\n\x0c\r <>]*[\t\n\x0c\r ])|\/)))*(([^\t\n\x0c\r \/<>h][^\t\n\x0c\r \/<>=]*|h([^\t\n\x0c\r \/<>=r][^\t\n\x0c\r \/<>=]*)?|hr([^\t\n\x0c\r \/<>=e][^\t\n\x0c\r \/<>=]*)?|hre([^\t\n\x0c\r \/<>=f][^\t\n\x0c\r \/<>=]*)?|href[^\t\n\x0c\r \/<>=][^\t\n\x0c\r \/<>=]*)[\t\n\x0c\r ]+(([^\t\n\x0c\r \/<>=h][^\t\n\x0c\r \/<>=]*|h([^\t\n\x0c\r \/<>=r][^\t\n\x0c\r \/<>=]*)?|hr([^\t\n\x0c\r \/<>=e][^\t\n\x0c\r \/<>=]*)?|hre([^\t\n\x0c\r \/<>=f][^\t\n\x0c\r \/<>=]*)?|href[^\t\n\x0c\r \/<>=][^\t\n\x0c\r \/<>=]*)[\t\n\x0c\r ]+)*)?/ nocase ascii
+        $link_xtag = /<[A-Za-z][\w.-]{0,32}(:a)[\t\n\x0c\r ]+(([^\t\n\x0c\r \/<>=h][^\t\n\x0c\r \/<>=]*|h([^\t\n\x0c\r \/<>=r][^\t\n\x0c\r \/<>=]*)?|hr([^\t\n\x0c\r \/<>=e][^\t\n\x0c\r \/<>=]*)?|hre([^\t\n\x0c\r \/<>=f][^\t\n\x0c\r \/<>=]*)?|href[^\t\n\x0c\r \/<>=][^\t\n\x0c\r \/<>=]*)[\t\n\x0c\r ]*=[\t\n\x0c\r ]*("[^"<]*"|'[^'<]*')[\t\n\x0c\r ]+)*/ nocase ascii
+        // An href whose value is a javascript: URL; the same href with the legacy no-op target
+        // (nothing, a semicolon, or void(0), then the end of the value), which is clean when
+        // the scheme is written whole; and an href with more white space after its name, its
+        // =, or its quote than the engine reads to the end of, which counts whatever follows.
+        $href = /href[\t\n\x0c\r ]*=[\t\n\x0c\r ]*("\s*j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:|'\s*j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:|javascript:)/ nocase ascii
+        $href_noop = /href[\t\n\x0c\r ]*=[\t\n\x0c\r ]*["']?\s*javascript:(\s*(void(\s*\(\s*0\s*\)|\s+0))?\s*;?\s*["']|(void\(0\))?;?[\s\/>])/ nocase ascii
+        $href_far = /href[\t\n\x0c\r ="']{256}/ nocase ascii
+        $xhref = /[A-Za-z][\w.-]{0,32}:href[\t\n\x0c\r ]*=[\t\n\x0c\r ]*("\s*j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:|'\s*j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:|javascript:)/ nocase ascii
+        $xhref_noop = /[A-Za-z][\w.-]{0,32}:href[\t\n\x0c\r ]*=[\t\n\x0c\r ]*["']?\s*javascript:(\s*(void(\s*\(\s*0\s*\)|\s+0))?\s*;?\s*["']|(void\(0\))?;?[\s\/>])/ nocase ascii
+        $xhref_far = /[A-Za-z][\w.-]{0,32}:href[\t\n\x0c\r ="']{256}/ nocase ascii
+        // An animation that writes a javascript: value, the scriptless link trigger. The walk
+        // from the element name to the attribute is part of the string, because a tag may
+        // hold from, to, and values and any of them may be the one. The element name is
+        // written with its <, and under a prefix with its colon, so that YARA-X searches for
+        // the tag: with the prefix optional it searched for the word, and a file of `set `
+        // reached the scan deadline.
+        $animate = /(<set|<animate)[\t\n\x0c\r \/]([\t\n\x0c\r ]|\/|[^\t\n\x0c\r \/<>][^\t\n\x0c\r \/<>=]*([\t\n\x0c\r ]*=[\t\n\x0c\r ]*("[^"]*"|'[^']*'|[^\t\n\x0c\r <>"'][^\t\n\x0c\r <>]*[\t\n\x0c\r ])|[\t\n\x0c\r ]|\/))*(to|from|values)[\t\n\x0c\r ]*=[\t\n\x0c\r ]*["']?[^"'<>]{0,256}j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:/ nocase ascii
         $animate_x = /<[A-Za-z][\w.-]{0,32}(:set|:animate)[\t\n\x0c\r ]+([^\t\n\x0c\r \/<>=]+[\t\n\x0c\r ]*=[\t\n\x0c\r ]*("[^"<]*"|'[^'<]*')[\t\n\x0c\r ]+)*(to|from|values)[\t\n\x0c\r ]*=[\t\n\x0c\r ]*["'][^"'<>]{0,256}j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:/ nocase ascii
         // A foreignObject opener, and an embedding element. The condition pairs an opener with
         // an element that starts within 4,096 bytes after it and decides there, on offsets,
@@ -137,7 +146,8 @@ rule doc_svg_active_link {
                 yara_gate_ext == "svg" or yara_gate_ext == "svgz" or $root at 0 or not yara_gate_svg_scope_proven
                 // As in doc_svg_event_handler, a flood of more than 1,024 matches keeps the strict test.
                 or #svg > 1024 or #svg_end > 1024 or #svg_self > 1024
-                or #link_first > 1024 or #link_last > 1024 or #animate > 1024 or #animate_x > 1024
+                or #href > 1024 or #href_far > 1024 or #xhref > 1024 or #xhref_far > 1024
+                or #animate > 1024 or #animate_x > 1024
                 // More than 1,024 openers that each have an embedding element in reach.
                 or for 1025 i in (1..#foreign) : (
                     $embed in (@foreign[i] + !foreign[i]..@foreign[i] + !foreign[i] + 4096)
@@ -169,19 +179,33 @@ rule doc_svg_active_link {
             // A full opener or element list counts as an open foreignObject with its
             // element (docs/verification/2026-11-17-match-cap-rules.md).
             or ((#foreign >= 1000000 or #embed >= 1000000) and $foreign and $embed)
-            // A link counts unless its javascript: token, the last 11 bytes of the match,
-            // starts a no-op target. A scheme split by a tab, line feed, or carriage return
-            // is longer than 11 bytes, so it counts whatever its target: no producer splits
-            // one, and the void lookup would need the token's start.
-            or for any of ($link_first, $link_last) : (
-                for any i in (1..#) : ( not $void at (@[i] + ![i] - 11) )
+            // A link counts when its first unprefixed href is a javascript: URL that is not
+            // a no-op, or is too far from its value to read.
+            or for any of ($link_tag, $link_xtag) : ( for any i in (1..#) : (
+                $href at (@[i] + ![i]) and not $href_noop at (@[i] + ![i])
+                or $href_far at (@[i] + ![i])
+            ) )
+            // An href under a prefix counts when it starts in the bytes a walk read: the last
+            // link tag that starts before it reaches it.
+            or for any i in (1..#xhref) : (
+                not $xhref_noop at @xhref[i]
+                and (
+                    with tag = #link_tag in (0..@xhref[i]) : (
+                        tag > 0 and @link_tag[tag] + !link_tag[tag] >= @xhref[i]
+                    )
+                    or with tag = #link_xtag in (0..@xhref[i]) : (
+                        tag > 0 and @link_xtag[tag] + !link_xtag[tag] >= @xhref[i]
+                    )
+                )
             )
-            // YARA-X keeps the first 1,000,000 matches of a string and drops the rest
-            // without notice. A full link list counts as a link that is not a no-op, so a
-            // flood of void(0) links cannot hide a later javascript: target
-            // (docs/verification/2026-11-17-match-cap-rules.md). The scope test above
-            // already holds a full list through its flood guard.
-            or #link_first >= 1000000 or #link_last >= 1000000
+            or for any i in (1..#xhref_far) : (
+                with tag = #link_tag in (0..@xhref_far[i]) : (
+                    tag > 0 and @link_tag[tag] + !link_tag[tag] >= @xhref_far[i]
+                )
+                or with tag = #link_xtag in (0..@xhref_far[i]) : (
+                    tag > 0 and @link_xtag[tag] + !link_xtag[tag] >= @xhref_far[i]
+                )
+            )
         )
         or $svg and (
             // In another document the match must sit inside an svg element: more svg start tags
@@ -204,13 +228,47 @@ rule doc_svg_active_link {
                 )
                 and #svg in (0..@foreign[i]) > #svg_end in (0..@foreign[i]) + #svg_self in (0..@foreign[i] - 1)
             )
-            // The no-op test comes first: it is one offset lookup, while each count reads the
+            // The href tests come first: each is an offset lookup, while each count reads the
             // tag lists up to the link, which made a file of void(0) links cost seconds.
-            or for any of ($link_first, $link_last) : (
-                for any i in (1..#) : (
-                    not $void at (@[i] + ![i] - 11)
-                    and #svg in (0..@[i]) > #svg_end in (0..@[i]) + #svg_self in (0..@[i] - 1)
+            or for any of ($link_tag, $link_xtag) : ( for any i in (1..#) : (
+                (
+                    $href at (@[i] + ![i]) and not $href_noop at (@[i] + ![i])
+                    or $href_far at (@[i] + ![i])
                 )
+                and #svg in (0..@[i]) > #svg_end in (0..@[i]) + #svg_self in (0..@[i] - 1)
+            ) )
+            or for any i in (1..#xhref) : (
+                not $xhref_noop at @xhref[i]
+                and (
+                    with tag = #link_tag in (0..@xhref[i]) : (
+                        tag > 0 and @link_tag[tag] + !link_tag[tag] >= @xhref[i]
+                    )
+                    or with tag = #link_xtag in (0..@xhref[i]) : (
+                        tag > 0 and @link_xtag[tag] + !link_xtag[tag] >= @xhref[i]
+                    )
+                )
+                and #svg in (0..@xhref[i]) > #svg_end in (0..@xhref[i]) + #svg_self in (0..@xhref[i] - 1)
             )
+            or for any i in (1..#xhref_far) : (
+                (
+                    with tag = #link_tag in (0..@xhref_far[i]) : (
+                        tag > 0 and @link_tag[tag] + !link_tag[tag] >= @xhref_far[i]
+                    )
+                    or with tag = #link_xtag in (0..@xhref_far[i]) : (
+                        tag > 0 and @link_xtag[tag] + !link_xtag[tag] >= @xhref_far[i]
+                    )
+                )
+                and #svg in (0..@xhref_far[i]) > #svg_end in (0..@xhref_far[i]) + #svg_self in (0..@xhref_far[i] - 1)
+            )
+        )
+        // YARA-X keeps the first 1,000,000 matches of a string and drops the rest without
+        // notice. A full list of link tags counts as a tag that holds any javascript: href
+        // found, and a full list of those as an href in any link tag found, so a flood cannot
+        // hide a later link (docs/verification/2026-11-17-match-cap-rules.md).
+        or ($svg or $xsvg) and (
+            (#link_tag >= 1000000 or #link_xtag >= 1000000)
+            and ($href or $href_far or $xhref or $xhref_far)
+            or (#href >= 1000000 or #href_far >= 1000000 or #xhref >= 1000000 or #xhref_far >= 1000000)
+            and ($link_tag or $link_xtag)
         )
 }

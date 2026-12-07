@@ -51,8 +51,25 @@ function readHandlers([family, alphabet, length, first, count, texts]) {
     let seen = '0';
     for (const el of doc.getElementsByTagName('*')) {
       if (el.namespaceURI !== SVG || !names.has(el.localName.toLowerCase())) continue;
-      const value = el.getAttribute(family.handler);
-      if (value !== null && /[^\t\n\f\r ]/.test(value)) {
+      let active;
+      if (family.kind === 'link') {
+        // The href the browser resolves for the link: href, and xlink:href without one.
+        let protocol = '';
+        try {
+          protocol = new URL(el.href.baseVal, 'https://probe.invalid/').protocol;
+        } catch (error) {
+          protocol = '';
+        }
+        active = protocol === 'javascript:';
+      } else if (family.kind === 'animate') {
+        active = ['to', 'from', 'values'].some((name) =>
+          /javascript:/i.test((el.getAttribute(name) || '').replace(/[\t\n\r]/g, '')),
+        );
+      } else {
+        const value = el.getAttribute(family.handler);
+        active = value !== null && /[^\t\n\f\r ]/.test(value);
+      }
+      if (active) {
         seen = '1';
         break;
       }
