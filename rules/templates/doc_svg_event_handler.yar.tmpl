@@ -116,7 +116,7 @@ rule doc_svg_active_link {
         // written with its <, and under a prefix with its colon, so that YARA-X searches for
         // the tag: with the prefix optional it searched for the word, and a file of `set `
         // reached the scan deadline.
-        $animate = /(<set|<animate){{attributes_any}}(to|from|values){{tag_space}}*={{tag_space}}*["']?[^"'<>]{0,256}{{javascript_scheme}}/ nocase ascii
+        $animate = /(<set|<animate){{attributes_any}}(to|from|values){{tag_space}}*={{tag_space}}*{{animated_value}}/ nocase ascii
         $animate_x = /{{xml_prefix}}(:set|:animate){{xml_animated_javascript}}/ nocase ascii
         // A foreignObject opener, and an embedding element. The condition pairs an opener with
         // an element that starts within 4,096 bytes after it and decides there, on offsets,

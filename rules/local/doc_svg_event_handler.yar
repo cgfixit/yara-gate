@@ -119,7 +119,7 @@ rule doc_svg_active_link {
         // written with its <, and under a prefix with its colon, so that YARA-X searches for
         // the tag: with the prefix optional it searched for the word, and a file of `set `
         // reached the scan deadline.
-        $animate = /(<set|<animate)[\t\n\x0c\r \/]([\t\n\x0c\r ]|\/|[^\t\n\x0c\r \/<>][^\t\n\x0c\r \/<>=]*([\t\n\x0c\r ]*=[\t\n\x0c\r ]*("[^"]*"|'[^']*'|[^\t\n\x0c\r <>"'][^\t\n\x0c\r <>]*[\t\n\x0c\r ])|[\t\n\x0c\r ]|\/))*(to|from|values)[\t\n\x0c\r ]*=[\t\n\x0c\r ]*["']?[^"'<>]{0,256}j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:/ nocase ascii
+        $animate = /(<set|<animate)[\t\n\x0c\r \/]([\t\n\x0c\r ]|\/|[^\t\n\x0c\r \/<>][^\t\n\x0c\r \/<>=]*([\t\n\x0c\r ]*=[\t\n\x0c\r ]*("[^"]*"|'[^']*'|[^\t\n\x0c\r <>"'][^\t\n\x0c\r <>]*[\t\n\x0c\r ])|[\t\n\x0c\r ]|\/))*(to|from|values)[\t\n\x0c\r ]*=[\t\n\x0c\r ]*("[^"]{0,256}j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:|'[^']{0,256}j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:|([^\t\n\x0c\r <>"'][^\t\n\x0c\r <>]{0,255})?javascript:)/ nocase ascii
         $animate_x = /<[A-Za-z][\w.-]{0,32}(:set|:animate)[\t\n\x0c\r ]+([^\t\n\x0c\r \/<>=]+[\t\n\x0c\r ]*=[\t\n\x0c\r ]*("[^"<]*"|'[^'<]*')[\t\n\x0c\r ]+)*(to|from|values)[\t\n\x0c\r ]*=[\t\n\x0c\r ]*["'][^"'<>]{0,256}j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:/ nocase ascii
         // A foreignObject opener, and an embedding element. The condition pairs an opener with
         // an element that starts within 4,096 bytes after it and decides there, on offsets,

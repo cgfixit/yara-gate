@@ -176,6 +176,10 @@ javascript_scheme = 'j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]
 # space, a slash, or a value. It reads `x = "v"` as three names as well as one attribute, so a
 # name inside such a value counts; nothing a parser reads as an attribute is passed over.
 attributes_any = '[\t\n\x0c\r \/]({{tag_space}}|\/|[^\t\n\x0c\r \/<>]{{attr_rest}}({{attr_value}}|{{tag_space}}|\/))*'
+# After `=` in an animation's to, from, or values: a value that holds a javascript: URL within
+# 256 bytes. A quoted value runs to its own closing quote, whatever else it holds; an unquoted
+# one to white space or `>`, and cannot hold a split scheme.
+animated_value = '''("[^"]{0,256}{{javascript_scheme}}|'[^']{0,256}{{javascript_scheme}}|([^\t\n\x0c\r <>"'][^\t\n\x0c\r <>]{0,255})?javascript:)'''
 # After `=` in a link's href: a javascript: URL, quoted or not. An unquoted value ends at white
 # space, so only a quoted one can hold a split scheme.
 href_javascript = '''{{tag_space}}*={{tag_space}}*("\s*{{javascript_scheme}}|'\s*{{javascript_scheme}}|javascript:)'''
