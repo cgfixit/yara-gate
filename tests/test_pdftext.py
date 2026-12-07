@@ -37,9 +37,10 @@ def _shown(result: pdftext.PdfText) -> bool:
 
 
 def test_a_huge_tj_array_respects_the_deadline() -> None:
-    body = b"BT /F1 12 Tf [" + b"1 " * 400_000 + b"] TJ ET"
+    # Under the item cap, so only the deadline can stop it: ten times the time allowed.
+    body = b"BT /F1 12 Tf [" + b"1 " * 90_000 + b"] TJ ET"
     started = time.monotonic()
-    with pytest.raises(ContentLimit):
+    with pytest.raises(ContentLimit, match="^timeout$"):
         _blocks(body, deadline=time.monotonic() + 0.01)
     assert time.monotonic() - started < 2
 

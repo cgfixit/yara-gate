@@ -217,14 +217,34 @@ def _rules_snapshot(root: Path) -> list[tuple[str, int, str]]:
     return rows
 
 
-def test_scan_leaves_rules_dir_unmodified(tmp_path: Path, rules_copy: Path) -> None:
+@pytest.fixture
+def first_compile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, forget_rules: Callable[[], None]
+) -> Path:
+    """Nothing remembered and an empty cache, so the scan compiles and stores its rules.
+
+    An earlier test has usually scanned an identical rules tree. Without this the scan would
+    reuse that ruleset and write nothing at all.
+    """
+    cache = tmp_path / "rule-cache"
+    monkeypatch.setattr("yara_gate.rules._user_cache_dir", lambda: cache)
+    return cache
+
+
+def test_scan_leaves_rules_dir_unmodified(
+    tmp_path: Path, rules_copy: Path, first_compile: Path
+) -> None:
     before = _rules_snapshot(rules_copy)
     result = _scan(tmp_path, rules_copy, "notes.txt", clean_text())
     assert result.verdict is Verdict.clean
     assert _rules_snapshot(rules_copy) == before
+    # The compiled rules went to the cache directory instead.
+    assert len(list(first_compile.glob("*.yarc"))) == 2
 
 
-def test_scan_with_readonly_rules_dir(tmp_path: Path, rules_copy: Path) -> None:
+def test_scan_with_readonly_rules_dir(
+    tmp_path: Path, rules_copy: Path, first_compile: Path
+) -> None:
     for path in rules_copy.rglob("*"):
         mode = 0o555 if path.is_dir() else 0o444
         path.chmod(mode)
@@ -410,9 +430,18 @@ def test_tar_member_that_escapes_is_incomplete(tmp_path: Path, rules_copy: Path)
     assert result.incomplete_reason == "archive member escapes the archive"
 
 
-def test_archive_depth() -> None:
+def test_archive_depth(rules_copy: Path) -> None:
     assert archive_limit(nested_zip(3)) is None
     assert archive_limit(nested_zip(4)) == "archive depth exceeds 3"
+    # The scan answers the same way: three levels are read, a fourth is not.
+    read = scan_bytes(nested_zip(3), name="deep.zip", rules_dir=rules_copy)
+    assert (read.verdict, read.incomplete_reason) == (Verdict.clean, None)
+    held = scan_bytes(nested_zip(4), name="deep.zip", rules_dir=rules_copy)
+    assert (held.verdict, held.incomplete_reason) == (
+        Verdict.incomplete,
+        "archive depth exceeds 3",
+    )
+    assert exit_code(held) == 2
 
 
 def test_over_size_is_incomplete_without_reading(

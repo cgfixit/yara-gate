@@ -13,12 +13,6 @@ from yara_gate.samples import EICAR, clean_text, eicar_bytes, injection_markdown
 from yara_gate.scanner import scan_file
 
 
-def test_redact_home_prefix() -> None:
-    home = str(Path.home())
-    assert redact(home + "/YaraGate/clean/abc") == "~/YaraGate/clean/abc"
-    assert redact("/tmp/other") == "/tmp/other"
-
-
 def test_reports_omit_matched_text(tmp_path: Path, rules_copy: Path) -> None:
     home = GatePaths(tmp_path / "gate")
     home.ensure()

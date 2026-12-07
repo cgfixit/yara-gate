@@ -1,13 +1,22 @@
 import hashlib
 import os
 import stat
+import threading
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from yara_gate import quarantine
 from yara_gate.models import ScanPolicy, Verdict, exit_code
-from yara_gate.quarantine import GatePaths, _InboxHandler, drain_inbox, process_inbox_file
+from yara_gate.quarantine import (
+    GatePaths,
+    _drain,
+    _InboxHandler,
+    drain_inbox,
+    process_inbox_file,
+)
 from yara_gate.samples import (
     EICAR,
     clean_text,
@@ -42,11 +51,12 @@ def test_clean_lands_in_clean_with_reports(tmp_path: Path, rules_copy: Path) -> 
     assert exit_code(result) == 0
     assert not src.exists()
     assert slot.is_dir()
-    stored = next(slot.iterdir())
+    (stored,) = slot.iterdir()
+    assert stored.name == "notes.txt"
+    assert stored.read_bytes() == clean_text()
     assert stat.S_IMODE(stored.stat().st_mode) & 0o111 == 0
     assert (home.reports / f"{result.sha256}.sarif").is_file()
     assert (home.reports / f"{result.sha256}.json").is_file()
-    assert EICAR.decode() not in (home.reports / f"{result.sha256}.json").read_text()
 
 
 def test_block_lands_in_blocked_and_advisory_in_clean(tmp_path: Path, rules_copy: Path) -> None:
@@ -57,6 +67,11 @@ def test_block_lands_in_blocked_and_advisory_in_clean(tmp_path: Path, rules_copy
     assert blocked.verdict is Verdict.block
     assert (home.blocked / blocked.sha256).is_dir()
     assert not (home.clean / blocked.sha256).exists()
+    # The reports name the rule and never carry the bytes it matched.
+    for suffix in ("json", "sarif"):
+        report = (home.reports / f"{blocked.sha256}.{suffix}").read_text(encoding="utf-8")
+        assert "eicar" in report.lower()
+        assert EICAR.decode() not in report
 
     noted_src = home.inbox / "note.md"
     noted_src.write_bytes(injection_markdown())
@@ -224,8 +239,6 @@ def test_handler_scans_dotfiles(tmp_path: Path, rules_copy: Path) -> None:
 def test_handler_rejects_directories_without_scanning_children(
     tmp_path: Path, rules_copy: Path
 ) -> None:
-    from types import SimpleNamespace
-
     home = _home(tmp_path)
     folder = home.inbox / ".folder"
     folder.mkdir()
@@ -390,9 +403,8 @@ def test_hardlink_in_inbox_is_rejected(tmp_path: Path, rules_copy: Path) -> None
     assert marker not in _rejected_report(home, result.sha256)
 
 
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no named pipes on this platform")
 def test_fifo_in_inbox_is_rejected(tmp_path: Path, rules_copy: Path) -> None:
-    if not hasattr(os, "mkfifo"):
-        return
     home = _home(tmp_path)
     fifo = home.inbox / "pipe.fifo"
     os.mkfifo(fifo)
@@ -401,17 +413,6 @@ def test_fifo_in_inbox_is_rejected(tmp_path: Path, rules_copy: Path) -> None:
     assert exit_code(result) == 2
     assert list(home.clean.iterdir()) == []
     assert not fifo.exists()
-
-
-def test_regular_file_intake_unchanged(tmp_path: Path, rules_copy: Path) -> None:
-    home = _home(tmp_path)
-    src = home.inbox / "notes.txt"
-    src.write_bytes(clean_text())
-    result = process_inbox_file(home, src, rules_dir=rules_copy)
-    assert result.verdict is Verdict.clean
-    assert exit_code(result) == 0
-    assert (home.clean / result.sha256 / "notes.txt").read_bytes() == clean_text()
-    assert not src.exists()
 
 
 def test_dotfile_rescan_under_a_stricter_policy_leaves_clean(
@@ -430,11 +431,6 @@ def test_dotfile_rescan_under_a_stricter_policy_leaves_clean(
 
 
 def test_drain_of_settled_files_does_not_sleep_per_file(tmp_path: Path, rules_copy: Path) -> None:
-    import os
-    import time
-
-    from yara_gate.quarantine import drain_inbox
-
     home = GatePaths(tmp_path / "gate")
     home.ensure()
     old = time.time() - 10
@@ -452,12 +448,6 @@ def test_drain_of_settled_files_does_not_sleep_per_file(tmp_path: Path, rules_co
 
 
 def test_watch_pass_waits_for_a_file_still_being_written(tmp_path: Path, rules_copy: Path) -> None:
-    import hashlib
-    import threading
-    import time
-
-    from yara_gate.quarantine import _drain, _InboxHandler
-
     home = GatePaths(tmp_path / "gate")
     home.ensure()
     target = home.inbox / "slow.txt"
@@ -513,9 +503,6 @@ def test_rejection_report_failure_keeps_entry_in_inbox(
 def test_retry_finishes_pending_intake_under_original_policy(
     tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from yara_gate import quarantine
-    from yara_gate.samples import injection_markdown
-
     home = _home(tmp_path)
     source = home.inbox / "held.md"
     source.write_bytes(injection_markdown())
@@ -541,8 +528,6 @@ def test_retry_finishes_pending_intake_under_original_policy(
 def test_retry_consumes_original_left_after_pending_copy(
     tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from yara_gate import quarantine
-
     home = _home(tmp_path)
     source = home.inbox / "ordinary.txt"
     source.write_text("Ordinary release notes.\n", encoding="utf-8")
@@ -562,9 +547,6 @@ def test_retry_consumes_original_left_after_pending_copy(
 def test_explicit_retry_uses_the_requested_policy(
     tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from yara_gate import quarantine
-    from yara_gate.samples import injection_markdown
-
     home = _home(tmp_path)
     source = home.inbox / "review.md"
     source.write_bytes(injection_markdown())

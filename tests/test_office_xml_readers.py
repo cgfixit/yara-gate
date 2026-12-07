@@ -807,18 +807,36 @@ def test_many_tracked_changes_are_copied_within_the_part() -> None:
     assert sum(len(chunk) for chunk in chunks) <= len(part)
 
 
+class _SpentAfter(Budget):
+    """A budget whose deadline passes after a set number of checks, whatever the clock says."""
+
+    def __init__(self, checks: int) -> None:
+        super().__init__(time.monotonic() + 30)
+        self.left = checks
+
+    def check(self) -> None:
+        self.left -= 1
+        if self.left < 0:
+            raise ContentLimit("timeout")
+
+
 def test_a_region_flood_past_the_deadline_is_incomplete() -> None:
     inner = "".join(
         f'<w:p><w:ins w:id="{index}"><w:r><w:t>x</w:t></w:r></w:ins></w:p>'
         for index in range(10000)
     )
     part = word_part(inner).encode()
-    started = time.perf_counter()
-    with pytest.raises(ContentLimit) as caught:
-        list(ooxml_text_views("word/document.xml", part, Budget(time.monotonic())))
-    assert str(caught.value) == "timeout"
-    # The deadline is already past, so the walk stops on its first check.
-    assert time.perf_counter() - started < 2
+    # One paragraph costs about ten checks and ten thousand cost about ten thousand. The
+    # deadline passes after two hundred, so only a check made for each paragraph stops this:
+    # one made on the way in would let the whole flood through.
+    spent = _SpentAfter(200)
+    with pytest.raises(ContentLimit, match="^timeout$"):
+        list(ooxml_text_views("word/document.xml", part, spent))
+    assert spent.left == -1
+    one = word_part(inner[: inner.index("</w:p>") + len("</w:p>")]).encode()
+    few = _SpentAfter(200)
+    list(ooxml_text_views("word/document.xml", one, few))
+    assert few.left > 150
 
 
 def test_unclosed_paragraphs_beside_a_text_box_stay_linear() -> None:

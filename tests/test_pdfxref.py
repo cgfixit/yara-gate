@@ -374,6 +374,8 @@ def test_offset_on_the_stream_terminator_is_incomplete(rules_copy: Path) -> None
     for on_newline in (True, False):
         result = _scan(_terminator_offset(on_newline), rules_copy)
         assert result.verdict.value == "incomplete", on_newline
+        # The header in the stream body is what answers, at either offset.
+        assert result.incomplete_reason == "pdf object header inside stream", on_newline
 
 
 def _mismatched_width() -> bytes:
