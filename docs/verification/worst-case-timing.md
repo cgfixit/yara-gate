@@ -1,6 +1,6 @@
 # Worst-case scan timing tripwire
 
-[`check_worst_case_timing.py`](check_worst_case_timing.py) scans 113 deterministic
+[`check_worst_case_timing.py`](check_worst_case_timing.py) scans 123 deterministic
 inert inputs of exactly 4 MiB with the real `scan_bytes` API and a disposable copy
 of bundled local rules. The CI step runs on macOS 15 (Ubuntu was dropped from the full check on November 15,
 2026), after the detection-gap probe. It has a ten-minute job-step limit, raised from five on November 15,
@@ -213,3 +213,16 @@ The round-by-round reader `main` had would have walked the first part once per l
 gone to the end of the chain: 14.5 s for 64 rounds of the same text, measured apart from the
 check. All 113 passed on Linux x86_64, Python 3.12.3, with other work running on the machine;
 the slowest took 7.2 s (`mail-nested-charset.eml`), and the scans summed 283 s.
+
+## December 8, 2026: SVG link tags
+
+Four inputs were added with the [SVG link tag reading](2026-12-08-svg-link-tag-reading.md)
+change, and the count above takes in the six the [SVG tag reading](2026-12-07-svg-tag-reading.md)
+change added without moving it. Two are a `javascript:` href with no link tag, unprefixed and
+under a prefix (`svg-href-words.svg`, `svg-prefixed-href-words.svg`): on `ac22c93` the link
+strings were searched for `href` and read the tag backward from each, 15.3 s and 12.7 s through
+the scanner, so neither could be added before. One is a link tag followed by prefixed hrefs that
+it walks to the engine's limit (`svg-prefixed-href-tag.svg`, advisory; 27.6 s on `ac22c93`), and
+one is link tags of valueless names (`svg-link-name-tags.svg`). All 123 passed on Linux
+x86_64, Python 3.12.3, with other work running on the machine; the four took 2.6 to 4.5 s, the
+slowest input took 7.7 s (`pdf-encrypt-tokens.pdf`), and the scans summed 306 s.
