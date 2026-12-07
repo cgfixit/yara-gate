@@ -122,6 +122,11 @@ def test_text_the_markup_does_not_settle_is_not_claimed(markup: str) -> None:
     assert _pieces("<p>Shown.</p>" + markup) == []
 
 
+def test_a_data_value_is_a_piece_from_twelve_characters() -> None:
+    assert _pieces('<p data-note="eleven char">Label</p>') == []
+    assert _pieces('<p data-note="twelve chars">Label</p>') == ["twelve chars"]
+
+
 def test_a_screen_reader_class_is_hidden_where_a_stylesheet_exists() -> None:
     markup = f'<style>.sr-only{{position:absolute}}</style><span class="sr-only">{_TEXT}</span>'
     assert _pieces(markup) == [_TEXT]
