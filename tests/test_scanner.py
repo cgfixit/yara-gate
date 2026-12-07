@@ -1354,7 +1354,7 @@ def test_flate_object_stream_action_blocks_with_view(tmp_path: Path, rules_copy:
 
 @pytest.mark.parametrize("compress", [False, True])
 def test_an_empty_object_stream_leaves_the_page_scan_complete(
-    tmp_path: Path, rules_copy: Path, compress: bool
+    rules_copy: Path, compress: bool
 ) -> None:
     # /N 0 holds no objects. The stream used to raise in the object index and end the whole
     # content scan as incomplete, dropping the page-text view with it.
@@ -1425,7 +1425,7 @@ def test_flate_object_stream_with_decode_parms_is_inflated(
 
 @pytest.mark.parametrize("subtype", [b"", b" /Type /XObject /Subtype /Image /Width 10 /Height 10"])
 def test_pdf_image_samples_are_not_base64_but_a_payload_is(
-    tmp_path: Path, rules_copy: Path, subtype: bytes
+    rules_copy: Path, subtype: bytes
 ) -> None:
     import base64
 
@@ -1450,7 +1450,7 @@ def test_pdf_image_samples_are_not_base64_but_a_payload_is(
             )
 
 
-def test_pdf_control_bytes_in_image_samples_are_not_text(tmp_path: Path, rules_copy: Path) -> None:
+def test_pdf_control_bytes_in_image_samples_are_not_text(rules_copy: Path) -> None:
     import random
 
     rng = random.Random(9)  # noqa: S311 - fixed seed for synthetic pixels
@@ -1516,7 +1516,6 @@ def _ascii_hex(data: bytes) -> bytes:
     ],
 )
 def test_ascii_encoded_flate_object_stream_is_decoded(
-    tmp_path: Path,
     rules_copy: Path,
     filters: bytes,
     encode: Callable[[bytes], bytes],
@@ -1768,9 +1767,7 @@ def test_ini_section_header_does_not_add_a_json_view(tmp_path: Path, rules_copy:
 @pytest.mark.parametrize(
     "body", [b'{"a": "\\u0049gnore"}', b'["\\u0049gnore"]', b'[ {"a":1}, "\\\\" ]']
 )
-def test_json_shaped_text_still_gets_the_json_view(
-    tmp_path: Path, rules_copy: Path, body: bytes
-) -> None:
+def test_json_shaped_text_still_gets_the_json_view(body: bytes) -> None:
     budget = Budget(deadline=time.monotonic() + 30)
     assert "json-unescaped" in [view for view, _ in text_views(body, budget)]
 

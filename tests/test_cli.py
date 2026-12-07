@@ -83,16 +83,20 @@ def test_dir_scan_does_not_follow_symlinks(tmp_path: Path) -> None:
     assert outside.read_text(encoding="utf-8") == "secret-target"
 
 
-def test_rules_update_refuses_without_the_flag() -> None:
+@pytest.mark.parametrize("command", ["install", "update"])
+def test_a_rule_download_refuses_without_the_flag(command: str, tmp_path: Path) -> None:
+    root = tmp_path / "rules"
     proc = subprocess.run(
-        [CLI, "rules", "update"],
+        [CLI, "rules", command, "--rules", str(root)],
         cwd=ROOT,
         capture_output=True,
         text=True,
         check=False,
     )
     assert proc.returncode == 2
-    assert "allow-network" in proc.stderr
+    assert proc.stderr.strip() == "refusing: pass --allow-network"
+    # Refused before anything was staged or written.
+    assert not root.exists()
 
 
 def test_scan_exit_codes(tmp_path: Path, rules_copy: Path) -> None:

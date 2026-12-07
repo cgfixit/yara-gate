@@ -8,8 +8,10 @@ import tarfile
 import zipfile
 import zlib
 
+import pytest
+
 from yara_gate.heuristics import base64_run_signals
-from yara_gate.models import Verdict
+from yara_gate.models import Verdict, exit_code
 from yara_gate.samples import injection_markdown, mini_pe, printer_setup_settings
 from yara_gate.scanner import scan_bytes
 
@@ -51,6 +53,22 @@ def test_entry_with_a_data_descriptor_is_read() -> None:
         [("readme.txt", b"notes\n")]
     )
     assert (_PHRASE, "zip:1") in _rules(scan_bytes(data, name="bundle.zip"))
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        _local(b"readme.txt", b"notes\n"),
+        _local(b"readme.txt", b"notes\n") + _local(b"notes.md", injection_markdown()),
+    ],
+    ids=["one-entry", "two-entries"],
+)
+def test_local_headers_without_a_directory_stay_incomplete(data: bytes) -> None:
+    # Nothing says where the archive ends or what it lists, so it is not read as members.
+    result = scan_bytes(data, name="bundle.zip")
+    assert result.verdict is Verdict.incomplete
+    assert result.incomplete_reason == "archive unreadable or encrypted"
+    assert exit_code(result) == 2
 
 
 def test_unlisted_entry_keeps_the_member_checks() -> None:
