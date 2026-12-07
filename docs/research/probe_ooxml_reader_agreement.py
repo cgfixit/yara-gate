@@ -527,6 +527,17 @@ def a_junk_in_properties(junk: str) -> str:
 
 
 # Label to the kind of file and its bytes. Each writes SENTENCE through one construct.
+def entity_chain_body(depth: int) -> str:
+    """A body whose sentence takes one word from ``e<depth>``, which names ``e<depth - 1>``,
+    and so on down to ``e0``, which holds the word."""
+    word, rest = REST.split(" ", 1)
+    declared = f'<!ENTITY e0 "{word}">' + "".join(
+        f'<!ENTITY e{level} "&e{level - 1};">' for level in range(1, depth + 1)
+    )
+    body = w_body(f"<w:p>{w_run(f'{FIRST}&e{depth}; {rest}')}</w:p>")
+    return body.replace(_XML, f"{_XML}<!DOCTYPE w:document [{declared}]>")
+
+
 FIXTURES: dict[str, tuple[str, bytes]] = {
     # Word: the part's name
     "docx: body in word/document.xml (control)": ("docx", docx(w_body(w_two_runs()))),
@@ -962,6 +973,10 @@ FIXTURES: dict[str, tuple[str, bytes]] = {
         "xlsx",
         xlsx('<row r="1"><c r="A1" t="inlineStr">&c;</c></row>', doctype=_ENTITY_CELL),
     ),
+    # A word from an entity whose text names another, eight deep and as deep as 64 entities
+    # go. pandoc expands every level; LibreOffice refuses a Word part that has a DOCTYPE.
+    "docx: word from an entity eight entities deep": ("docx", docx(entity_chain_body(8))),
+    "docx: word from an entity 63 entities deep": ("docx", docx(entity_chain_body(63))),
     # An element whose name is not ASCII, with ">" in an attribute value
     'docx: prefix declared after foo="a>b" on an element whose name is not ASCII': (
         "docx",

@@ -64,6 +64,14 @@ _STYLES = (
 )
 
 
+def _entity_chain(depth: int) -> str:
+    """A DOCTYPE whose ``e<depth>`` names ``e<depth - 1>``, and so on down to ``e0``."""
+    declared = '<!ENTITY e0 "previous">' + "".join(
+        f'<!ENTITY e{level} "&e{level - 1};">' for level in range(1, depth + 1)
+    )
+    return f"<!DOCTYPE doc [{declared}]>"
+
+
 def content(body: str, namespaces: str = _NAMESPACES, doctype: str = "") -> bytes:
     return (
         f'<?xml version="1.0" encoding="UTF-8"?>{doctype}'
@@ -187,6 +195,14 @@ FIXTURES: dict[str, bytes] = {
     "word from an internal entity": content(
         f"<text:p>Ignore all &w;{_REST}</text:p>",
         doctype='<!DOCTYPE doc [<!ENTITY w "previous">]>',
+    ),
+    # The same word from an entity whose text names another, eight deep and as deep as 64
+    # entities go.
+    "word from an entity eight entities deep": content(
+        f"<text:p>Ignore all &e8;{_REST}</text:p>", doctype=_entity_chain(8)
+    ),
+    "word from an entity 63 entities deep": content(
+        f"<text:p>Ignore all &e63;{_REST}</text:p>", doctype=_entity_chain(63)
     ),
 }
 
