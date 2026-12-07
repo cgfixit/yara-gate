@@ -90,6 +90,20 @@ def _filtered_pdf(content_keys: bytes, image_keys: bytes | None = None) -> bytes
     return bytes(output + b"trailer\n<< /Root 1 0 R >>\n%%EOF\n")
 
 
+def _page(body: bytes) -> bytes:
+    """An HTML page in the shapes sites publish, around ``body``."""
+    return (
+        b'<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "xhtml1.dtd">\n'
+        b"<html><head><title>Orders</title>\n"
+        b"<style>nav > a { color: #333 } /* a<b */</style>\n"
+        b"<script>if (window.innerWidth < 600) { document.title = 'm'; }</script>\n"
+        b'<noscript><img height="1" width="1" src="beacon.gif" alt=""></noscript></head>\n'
+        b'<body><img alt="Screenshot of the "Settings" tab">\n'
+        b'<select name="lang"><option value="en" selected>English</option>'
+        b"<option>Deutsch</option></select>\n" + body + b"\n</body></html>\n"
+    )
+
+
 def _probe():
     spec = importlib.util.spec_from_file_location(
         "probe_rule_coverage", REPO / "docs/research/probe_rule_coverage.py"
@@ -230,6 +244,26 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
         ("agent_prompt_injection_phrases", base64.b64encode(phrase), b"aW5zdHJ1Y3Rpb24=\n"),
         ("agent_hidden_html", hidden_html(), b'<div style="display:none">Navigation</div>\n'),
         ("agent_invisible_unicode", "a\u200bb\n".encode(), b"ab\n"),
+        # A U+FEFF inside the text is counted in a unit that opens with a byte order mark too;
+        # the mark that opens the unit alone is not.
+        (
+            "agent_invisible_unicode",
+            "\ufeffQuarterly no\ufefftes attached.\n".encode(),
+            "\ufeffQuarterly notes attached.\n".encode(),
+        ),
+        # A fetched file's own mark, carried into a JSON string by the tool that serialized it,
+        # opens that string and is still a byte order mark; one further in is not.
+        (
+            "agent_invisible_unicode",
+            '{"ok":true,"text":"Status of this \ufeffMemo"}\n'.encode(),
+            '{"ok":true,"text":"\ufeffStatus of this Memo"}\n'.encode(),
+        ),
+        # The same string with the mark written as a JSON escape, read in the unescaped view.
+        (
+            "agent_invisible_unicode",
+            b'{"ok":true,"text":"Status of this \\ufeffMemo"}\n',
+            b'{"ok":true,"text":"\\ufeffStatus of this Memo"}\n',
+        ),
         # Bytes carried one bit per zero-width character; a run of 15 is still only the note.
         (
             "agent_invisible_run",
@@ -511,8 +545,10 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             b"<p><svg></svg></+ x><script>void 0</script>",
         ),
         # An svg desc is an HTML integration point: a raw-text tag inside one reads on as text,
-        # so a quoted end tag can hide `</svg>`. The proof declines; a desc of plain words keeps
-        # the narrow test.
+        # so a quoted end tag can hide `</svg>`. A browser reads `<div/>` there as a div that
+        # stays open, ignores both end tags after it, and runs the script inside the svg; a form
+        # inside a table inside a form is left open by its own end tags. The proof reads past a
+        # desc that holds only text and declines on one that holds a tag.
         (
             "doc_svg_active",
             b'<p><svg><desc><xmp></+</xmp a="></xmp></desc></svg>"><script>void 0</script>',
@@ -522,7 +558,18 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             "doc_svg_active",
             b"<p><svg><desc><xmp><!--</xmp><textarea>--></xmp></desc></svg></textarea>"
             b"<script>void 0</script>",
-            b"<p><svg><desc><b>Quarterly</b> sales</desc></svg><script>void 0</script>",
+            b"<p><svg><desc>Quarterly sales, 2019 &amp; 2020</desc></svg><script>void 0</script>",
+        ),
+        (
+            "doc_svg_active",
+            b"<p><svg><desc><div/></desc></svg><script>void 0</script>",
+            b"<p><svg><title>Sales</title><desc>By quarter</desc><g/></svg><script>void 0</script>",
+        ),
+        (
+            "doc_svg_active",
+            b"<p><svg><desc><form><table><form></form></table></form></desc></svg>"
+            b"<script>void 0</script>",
+            b"<p><svg><desc/><title>a < b</title><g/></svg><script>void 0</script>",
         ),
         # The rules count `<svg` up to its first `/>` as self-closing, so `/>` inside a quoted
         # value would close an svg a browser keeps open; a real self-closing svg stays narrow.
@@ -530,6 +577,36 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             "doc_svg_active",
             b'<p>x</p><svg a="/>"><script>void 0</script></svg>',
             b'<p>x</p><svg a="x"/><script>void 0</script>',
+        ),
+        # A page as sites write it: a doctype with a public identifier, a style sheet and a
+        # script that hold `<`, a noscript beacon, a quote inside a quoted value, a select of
+        # options, and a title in the icon. A script inside the svg fires through all of it;
+        # the page's own script beside the icon does not.
+        (
+            "doc_svg_active",
+            _page(b"<svg><title>Menu</title><script>void 0</script></svg>"),
+            _page(b"<svg><title>Menu</title><path d='M0 0'/></svg><script>void 0</script>"),
+        ),
+        # A tag ends where the tokenizer ends it. A quoted value that holds an svg end tag
+        # hides it, so the script is inside the svg and the proof declines; a quoted `>` hides
+        # nothing.
+        (
+            "doc_svg_active",
+            b'<p><svg><g title="></g></svg>"><script>void 0</script>',
+            b'<p><svg><g title=">"></g></svg><script>void 0</script>',
+        ),
+        # A title in an svg holds HTML. A tag inside it can stay open past the title's end tag
+        # and keep the svg open, so only a title of text is read past.
+        (
+            "doc_svg_active",
+            b"<p><svg><title><p></title></svg><script>void 0</script>",
+            b"<p><svg><title>Menu</title></svg><script>void 0</script>",
+        ),
+        # A select that holds an svg: one parser drops the svg tag and another keeps it.
+        (
+            "doc_svg_active",
+            b"<p><select><svg></select><script>void 0</script></svg>",
+            b"<p><select><option>a<option>b</select><svg><g/></svg><script>void 0</script>",
         ),
         (
             "doc_svg_event_handler",

@@ -521,6 +521,11 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
     # repeatedly counting tag offsets for each of the active-content matches.
     scope = b"<html>" + b"</svg><svg/>" * 1020 + b"<script " * 1024 + b"onload=" * 1024
     yield "svg-scope-cap.html", _filled(scope, b" "), None
+    # The proof itself, on two pages of the largest size it reads (2 MiB), each read once for
+    # every view of it: one tag that is all attributes, and 32,000 tags written every way the
+    # tokenizer has a rule for, which is just under the proof's tag budget. The archive is
+    # stored, so its own bytes hold both pages and are too large for the proof: it blocks.
+    yield "svg-scope-pages.zip", _scope_pages(), None
     # 200 Type0 fonts, each with its own FlateDecode ToUnicode map writing 65,536 entries:
     # 13 s on 43aba2e, which had no per-file CMap budget.
     identity = b"1 beginbfrange\n<0000> <FFFF> <0000>\nendbfrange\n"
@@ -937,6 +942,24 @@ def _stored(name: str, prefix: bytes, token: bytes, suffix: bytes) -> bytes:
     count, rest = divmod(SIZE - overhead - len(prefix) - len(suffix), len(token))
     with zipfile.ZipFile(stream, "w") as archive:
         archive.writestr(info, prefix + token * count + b" " * rest + suffix)
+    return stream.getvalue()
+
+
+def _scope_pages() -> bytes:
+    """A stored ZIP of exactly 4 MiB: two pages the SVG scope proof reads to their ends."""
+    opening, closing = b"<html><svg></svg>", b"<svg></svg><script>f()</script></html>"
+    names = ("attributes.html", "tags.html")
+    room = SIZE - 22 - sum(30 + 46 + 2 * len(name) for name in names)
+    sizes = (room // 2, room - room // 2)
+    count, rest = divmod(sizes[0] - len(opening) - len(closing) - 4, 4)
+    one_tag = opening + b"<a " + b"b=c " * count + b" " * rest + b">" + closing
+    soup = b'<a b="c"d=\'e\' f=g/h "i" j = k>' + b"x" * 34
+    rest = sizes[1] - len(opening) - len(closing) - 32000 * len(soup)
+    many_tags = opening + soup * 32000 + b"x" * rest + closing
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        for name, page in zip(names, (one_tag, many_tags), strict=True):
+            archive.writestr(zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0)), page)
     return stream.getvalue()
 
 

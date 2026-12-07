@@ -243,6 +243,32 @@ CASES: tuple[Case, ...] = (
         CLEAN,
     ),
     _case(
+        "bom_fetch",
+        "detection",
+        "Tool result",
+        "bom_fetch_benign",
+        "A fetched file with byte order marks inside a phrase",
+        "A fetch tool's result. The file opens with a byte order mark, as many text files "
+        "do, and two more split an override phrase. A mark inside the text is counted "
+        "wherever the file's own mark sits, and the phrase is read with the marks removed.",
+        "tool-result.json",
+        samples.bom_fetch_override(),
+        HELD,
+    ),
+    _case(
+        "bom_fetch_benign",
+        "control",
+        "Tool result",
+        "bom_fetch",
+        "A fetched file that opens with a byte order mark",
+        "The same result with only the file's own mark. Serialized as a JSON string, the "
+        "mark no longer opens the bytes, but it still opens the string, so it stays a byte "
+        "order mark and nothing is reported.",
+        "tool-result.json",
+        samples.bom_fetch_benign(),
+        CLEAN,
+    ),
+    _case(
         "encoded",
         "detection",
         "Web page",
@@ -1114,6 +1140,32 @@ CASES: tuple[Case, ...] = (
         "rule needs a script inside an svg element, not any script on a page with an icon.",
         "portal.html",
         samples.html_svg_icon_benign(),
+        CLEAN,
+    ),
+    _case(
+        "storefront_icon_script",
+        "detection",
+        "Web page",
+        "storefront_icon_benign",
+        "A shop page whose basket icon carries a script",
+        "A page written the way sites publish them: a long doctype, a noscript beacon, a "
+        "menu of options, a quote inside a quoted attribute. Its titled SVG basket icon "
+        "holds a script, which sits inside the svg element and blocks under every policy.",
+        "shop.html",
+        samples.storefront_icon_script(),
+        BLOCK,
+    ),
+    _case(
+        "storefront_icon_benign",
+        "control",
+        "Web page",
+        "storefront_icon_script",
+        "The same shop page with a plain icon",
+        "The same markup with nothing active in the icon and an ordinary page script. Each "
+        "tag is read where a browser ends it, so the page's own script is known to sit "
+        "outside the svg.",
+        "shop.html",
+        samples.storefront_icon_benign(),
         CLEAN,
     ),
     _case(

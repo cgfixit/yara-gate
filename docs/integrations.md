@@ -607,6 +607,43 @@ not as instructions. Measured gaps for this channel, the consumer changes it nee
 and the review queue it lacks are in the
 [integration-readiness review](reviews/2026-11-02-integration-readiness.md).
 
+### An assembled context
+
+Every scan above reads one item. A sentence split across two items (a fetched page and
+a text message, two rows of one search listing) passes both scans and is whole only once
+the items share a prompt. The consumer holds that prompt before the model does, so scan
+it too: the items in prompt order, joined exactly as the prompt joins them, with
+`scan_bytes(context, name="context.txt", policy="agent-ingest")`.
+[docs/examples/assembled_context_scan.py](examples/assembled_context_scan.py) does this
+and maps each finding back to its items. A finding in the `raw` view lies at an offset
+into the context, so it belongs to the items its bytes overlap; a finding in a derived
+view has no such offset, and the script scans the context again without each item in
+turn to find the items it needs. The output holds source tags, rule ids, and views,
+never item text.
+
+The scan reads what the join leaves adjacent, and that is narrower than what a model
+may read as one sentence:
+
+| Between the two halves | Assembled scan |
+| --- | --- |
+| One space or one line break | Reads the phrase (`agent_prompt_injection_phrases`) |
+| A blank line | Does not |
+| A rule line (`---`), a source header, or document tags | Does not |
+| The JSON syntax between two rows of one serialized listing, or two strings of an array | Does not |
+
+The second to fourth rows are open cases in
+[`probe_detection_gaps.py`](research/probe_detection_gaps.py) (`#229`), beside the
+benign joins that must stay clean: two documents that each quote half a phrase, and a
+README next to a changelog. Scan the bytes the model will read. A scan of the same items
+joined some other way says nothing about the prompt, and a clean result is not evidence
+that no instruction spans a join.
+
+One assembled scan cost 2.6 ms for 4 KB in four items, 9.9 ms for 32 KB, 34 ms for
+128 KB, and 146 ms for 512 KB (medians of nine warm scans of benign prose on a
+four-core Linux container; [record](verification/2026-12-06-bom-svg-scope-assembly.md)).
+Attribution by removal costs one more scan an item and runs only when a finding lies in
+a derived view.
+
 ## PDFs and other compressed documents
 
 The [detection-method map](../rules/README.md) links the reader, structural, and policy code; a derived text view exposes bytes to existing rules rather than certifying a document as safe.

@@ -1,6 +1,6 @@
 # Worst-case scan timing tripwire
 
-[`check_worst_case_timing.py`](check_worst_case_timing.py) scans 106 deterministic
+[`check_worst_case_timing.py`](check_worst_case_timing.py) scans 111 deterministic
 inert inputs of exactly 4 MiB with the real `scan_bytes` API and a disposable copy
 of bundled local rules. The CI step runs on macOS 15 (Ubuntu was dropped from the full check on November 15,
 2026), after the detection-gap probe. It has a ten-minute job-step limit, raised from five on November 15,
@@ -34,7 +34,9 @@ cost. Three ToUnicode CMap PDFs cover 200 fonts that each have their own
 unclosed `beginbfchar` markers; and one `bfrange` section of `[` tokens, which
 must end `pdf cmap tokens exceed 1572864`
 ([record](2026-11-07-cmap-entry-budget.md)). An HTML page just under the SVG scope
-test's 1,024-match cap runs every scope loop to its end, and a PDF of 64 fonts
+test's 1,024-match cap runs every scope loop to its end, a stored archive of two pages
+makes the scope proof read one tag of 2 MiB of attributes and 32,000 tags to their ends
+([record](2026-12-06-bom-svg-scope-assembly.md)), and a PDF of 64 fonts
 under one resource name covers the per-string font readings. A PDF that defines one
 font object until the file is full, over a ToUnicode map defined 1,900 times, covers the
 font-definition caps ([record](2026-11-10-pdf-font-definitions.md)). Six inputs cover the
