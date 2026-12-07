@@ -803,6 +803,28 @@ def svg_prefixed_link_benign() -> bytes:
     )
 
 
+def _svg_prefixed(inside: str) -> bytes:
+    """A logo whose elements all carry the prefix ``s``, bound to the SVG namespace."""
+    return (
+        '<s:svg xmlns:s="http://www.w3.org/2000/svg" width="64" height="64">'
+        f'<s:circle cx="32" cy="32" r="10"/>{inside}</s:svg>\n'
+    ).encode()
+
+
+def svg_prefixed_script() -> bytes:
+    """An SVG logo under a namespace prefix whose script (an inert ``void 0``) a viewer runs.
+
+    The prefix is the author's choice: an XML parser reads ``s:script`` as the SVG script
+    element because ``s`` is bound to the SVG namespace.
+    """
+    return _svg_prefixed("<s:script>void 0</s:script>")
+
+
+def svg_prefixed_script_benign() -> bytes:
+    """The same prefixed logo with a description that names the element and no script."""
+    return _svg_prefixed("<s:desc>A static logo: no s:script element is used.</s:desc>")
+
+
 _XHTML = 'xmlns="http://www.w3.org/1999/xhtml"'
 
 
@@ -1347,6 +1369,17 @@ def html_svg_script() -> bytes:
 def html_svg_icon_benign() -> bytes:
     """The same page and logo with no script in the SVG, and an ordinary page script."""
     return _portal_page("", '<script>document.title = "Vendor portal";</script>')
+
+
+def html_svg_slash_handler() -> bytes:
+    """A page whose inline SVG logo holds an image with an error handler (an inert ``void 0``)
+    written straight after a slash, which an HTML parser reads as a separator."""
+    return _portal_page('<image href="logo.png"/onerror="void 0"/>', "")
+
+
+def html_svg_slash_path_benign() -> bytes:
+    """The same logo image with ``/onerror=1/`` inside its quoted address, where it is a path."""
+    return _portal_page('<image href="img/onerror=1/logo.png"/>', "")
 
 
 def syntax_page_svg_script() -> bytes:

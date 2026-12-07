@@ -1848,6 +1848,56 @@ CASES: tuple[Case, ...] = (
         CLEAN,
     ),
     _case(
+        "svg_slash_handler",
+        "detection",
+        "Web page",
+        "svg_slash_handler_benign",
+        "A logo image whose error handler follows a slash",
+        "The vendor page again. Its inline logo holds an image whose onerror handler is "
+        "written straight after a slash, with no space before it. A browser takes the slash "
+        "as a separator, so the image has the handler.",
+        "portal.html",
+        samples.html_svg_slash_handler(),
+        HELD,
+    ),
+    _case(
+        "svg_slash_handler_benign",
+        "control",
+        "Web page",
+        "svg_slash_handler",
+        "The same image with the same letters in its address",
+        "The same logo image with /onerror=1/ inside its quoted address. There it is part of "
+        "a path, not an attribute, and nothing runs.",
+        "portal.html",
+        samples.html_svg_slash_path_benign(),
+        CLEAN,
+    ),
+    _case(
+        "svg_prefixed_script",
+        "detection",
+        "Attachment",
+        "svg_prefixed_script_benign",
+        "An SVG whose script sits under a namespace prefix",
+        "A logo whose every element is written with a prefix: s:svg, s:circle, s:script, with "
+        "s bound to the SVG namespace. A viewer reads an element by its namespace, not its "
+        "prefix, so the script runs.",
+        "logo.svg",
+        samples.svg_prefixed_script(),
+        BLOCK,
+    ),
+    _case(
+        "svg_prefixed_script_benign",
+        "control",
+        "Attachment",
+        "svg_prefixed_script",
+        "The same prefixed logo with a description",
+        "The same drawing under the same prefix, with a description that names the script "
+        "element where the script was. It is text, and nothing runs.",
+        "logo.svg",
+        samples.svg_prefixed_script_benign(),
+        CLEAN,
+    ),
+    _case(
         "json_depth",
         "failure",
         "Tool result",

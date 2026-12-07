@@ -19,7 +19,7 @@ or moved, and no gate home is used.
 yara-gate conform
 ```
 
-It builds 153 inert fixtures from the installed package: every pair of the
+It builds 157 inert fixtures from the installed package: every pair of the
 [demo catalog](../src/yara_gate/showcase.py) (an attack beside a benign near-twin, across
 messages, web pages, PDFs, Office files, archives, tool results, and repository files), the
 catalog's three scans that cannot finish (a JSON tool document past the structure limit, a 7z
@@ -43,7 +43,7 @@ page content the gate cannot decode, for the
 | 2 | The kit could not run or did not finish: a fixture's bytes changed, the manifest or the bundled rules are missing or damaged, a scan that should answer was incomplete, an agreement line gave no record, standard output could not be written, or an error the kit did not expect (`incomplete: <Type>`) |
 
 Standard output is JSON Lines; standard error carries one line for a person
-(`CONFORM PASS: 153 fixtures, 459 checks, …`).
+(`CONFORM PASS: 157 fixtures, 471 checks, …`).
 
 | Record | When | Fails the run |
 | --- | --- | --- |
@@ -163,3 +163,4 @@ shows.
 | 2026-12-02 | `5f5405384fbcb37b` | Two fixtures added, no fixture moved: `svg_split_scheme_link`, the SVG script button with `java&#9;script:` in its link (`doc_svg_active_link` in `html-unescaped` and `text-folded`, advisory / block / block), and `svg_split_scheme_benign`, the same button split by `&#32;`, clean under every policy. |
 | 2026-12-03 | `7c50d4cd19fbe488` | Two fixtures added, no fixture moved: `svg_prefixed_link`, the SVG script button with its target in `l:href`, `l` bound to the XLink namespace (`doc_svg_active_link` in `raw` and `text-folded`, advisory / block / block), and `svg_prefixed_link_benign`, the same prefixed link to an https page, clean under every policy. |
 | 2026-12-06 | `a40f79614427e8ec` | Four fixtures added, no fixture moved: `bom_fetch`, a fetch tool's result whose JSON string opens with the fetched file's byte order mark and whose text splits an override with two more (`agent_invisible_unicode`, `agent_prompt_injection_phrases`, and `heuristic_unicode_control_conjunction`: advisory / block / block), and its near-twin `bom_fetch_benign`, the same result with only the file's own mark, clean under every policy; `storefront_icon_script`, a shop page as sites write them whose titled basket icon holds a script (`doc_svg_active`, a block), and its near-twin `storefront_icon_benign`, the same page with its script beside the icon, clean under every policy. A gate older than this manifest reports `bom_fetch_benign` as `agent_invisible_unicode` (held by `agent-ingest`) and `storefront_icon_benign` as `doc_svg_active`; the [record](verification/2026-12-06-bom-svg-scope-assembly.md) has the changes |
+| 2026-12-07 | `1022338455b8c508` | Four fixtures added, no fixture moved: `svg_slash_handler`, a portal page whose inline image ends its `href` with a slash and writes `onerror` straight after it (`doc_svg_event_handler` in `raw` and `text-folded`, advisory / block / block), and its near-twin `svg_slash_handler_benign`, the same image with `/onerror=1/` inside its quoted path, clean under every policy; `svg_prefixed_script`, a standalone SVG file whose root and script carry a namespace prefix (`<s:svg xmlns:s=...><s:script>`; `doc_svg_active`, a block), and its near-twin `svg_prefixed_script_benign`, the same prefixed document with a description that names `s:script` and no script element, clean under every policy. A gate older than this manifest reports both attacks as clean; the [record](verification/2026-12-07-svg-tag-reading.md) has the changes |

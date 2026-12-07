@@ -458,6 +458,23 @@ CASES: list[tuple[str, str, bytes, bytes, bytes]] = [
         b'<img src="x" onerror="retry()">\n',
         b'<svg><image href="x" onerror="alert(1)"/></svg></html>',
     ),
+    # The handler is placed at the end of its tag's walk: a full list of tags, with no handler
+    # on any of them, ahead of the one that has it.
+    (
+        "doc_svg_event_handler",
+        "html",
+        b"<html>",
+        b'<svg><image href="x"/></svg>\n',
+        b'<svg><image href="x" onerror="alert(1)"/></svg></html>',
+    ),
+    # An onload and a run of white space in page text, ahead of one inside an svg.
+    (
+        "doc_svg_active",
+        "html",
+        b"<html>",
+        b"<p>onload" + b" " * 256 + b"x</p>\n",
+        b"<svg><g onload" + b" " * 5000 + b"=f()></g></svg></html>",
+    ),
     (
         "agent_hidden_html",
         "html",

@@ -69,9 +69,13 @@ or repairs vendor state. See [installation and operation](../user-guide.md) and
 ## Generated rule files
 
 `agent_prompt_injection_phrases.yar`, `agent_override_imperative.yar`,
-`agent_hidden_html.yar`, and `agent_model_addressed_instruction.yar` are rendered from
+`agent_hidden_html.yar`, `agent_model_addressed_instruction.yar`, and
+`doc_svg_event_handler.yar` are rendered from
 [`templates/`](templates/). The model-addressed rule shares a boundary pattern for
-plain text and HTML. The words an order is
+plain text and HTML. The SVG file's fragments are the pieces of a start tag: the walk over a
+tag's attributes up to one handler is built from them once for `onerror` and once for
+`onbegin`, and a change to one is checked against a browser with
+[`probe_svg_handler_browser.py`](../docs/research/probe_svg_handler_browser.py). The words an order is
 built from, the separator between words, the hiding cues, and the phrases read after a cue
 are each written once, in [`fragments.toml`](templates/fragments.toml). A template is the
 rule file with `{{name}}` where a fragment goes; `{{lazy name}}` gives the non-greedy copy
