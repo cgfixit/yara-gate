@@ -112,7 +112,7 @@ a DOCTYPE.
 | `docs/research/probe_odf_reader_agreement.py` | `MISS 0, wide 3, ok 31` |
 | `docs/verification/check_worst_case_timing.py` | passed, 122 inputs; slowest 6.5 s (`pdf-encrypt-tokens.pdf`); the XML inputs keep their verdicts |
 | `yara-gate conform` | 157 fixtures, 471 checks, 0 changed verdicts, 0 changed findings |
-| `scripts/record_pages_demo.py --baseline web-demo/recordings.json` | RECORDER |
+| `scripts/record_pages_demo.py --baseline web-demo/recordings.json` | no recorded outcome changed (156 scenarios, 3 policies) |
 | installed-file sweep | 248 files, 0 differ |
 
 Also run: `ruff check` and `ruff format --check`, `mypy --strict src scripts`,
