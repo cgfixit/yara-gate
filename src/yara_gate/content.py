@@ -2715,6 +2715,11 @@ class XmlEntityLimit(ContentLimit):
     uses, where a parser would expand it, an entity whose own text leads back to it."""
 
 
+class XmlEntityUnread(ContentLimit):
+    """An Office or OpenDocument part uses an entity whose text no one reading gives for every
+    reader (``plain_xml`` with ``strict``)."""
+
+
 def _xml_char(match: re.Match[bytes]) -> bytes:
     code = int(match.group(1), 16) if match.group(1) else int(match.group(2))
     if code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
@@ -2737,6 +2742,11 @@ class _XmlDoctype(NamedTuple):
     declared: frozenset[bytes]
     # Each attribute-list declaration, whole.
     attlists: tuple[bytes, ...]
+    # The general entities whose text the readers do not agree on: an external one, which a
+    # reader that fetches it shows and the rest show as nothing, and one declared inside a
+    # parameter entity's text or after a reference to one, which libxml2 reads and expat does
+    # not (XML 1.0, 5.1).
+    unsure: frozenset[bytes]
 
 
 def _xml_doctype(data: bytes, budget: Budget | None = None) -> _XmlDoctype | None:
@@ -2790,13 +2800,15 @@ def _read_doctype(data: bytes, start: int, budget: Budget | None) -> _XmlDoctype
     general: dict[bytes, bytes | None] = {}
     parameters: dict[bytes, bytes | None] = {}
     attlists: list[bytes] = []
+    unsure: set[bytes] = set()
+    referred = False
     expanded = 0
     opened: list[bytes] = []
 
     def read(text: bytes, position: int, nested: bool) -> int | None:
         """Read declarations from ``position``: to the "]" that ends the subset, or to the
         end of a parameter entity's text. Where that is, or ``None``."""
-        nonlocal expanded
+        nonlocal expanded, referred
         count = 0
         while position < len(text):
             count += 1
@@ -2809,6 +2821,7 @@ def _read_doctype(data: bytes, start: int, budget: Budget | None) -> _XmlDoctype
             if step.group(3) is not None:
                 return None if nested else position
             if step.group(1) is not None:
+                referred = True
                 name = step.group(1)
                 value = parameters.get(name)
                 if value is None:
@@ -2838,6 +2851,8 @@ def _read_doctype(data: bytes, start: int, budget: Budget | None) -> _XmlDoctype
                 table = parameters if entity.group(1) else general
                 if name not in table and (entity.group(1) or name not in _XML_PREDEFINED):
                     table[name] = value
+                    if not entity.group(1) and (value is None or nested or referred):
+                        unsure.add(name)
             elif declaration.startswith(b"<!ATTLIST"):
                 attlists.append(declaration)
         return position if nested else None
@@ -2857,6 +2872,7 @@ def _read_doctype(data: bytes, start: int, budget: Budget | None) -> _XmlDoctype
         {name: b"" if value is None else value for name, value in general.items()},
         frozenset(general),
         tuple(attlists),
+        frozenset(unsure),
     )
 
 
@@ -2876,7 +2892,9 @@ def _old_doctype(data: bytes) -> _XmlDoctype | None:
         entities[name] = _XML_CHAR_REF.sub(_xml_char, value)
     declared = frozenset(match.group(1) for match in _XML_DECLARED_ENTITY.finditer(subset))
     attlists = tuple(match.group() for match in _XML_ATTLIST.finditer(subset))
-    return _XmlDoctype(doctype.start(), doctype.end(), False, entities, declared, attlists)
+    return _XmlDoctype(
+        doctype.start(), doctype.end(), False, entities, declared, attlists, frozenset()
+    )
 
 
 def _xml_read_references(
@@ -3103,7 +3121,7 @@ def odf_flat_object(data: bytes, budget: Budget) -> list[Finding]:
     return odf_flat_object_findings(plain_xml(text, budget))
 
 
-def plain_xml(data: bytes, budget: Budget, *, expand: bool = True) -> bytes:
+def plain_xml(data: bytes, budget: Budget, *, expand: bool = True, strict: bool = False) -> bytes:
     """``data`` as an XML parser hands its text on, for the readers that match tags by pattern.
 
     Comments, processing instructions, and the DOCTYPE are removed; a CDATA section becomes
@@ -3125,6 +3143,12 @@ def plain_xml(data: bytes, budget: Budget, *, expand: bool = True) -> bytes:
     ``XmlEntityLimit`` is raised for a part that uses more than 64 entities, whose references
     add more than 1 MiB together or name an entity that expands past 1 MiB, or that refers,
     in text or in an attribute value, to an entity whose own text leads back to it.
+
+    With ``strict``, for the Office and OpenDocument readers, ``XmlEntityUnread`` is raised
+    for a part with a DOCTYPE whose text no one reading gives for every reader: one that uses
+    an entity the readers do not agree on (``_XmlDoctype.unsure``), or whose text, once read,
+    still holds a reference to an entity other than the five XML predefines. A parser shows
+    such a reference as nothing, as an error, or as text this reading does not have.
     """
     if b"<!" not in data and data.find(b"<?", 1) < 0 and not _XML_QUOTED_GT.search(data):
         return data
@@ -3133,7 +3157,10 @@ def plain_xml(data: bytes, budget: Budget, *, expand: bool = True) -> bytes:
     if doctype is not None and doctype.exact:
         data = b"".join((data[: doctype.start], _XML_JOIN, data[doctype.end :]))
     if expand and doctype is not None and doctype.entities:
-        data = _expand_xml_entities(data, _XmlEntities(doctype.entities, budget), budget)
+        entities = _XmlEntities(doctype.entities, budget)
+        data = _expand_xml_entities(data, entities, budget)
+        if strict and entities.reached & doctype.unsure:
+            raise XmlEntityUnread("xml entity unread")
     output = bytearray()
     position = 0
     for count, match in enumerate(_XML_NOISE.finditer(data)):
@@ -3154,6 +3181,12 @@ def plain_xml(data: bytes, budget: Budget, *, expand: bool = True) -> bytes:
             )
             output += _XML_JOIN
     output += data[position:]
+    if strict and doctype is not None:
+        for count, match in enumerate(_XML_ENTITY_REF.finditer(output)):
+            if count % 4096 == 0:
+                budget.check()
+            if match.group(1) not in _XML_PREDEFINED:
+                raise XmlEntityUnread("xml entity unread")
     return bytes(output)
 
 
@@ -3761,7 +3794,7 @@ def _office_readings(part: _OfficePart, budget: Budget) -> _OfficeReadings:
         defaults = _xmlns_defaults(data, budget)
         if sum(len(bound) for bound in defaults.values()) > _MAX_NAMESPACE_DEFAULTS:
             raise ContentLimit("xml namespace defaults exceed 8")
-        data = plain_xml(data, budget)
+        data = plain_xml(data, budget, strict=True)
         resolved, moved = _office_prefixes(data, budget, defaults)
         part.readings = _OfficeReadings(
             resolved, None if resolved is data else data, moved <= {(b"x", b"")}

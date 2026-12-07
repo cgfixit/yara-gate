@@ -135,7 +135,7 @@ def odf_text_views(data: bytes, budget: Budget) -> Iterator[tuple[str, bytes]]:
     prefixes = frozenset(match.group(1) or b"" for match in _BINDING.finditer(data))
     if not prefixes:
         return
-    data = plain_xml(data, budget)
+    data = plain_xml(data, budget, strict=True)
     lines: list[str] = []
     alternates: list[str] = []
     enclosing: list[_Paragraph] = []
