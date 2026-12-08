@@ -1,7 +1,6 @@
 """Synthetic fixtures. Nothing here is malware. EICAR is the standard test string."""
 
 import base64
-import gzip
 import io
 import json
 import struct
@@ -1706,16 +1705,26 @@ def office_menu_oleobject() -> bytes:
     )
 
 
+def _gzip_stored(data: bytes) -> bytes:
+    """``data`` as a gzip member of one stored deflate block. A compressing zlib writes other
+    bytes on another build (Windows), and the conformance kit pins each fixture's hash."""
+    if len(data) >= 0x10000:
+        raise ValueError("one stored block holds at most 65,535 bytes")
+    block = b"\x01" + struct.pack("<HH", len(data), len(data) ^ 0xFFFF) + data
+    trailer = struct.pack("<II", zlib.crc32(data), len(data))
+    return b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff" + block + trailer
+
+
 def gzipped_ole_object() -> bytes:
     """``extracted_ole_object`` gzipped, as a mail filter or a backup stores the loose object.
     The member is the compound file, so the name and the bytes both say OLE object."""
-    return gzip.compress(extracted_ole_object(), mtime=0)
+    return _gzip_stored(extracted_ole_object())
 
 
 def gzipped_menu_oleobject() -> bytes:
     """``office_menu_oleobject`` gzipped, as a packager compresses an office suite's
     configuration files. Neither the archive nor its XML member is a compound file."""
-    return gzip.compress(office_menu_oleobject(), mtime=0)
+    return _gzip_stored(office_menu_oleobject())
 
 
 def dde_scanner_source() -> bytes:

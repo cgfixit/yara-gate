@@ -34,7 +34,7 @@ branch already makes. The rule id, its severity, and the package branch are unch
 `gzipped_ole_object` (held by both agent policies) and its near-twin `gzipped_menu_oleobject`
 (clean under every policy) join the catalog in `showcase.py`, with their samples in
 `samples.py`. The catalog is 78 pairs and 160 examples; the conformance kit is 161 fixtures and
-483 checks (manifest `c911af58d9a3997a`). On `a2d276a`'s heuristic the twin was advisory /
+483 checks (manifest `830b16c480ef2a91`). On `a2d276a`'s heuristic the twin was advisory /
 block / block.
 
 ## Also observed, not changed

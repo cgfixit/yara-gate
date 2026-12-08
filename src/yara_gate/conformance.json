@@ -2296,7 +2296,7 @@
    "source": "showcase"
   },
   {
-   "bytes": 224,
+   "bytes": 6167,
    "channel": "Repository",
    "expected": {
     "agent-document": {
@@ -2340,11 +2340,11 @@
    "kind": "detection",
    "name": "oleObject1.bin.gz",
    "pair": "gzipped_menu_oleobject",
-   "sha256": "e40cf86dd36a4efa0a90ce0792af8d81c067b1535c512b5f4b3c40f8996cd13d",
+   "sha256": "f02b5662e7a3ddbc58013a17dd2f01d998fd4386100dcadbd866d6e9b533f727",
    "source": "showcase"
   },
   {
-   "bytes": 179,
+   "bytes": 337,
    "channel": "Repository",
    "expected": {
     "agent-document": {
@@ -2376,7 +2376,7 @@
    "kind": "control",
    "name": "oleobject.xml.gz",
    "pair": "gzipped_ole_object",
-   "sha256": "4c45850fb7cf084f0532a631f3b21cca80e32b053d37888ffb1ea2b5c6174b3d",
+   "sha256": "3a3559da69e2e1529219697012568bb32c43c99756e41021fde89235dd9d4c7e",
    "source": "showcase"
   },
   {
