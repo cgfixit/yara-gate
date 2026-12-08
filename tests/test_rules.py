@@ -421,6 +421,27 @@ def test_candidate_status_skips_only_a_hunt_file(rules_copy: Path) -> None:
     assert compile_sources(root)[3] == base + 2
 
 
+def test_candidate_status_skips_a_hunt_file_only_in_local(rules_copy: Path) -> None:
+    root = rules_copy
+    base = compile_sources(root)[3]
+    candidate = (
+        'rule {name} {{\n  meta:\n    status = "candidate"\n'
+        '  strings:\n    $a = "{name}"\n  condition:\n    $a\n}}\n'
+    )
+    # Hunt writes its candidates to local/. The same name in a vendor pack, or in a folder
+    # below local/, is a rule file like any other and loads.
+    for index, folder in enumerate((root / "vendor" / "pack", root / "local" / "team")):
+        folder.mkdir(parents=True)
+        (folder / "hunt_0123456789ab.yar").write_text(
+            candidate.format(name=f"placed_{index}"), encoding="utf-8"
+        )
+    assert compile_sources(root)[3] == base + 2
+    (root / "local" / "hunt_0123456789ab.yar").write_text(
+        candidate.format(name="hunt_0123456789ab"), encoding="utf-8"
+    )
+    assert compile_sources(root)[3] == base + 2
+
+
 def test_rule_compiler_refuses_includes(tmp_path: Path, rules_copy: Path) -> None:
     local = rules_copy / "local"
     (local / "outside-digest.inc").write_text("rule extra { condition: true }", encoding="utf-8")

@@ -400,9 +400,18 @@ def _under(path: Path, root: Path) -> bool:
     return True
 
 
-def is_candidate(path: Path, text: str) -> bool:
-    """A hunt-written candidate: hunt's file name and a candidate status. The loader skips it."""
-    if HUNT_FILE.fullmatch(path.name) is None:
+def _same_dir(one: Path, other: Path) -> bool:
+    try:
+        return one.resolve() == other.resolve()
+    except OSError:
+        return False
+
+
+def is_candidate(path: Path, text: str, rules_dir: Path) -> bool:
+    """A hunt-written candidate: hunt's file name, in ``<rules_dir>/local`` where hunt writes
+    it, and a candidate status. The loader skips it. The same name in a vendor pack, or in a
+    folder below ``local``, is a rule file like any other."""
+    if HUNT_FILE.fullmatch(path.name) is None or not _same_dir(path.parent, rules_dir / "local"):
         return False
     match = _STATUS.search(text)
     return match is not None and match.group(1) == "candidate"
@@ -482,7 +491,7 @@ def compile_ruleset(
                 return None, [], "bundled rules missing", 0, 0, digest
             skipped.append(f"{_rule_key(path, rules_dir)}: OSError")
             continue
-        if is_candidate(path, text):
+        if is_candidate(path, text, rules_dir):
             continue
         try:
             _validate_one(yara_x, path, text)
@@ -1613,7 +1622,7 @@ def _files_except(files: list[Path], rules_dir: Path, skipped: list[str]) -> lis
         if _rule_key(path, rules_dir) in names:
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        if is_candidate(path, text):
+        if is_candidate(path, text, rules_dir):
             continue
         good.append((path, text))
     return good

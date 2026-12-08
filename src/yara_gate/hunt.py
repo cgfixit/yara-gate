@@ -8,7 +8,7 @@ from typing import Any
 
 from yara_gate.quarantine import GatePaths
 from yara_gate.report import redact
-from yara_gate.rules import default_rules_dir, shipped_benign_dir
+from yara_gate.rules import default_rules_dir, is_candidate, shipped_benign_dir
 from yara_gate.scanner import MAX_FILE_BYTES
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -51,6 +51,10 @@ def hunt(
     local = root / "local"
     local.mkdir(parents=True, exist_ok=True)
     dest = local / f"hunt_{sha256[:12]}.yar"
+    # A second hunt for the same file rewrites its candidate. A promoted rule blocks, and
+    # writing a candidate over it would stop that without a word.
+    if dest.exists() and not is_candidate(dest, dest.read_text("utf-8", "replace"), root):
+        raise RuntimeError(f"{dest.name} is already promoted")
     dest.write_text(rule_text, encoding="utf-8")
     hits = [path for path in _files(scope) if _hit(rules, path)]
     return dest, hits

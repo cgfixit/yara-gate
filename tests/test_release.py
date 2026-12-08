@@ -236,3 +236,24 @@ def test_report_failure_keeps_reviewed_file_blocked(
         )
     assert (home.blocked / held.sha256 / src.name).read_bytes() == GUIDE
     assert not (home.clean / held.sha256).exists()
+
+
+def test_release_cli_refuses_a_stored_report_nested_past_the_decoder(
+    tmp_path: Path, rules_copy: Path
+) -> None:
+    from typer.testing import CliRunner
+
+    from yara_gate.cli import app
+
+    home = tmp_path / "gate"
+    digest = hashlib.sha256(GUIDE).hexdigest()
+    slot = home / "blocked" / digest
+    slot.mkdir(parents=True)
+    (slot / "setup.md").write_bytes(GUIDE)
+    (home / "reports").mkdir()
+    (home / "reports" / f"{digest}.json").write_bytes(b"[" * 200_000)
+    flags = ["--home", str(home), "--rules", str(rules_copy), "--non-interactive"]
+    result = CliRunner().invoke(app, ["release", digest, "--reason", "Reviewed", *flags])
+    assert result.exit_code == 2
+    assert "release refused: stored report is not readable" in result.output
+    assert (slot / "setup.md").read_bytes() == GUIDE

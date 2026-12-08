@@ -380,6 +380,9 @@ def release_file(
             prior = json.loads(report_path.read_bytes())
         except FileNotFoundError:
             raise ValueError("no report for that digest in this gate home") from None
+        except RecursionError:
+            # Brackets nested past the interpreter's limit: not a report this gate wrote.
+            raise ValueError("stored report is not readable") from None
         if (
             not isinstance(prior, dict)
             or prior.get("sha256") != digest
@@ -817,7 +820,8 @@ def _reject_entry(
     dest = rejected / _fit_name(f"{stamp}-", src.name)
     if dest.exists():
         dest = rejected / _fit_name(f"{stamp}-{secrets.token_hex(2)}-", src.name)
-    token = hashlib.sha256(f"{src.name}{stamp}".encode()).hexdigest()
+    # A name need not be UTF-8: its own bytes are hashed, as the file system holds them.
+    token = hashlib.sha256(os.fsencode(src.name) + stamp.encode()).hexdigest()
     result = ScanResult(
         sha256=token,
         verdict=Verdict.incomplete,

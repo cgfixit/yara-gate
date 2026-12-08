@@ -348,6 +348,27 @@ def test_symlink_in_inbox_is_rejected_not_copied(tmp_path: Path, rules_copy: Pat
     assert str(outside) not in body
 
 
+def test_rejected_entry_whose_name_is_not_utf8_moves_aside_and_the_rest_are_read(
+    tmp_path: Path, rules_copy: Path
+) -> None:
+    home = _home(tmp_path)
+    link = os.fsencode(home.inbox) + b"/l\xff.txt"
+    try:
+        os.symlink(os.fsencode(tmp_path / "outside.txt"), link)
+        os.mkdir(os.fsencode(home.inbox) + b"/d\xff")
+    except (OSError, NotImplementedError):
+        pytest.skip("this file system keeps only UTF-8 names")
+    later = home.inbox / "zz.txt"
+    later.write_bytes(clean_text())
+    drain_inbox(home, rules_dir=rules_copy)
+    assert list(home.inbox.iterdir()) == []
+    assert len(list((home.quarantine / "_rejected").iterdir())) == 2
+    assert len(list(home.reports.glob("rejected-*.json"))) == 2
+    assert [item.name for item in home.clean.iterdir()] == [
+        hashlib.sha256(clean_text()).hexdigest()
+    ]
+
+
 def test_long_inbox_name_is_quarantined_and_scanned(tmp_path: Path, rules_copy: Path) -> None:
     home = _home(tmp_path)
     src = home.inbox / ("a" * 251 + ".txt")

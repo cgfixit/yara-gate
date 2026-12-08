@@ -211,13 +211,15 @@ class DemoHandler(BaseHTTPRequestHandler):
         except DemoHTTPError as exc:
             self._error(exc.status, exc.detail)
             return
-        except (json.JSONDecodeError, UnicodeDecodeError, RecursionError):
-            # The decoder recurses once per nesting level; a body of brackets inside the size
-            # bound can still pass the interpreter's recursion limit.
-            self._error(400, "bad json")
-            return
         except ValidationError as exc:
+            # A ValueError too, so it is caught before the decoder's.
             self._error(400, _known_error(exc))
+            return
+        except (ValueError, RecursionError):
+            # A syntax or encoding error, or an integer of more digits than Python converts,
+            # is a ValueError. The decoder recurses once per nesting level; a body of brackets
+            # inside the size bound can still pass the interpreter's recursion limit.
+            self._error(400, "bad json")
             return
         try:
             view = scan_request(request, rules_dir=self.server.rules_dir)
@@ -251,6 +253,13 @@ class DemoHandler(BaseHTTPRequestHandler):
         except TimeoutError as exc:
             raise DemoHTTPError(408, "request timeout") from exc
 
+    def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
+        # The server's own refusals (a method it has no handler for, a request line it cannot
+        # read or that is too long) answer as every other response does, headers included,
+        # in place of its HTML error page.
+        self.close_connection = True
+        self._error(int(code), "rejected")
+
     def _error(self, status: int, detail: str) -> None:
         body = json.dumps({"error": detail}).encode("utf-8")
         self._send(status, body, "application/json")
@@ -264,8 +273,11 @@ class DemoHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         policy = _csp(nonce) if nonce is not None else "default-src 'none'"
         self.send_header("Content-Security-Policy", policy)
+        if self.close_connection:
+            self.send_header("Connection", "close")
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
 
 class DemoHTTPError(Exception):
