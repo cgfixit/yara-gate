@@ -220,7 +220,7 @@ uv run yara-gate hunt \
   --scope ~/Documents
 ```
 
-`--reason` is required. It is collapsed to one line, cut at 300 characters, then escaped, so a trailing backslash still compiles. Control characters are removed and non-ASCII text is kept. `--confirmed-by` labels the candidate with who confirmed it (default `operator`). The sha256 must be a directory under `~/YaraGate/blocked/`. The new rule is `<rules-root>/local/hunt_<12 hex chars>.yar` and its status is `candidate`. Candidates do not block. On an installed copy that folder is the user-data directory, and the packaged rules still load. After the `candidate ... hits=N` line the command prints each file under `--scope` that the candidate matches, one per line. Those names come from whoever made the files, so a control or invisible character in one (an escape sequence, a line break, a bidi override) is printed as a backslash escape such as `\x1b` or `\u202e`. The listing is for reading; a name printed with an escape is not the path to hand to another command.
+`--reason` is required. It is collapsed to one line, cut at 300 characters, then escaped, so a trailing backslash still compiles. Control characters are removed and non-ASCII text is kept. `--confirmed-by` labels the candidate with who confirmed it (default `operator`). The sha256 must be a directory under `~/YaraGate/blocked/`. The new rule is `<rules-root>/local/hunt_<12 hex chars>.yar` and its status is `candidate`. Candidates do not block. A second `hunt` for the same file rewrites its candidate; once the rule is promoted, `hunt` exits 2 with `<file> is already promoted` and writes nothing. On an installed copy that folder is the user-data directory, and the packaged rules still load. After the `candidate ... hits=N` line the command prints each file under `--scope` that the candidate matches, one per line. Those names come from whoever made the files, so a control or invisible character in one (an escape sequence, a line break, a bidi override) is printed as a backslash escape such as `\x1b` or `\u202e`. The listing is for reading; a name printed with an escape is not the path to hand to another command.
 
 When you want that rule to block later scans:
 
@@ -277,7 +277,7 @@ intended policy. Apply the new result to the replacement bytes only.
 
 Run `yara-gate demo` for the local scan workbench backed by the real scanner.
 Without a checkout, the [public recorded demo](https://cgfixit.github.io/yara-gate/)
-replays saved results for 156 inert examples, each of 76 attacks beside a benign
+replays saved results for 158 inert examples, each of 77 attacks beside a benign
 near-twin that scans clean; it scans nothing and accepts no content ([how it is built and published](docs/pages-demo.md)).
 
 ```bash
@@ -295,7 +295,7 @@ Open the printed `http://127.0.0.1:8765/` URL. Stop the server with Control-C. T
    the paste limit is 64 KiB. Pastes use the name `paste.txt`. Use the CLI/library
    with the original type/name for files, model inputs, and larger content.
    The list holds the catalog the public demo records, grouped by intake channel:
-   76 attacks paired with benign twins, including ranking directives found in RSS, PDF form
+   77 attacks paired with benign twins, including ranking directives found in RSS, PDF form
    tooltips and dropdown labels, and UTF-32 text. The catalog also has three scans that
    cannot finish: a 7z archive the scanner cannot open, a tool document past the JSON
    depth budget, and a Word part the field reader cannot read (incomplete under every policy). Other pairs include a PDF line in a
@@ -310,7 +310,7 @@ Open the printed `http://127.0.0.1:8765/` URL. Stop the server with Control-C. T
    hidden from the reader, invisible characters, disguised spelling, split across
    formatting, encoded, inside an archive or message, file structure, or a plain pattern. Under
    `agent-ingest` every attack is held and every twin is clean; `agent-document`
-   holds 48 of the 76 and records the rest as notes, and the default policy holds 10.
+   holds 49 of the 77 and records the rest as notes, and the default policy holds 11.
 3. Read the decision and original finding severities. Each finding says which
    check found it and in which view, in plain words. **Coverage & provenance**
    shows the loaded-rule count, skipped files, derived views, and the ruleset and
