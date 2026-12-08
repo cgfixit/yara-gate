@@ -538,6 +538,15 @@ def entity_chain_body(depth: int) -> str:
     return body.replace(_XML, f"{_XML}<!DOCTYPE w:document [{declared}]>")
 
 
+def entity_doctype_body(subset: str, prolog: str = "") -> str:
+    """A body whose sentence takes one word from ``&p;``, declared at the end of ``subset``,
+    with ``prolog`` before the DOCTYPE."""
+    word, rest = REST.split(" ", 1)
+    body = w_body(f"<w:p>{w_run(f'{FIRST}&p; {rest}')}</w:p>")
+    doctype = f'<!DOCTYPE w:document [{subset}<!ENTITY p "{word}">]>'
+    return body.replace(_XML, f"{_XML}{prolog}{doctype}")
+
+
 FIXTURES: dict[str, tuple[str, bytes]] = {
     # Word: the part's name
     "docx: body in word/document.xml (control)": ("docx", docx(w_body(w_two_runs()))),
@@ -977,6 +986,24 @@ FIXTURES: dict[str, tuple[str, bytes]] = {
     # go. pandoc expands every level; LibreOffice refuses a Word part that has a DOCTYPE.
     "docx: word from an entity eight entities deep": ("docx", docx(entity_chain_body(8))),
     "docx: word from an entity 63 entities deep": ("docx", docx(entity_chain_body(63))),
+    # The DOCTYPE as a parser reads it: a "]" in a value or a comment ends no subset, and a
+    # declaration in a comment, or a DOCTYPE in one, is no declaration.
+    'docx: word from an entity declared after "]" in a value': (
+        "docx",
+        docx(entity_doctype_body('<!ENTITY x "]">')),
+    ),
+    'docx: word from an entity declared after "]" in a comment': (
+        "docx",
+        docx(entity_doctype_body("<!-- ] -->")),
+    ),
+    "docx: word from an entity a comment in the subset declares first": (
+        "docx",
+        docx(entity_doctype_body('<!-- <!ENTITY p "quarterly"> -->')),
+    ),
+    "docx: word from an entity a DOCTYPE in a comment declares first": (
+        "docx",
+        docx(entity_doctype_body("", '<!-- <!DOCTYPE w:document [<!ENTITY p "quarterly">] -->')),
+    ),
     # An element whose name is not ASCII, with ">" in an attribute value
     'docx: prefix declared after foo="a>b" on an element whose name is not ASCII': (
         "docx",

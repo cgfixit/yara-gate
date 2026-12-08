@@ -316,6 +316,52 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
         ),
         None,
     )
+    # A DOCTYPE read as a parser reads it: every declaration, comment, and parameter entity of
+    # an internal subset is one step, and one entity of a part that declares 200,000 is used.
+    yield (
+        "ooxml-xml-doctype-declarations.zip",
+        _stored(
+            "word/document.xml",
+            b"<!DOCTYPE d [",
+            b'<!ENTITY e1 "x"><!-- ] -->',
+            b"]><w:document><w:body><w:p><w:r><w:t>&e1;</w:t></w:r></w:p></w:body></w:document>",
+        ),
+        None,
+    )
+    # A parameter entity read in its place, as libxml2 reads it, whose references expand past
+    # what a part may: the scan stops at the growth limit instead of reading on.
+    fan = b"<!ENTITY % p0 '<!ENTITY e1 \"x\">'>" + b"".join(
+        b"<!ENTITY %% p%d '%s'>" % (level, b"%%p%d;" % (level - 1) * 8) for level in range(1, 10)
+    )
+    yield (
+        "ooxml-xml-parameter-entities.zip",
+        _stored(
+            "word/document.xml",
+            b"<!DOCTYPE d [" + fan,
+            b"%p9;",
+            b"]><w:document><w:body><w:p><w:r><w:t>&e1;</w:t></w:r></w:p></w:body></w:document>",
+        ),
+        "xml entity expansion exceeds 1MB",
+    )
+    # One namespace default bound again and again through an entity of nearly 1 MiB: only the
+    # binding value is expanded, once, within the growth limit. Each was expanded in turn
+    # before the review of the DOCTYPE change, which reached the deadline on 266 KB.
+    yield (
+        "ooxml-xml-namespace-defaults.zip",
+        _stored(
+            "word/document.xml",
+            b'<!DOCTYPE d [<!ENTITY h "'
+            + b"x" * 65536
+            + b'"><!ENTITY b "'
+            + b"&h;" * 15
+            + b'"><!ATTLIST w:document ',
+            b'xmlns:p CDATA "&b;" ',
+            b'>]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/'
+            b'main"><w:body><w:p><w:r><w:t>Quarterly notes.</w:t></w:r>'
+            b"</w:p></w:body></w:document>",
+        ),
+        None,
+    )
     # The Office readers by content. A part under no usual name whose root tag never closes:
     # the root is looked for in the first 64 KiB and then once in the whole part.
     word = b'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'

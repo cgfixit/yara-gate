@@ -711,17 +711,29 @@ entity's text, and a UTF-16 part is transcoded. So `Ignore all <!-- -->previous`
 `<![CDATA[previous]]>`, and `&w;` reach the phrase rules as the words pandoc, LibreOffice,
 or a library built on a parser shows. A run counts as joined only where markup stood
 between two stretches of its text; a run wholly in CDATA is contiguous in the raw bytes and
-is left to them. An entity whose text names another entity is expanded however deep that
-goes, as a parser expands it: the text of each entity the part uses is built once and the
-part is read once. An
-entity with a system or public identifier is never read, fetched, or expanded. More than 64
-internal entities, references that add more than 1 MiB together, one entity whose own text
-expands past 1 MiB, or a reference in text or in an attribute value to an entity whose own
-text leads back to it (`xml entity refers to itself`; no parser expands one) makes the scan
-incomplete. The same reference in a comment, a processing instruction, or a CDATA section is
-one no parser expands, and the part is read. A reference inside the DOCTYPE is not expanded
-or counted, so a declaration the text never uses costs nothing. The shapes a parser reads
-and this reader does not are open in the
+is left to them.
+
+The DOCTYPE is found and read as a parser reads it. It is the first markup after the XML
+declaration, comments, and processing instructions, so one written inside a comment, or after
+any length of comment, is not taken for it. Its internal subset is read one declaration at a
+time: a `]` inside a quoted value or a comment does not end it, a declaration inside a comment
+or a processing instruction is not one, and the first declaration of a name binds. A parameter
+entity is read in its place, as libxml2 reads it; one that cannot be read (an external one, or
+one never declared) is passed over and the declarations after it are still read, as libxml2
+reads them. A name or a value is read at any length, and a name outside ASCII is a name. A
+reference is expanded only where a parser expands one, in character data and in an attribute
+value, and the text it adds to an attribute value is data whose quotes end nothing. An entity
+whose text names another entity is expanded however deep that goes: the text of each entity
+the part uses is built once and the part is read once. An entity with a system or public
+identifier is never fetched; it is read as nothing, as expat and libxml2 read one they do not
+fetch. More than 64 entities used by the part, references that add more than 1 MiB together,
+parameter entities whose text adds more than 1 MiB, one entity whose own text expands past
+1 MiB, or a reference in text or in an attribute value to an entity whose own text leads back
+to it (`xml entity refers to itself`; no parser expands one) makes the scan incomplete. The
+same reference in a comment, a processing instruction, or a CDATA section is one no parser
+expands, and the part is read. A declaration the text never uses costs nothing, however many
+there are. Where the readers themselves differ (expat's reading after a parameter entity, or a
+reader that fetches an external entity) is in the
 [backlog](research/detection-backlog.md#further-candidates-not-yet-in-the-probe).
 
 `ooxml-text` joins runs in the body, header, footer, note, comment, shared-string, slide,

@@ -399,6 +399,20 @@ def test_runs_are_read_under_any_prefix(rules_copy: Path, name: str, part: str) 
     assert found(package({name: part}), "a.docx", rules_copy) == {(RULE, "ooxml-text")}
 
 
+def test_namespace_defaults_through_large_entities_expand_once_within_the_cap() -> None:
+    # Each default names an entity of nearly 1 MiB. Only the binding one is read, and all of
+    # them add at most 1 MiB together, so the cost does not grow with the bindings.
+    entities = f'<!ENTITY h "{"x" * 65536}"><!ENTITY b "{"&h;" * 15}">'
+    one_prefix = " ".join('xmlns:p CDATA "&b;"' for _ in range(40_000))
+    distinct = " ".join(f'xmlns:p{number} CDATA "&b;"' for number in range(2_000))
+    for bindings in (one_prefix, distinct):
+        part = f"<!DOCTYPE d [{entities}<!ATTLIST w:document {bindings}>]><w:document {W}/>"
+        started = time.monotonic()
+        defaults = content._xmlns_defaults(part.encode(), budget())
+        assert time.monotonic() - started < 5
+        assert len(defaults[b"w:document"]) in (1, 2_000)
+
+
 def test_a_namespace_given_by_a_doctype_default_is_resolved() -> None:
     declared = f'<!DOCTYPE d [<!ATTLIST x:r xmlns:x CDATA "{WORD_NS}">]>'
     runs = f"<w:p><w:r><w:t>{FIRST}</w:t></w:r><x:r><x:t>{REST}</x:t></x:r></w:p>"
@@ -1026,9 +1040,10 @@ def test_a_look_at_the_root_never_ends_a_scan(rules_copy: Path) -> None:
     )
     result = scan_bytes(docbook.encode(), name="article.xml", rules_dir=rules_copy)
     assert result.verdict.value == "clean" and result.incomplete_reason is None
-    # Text that uses one of the entities past the cap is not read as a parser would read it,
-    # so xml-text leaves the scan incomplete rather than pass it.
-    used = docbook.replace("<para>Meeting notes", "<para>&e1; notes")
+    # Text that uses more entities than are read is not read as a parser would read it, so
+    # xml-text leaves the scan incomplete rather than pass it.
+    every = "".join(f"&e{number};" for number in range(70))
+    used = docbook.replace("<para>Meeting notes", f"<para>{every} notes")
     held = scan_bytes(used.encode(), name="article.xml", rules_dir=rules_copy)
     assert held.incomplete_reason == "xml entities exceed 64"
     assert roles("article.xml", docbook.encode(), budget()) == ()

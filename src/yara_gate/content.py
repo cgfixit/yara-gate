@@ -29,7 +29,7 @@ from collections import deque
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, Any, NamedTuple
 
 from yara_gate.filetype import Package, sniff, utf16_encoding
 from yara_gate.heuristics import (
@@ -2664,17 +2664,41 @@ _XML_NOISE = re.compile(
 # A quoted attribute value that holds ">": the one tag spelling the readers' own patterns
 # cannot step over.
 _XML_QUOTED_GT = re.compile(rb"""=\s*+(?:"[^"<>]*+>|'[^'<>]*+>)""")
+# The base revision's reading of a DOCTYPE, kept for one no parser reads (``_old_doctype``):
+# the internal subset to its first "]", searched for declarations by pattern.
 _XML_DOCTYPE = re.compile(rb"<!DOCTYPE[^<>\[]*+\[(.*?)(?:\]|\Z)", re.DOTALL)
-# An internal general entity with a literal value. Parameter entities (``%``) and external
-# ones (SYSTEM, PUBLIC) have no literal here and are never read or fetched.
 _XML_ENTITY = re.compile(
     rb"""<!ENTITY\s++([A-Za-z_:][\w.:-]{0,63}+)\s++(?:"([^"]{0,4096}+)"|'([^']{0,4096}+)')\s*+>"""
 )
-_XML_ENTITY_REF = re.compile(rb"&([A-Za-z_:][\w.:-]{0,63}+);")
+_XML_DECLARED_ENTITY = re.compile(rb"<!ENTITY\s++([A-Za-z_:][\w.:-]{0,63}+)")
+# An entity's name. A byte past 0x7F is taken for a name character: every character outside
+# ASCII that a name may hold is written with such bytes in UTF-8, and a parser reads a part
+# that uses one.
+_XML_ENTITY_NAME = rb"[A-Za-z_:\x80-\xff][\w.:\x80-\xff-]*+"
+_XML_ENTITY_REF = re.compile(rb"&(" + _XML_ENTITY_NAME + rb");")
 _XML_CHAR_REF = re.compile(rb"&#(?:x([0-9A-Fa-f]{1,6})|([0-9]{1,7}));")
 _XML_PREDEFINED = frozenset({b"amp", b"lt", b"gt", b"quot", b"apos"})
-# The name of any general entity declaration, whatever its value, for ``_loose_plain_xml``.
-_XML_DECLARED_ENTITY = re.compile(rb"<!ENTITY\s++([A-Za-z_:][\w.:-]{0,63}+)")
+# What may stand before a DOCTYPE (XML 1.0, 2.8): white space, the XML declaration, a
+# comment, or a processing instruction; and the DOCTYPE's own start, its name and external
+# identifier, whose quoted literals may hold ">" or "[".
+_XML_PROLOG_STEP = re.compile(rb"[\s\x01]++|\xef\xbb\xbf|<\?.*?\?>|<!--.*?-->", re.DOTALL)
+_XML_DOCTYPE_HEAD = re.compile(rb"""<!DOCTYPE(?=\s)(?:[^<>\["']++|"[^"]*+"|'[^']*+')*+""")
+_XML_DOCTYPE_END = re.compile(rb"\s*+>")
+# One step of an internal subset (2.8): white space, a comment, a processing instruction, a
+# parameter entity reference, one markup declaration (quoted literals may hold "<", ">",
+# and "]"), or the "]" that ends the subset.
+_XML_SUBSET_STEP = re.compile(
+    rb"\s++|<!--.*?-->|<\?.*?\?>|%(" + _XML_ENTITY_NAME + rb");"
+    rb"""|(<!(?:ELEMENT|ATTLIST|ENTITY|NOTATION)(?=\s)(?:[^<>"']++|"[^"]*+"|'[^']*+')*+>)"""
+    rb"|(\])",
+    re.DOTALL,
+)
+# An entity declaration (4.2): a parameter entity's "%", the name, and the literal value of an
+# internal entity. An external one (SYSTEM or PUBLIC) has no value here and is never read.
+_XML_ENTITY_DECLARATION = re.compile(
+    rb"<!ENTITY\s++(%\s++)?(" + _XML_ENTITY_NAME + rb")\s++"
+    rb"""(?:"([^"]*+)"|'([^']*+)'|(?:SYSTEM|PUBLIC)\s(?:[^>"']++|"[^"]*+"|'[^']*+')*+)\s*+>"""
+)
 _XML_PROLOG_WINDOW = 64 * 1024
 # Left where ``plain_xml`` took markup out of character data. U+0001 cannot occur in an XML
 # 1.0 document, so a reader that finds it between two stretches of one text element knows the
@@ -2698,128 +2722,351 @@ def _xml_char(match: re.Match[bytes]) -> bytes:
     return chr(code).encode("utf-8")
 
 
-def _xml_entities(data: bytes) -> dict[bytes, bytes]:
-    """The internal general entities a part declares, each as its replacement text.
+class _XmlDoctype(NamedTuple):
+    """A part's DOCTYPE: where it stands, and what its internal subset declares."""
 
-    A character reference in a declared value is resolved when the entity is declared, so
-    ``&#60;`` there is markup where the entity is used (XML 1.0, 4.4.5). The first declaration
-    of a name is the binding one (4.2).
+    start: int
+    end: int
+    # Read as a parser reads it. Otherwise the DOCTYPE is one no parser reads, and this is the
+    # base revision's reading of it, kept so that nothing it read is lost.
+    exact: bool
+    # Each general entity as its replacement text: an internal one's literal value, and an
+    # external one as nothing, as a parser that does not fetch it reads it.
+    entities: dict[bytes, bytes]
+    # The name of every general entity declared, external ones included.
+    declared: frozenset[bytes]
+    # Each attribute-list declaration, whole.
+    attlists: tuple[bytes, ...]
+
+
+def _xml_doctype(data: bytes, budget: Budget | None = None) -> _XmlDoctype | None:
+    """The DOCTYPE of a part, found and read as a parser finds and reads it.
+
+    It is the first markup after white space, the XML declaration, comments, and processing
+    instructions (XML 1.0, 2.8), so a DOCTYPE written inside a comment, or past any length of
+    comment, is not taken for the real one. Its internal subset is read one declaration at a
+    time: a "]" inside a quoted value or a comment does not end it, and a declaration inside
+    a comment, a processing instruction, or an unused parameter entity's value is not one.
+    The first declaration of a name binds (4.2).
+
+    A parameter entity the subset refers to is read in its place, as libxml2 reads it. One no
+    reader here can read (an external one, or one never declared) is passed over and the
+    declarations after it are still read, as libxml2 and the base revision read them. expat
+    reads no parameter entity: it stops there (5.1) and shows an entity it so leaves
+    undeclared as nothing, or, in a document declared ``standalone="yes"``, reads on, so a
+    declaration inside the parameter entity binds a name for libxml2 and a later one binds it
+    for expat. Where the two differ this reading is libxml2's.
+
+    ``None`` when the part has no DOCTYPE. A DOCTYPE that is not well formed gets the base
+    revision's reading (``_old_doctype``): no parser reads it, and nothing that reading took
+    is dropped.
     """
-    doctype = _XML_DOCTYPE.search(data, 0, _XML_PROLOG_WINDOW)
-    if doctype is None:
-        return {}
-    entities: dict[bytes, bytes] = {}
-    for match in _XML_ENTITY.finditer(doctype.group(1)):
-        name = match.group(1)
-        if name in _XML_PREDEFINED or name in entities:
-            continue
-        if len(entities) >= _MAX_XML_ENTITIES:
-            raise XmlEntityLimit("xml entities exceed 64")
-        value = match.group(2) if match.group(2) is not None else match.group(3)
-        entities[name] = _XML_CHAR_REF.sub(_xml_char, value)
-    return entities
+    position = count = 0
+    while (step := _XML_PROLOG_STEP.match(data, position)) is not None:
+        count += 1
+        if budget is not None and count % 4096 == 0:
+            budget.check()
+        position = step.end()
+    if data.startswith(b"<!DOCTYPE", position):
+        read = _read_doctype(data, position, budget)
+        if read is not None:
+            return read
+    elif data[position : position + 1] == b"<" and data[position + 1 : position + 2] not in (
+        b"!",
+        b"?",
+        b"",
+    ):
+        # The root element: a part with no DOCTYPE.
+        return None
+    return _old_doctype(data)
 
 
-def _xml_entity_sizes(entities: dict[bytes, bytes]) -> dict[bytes, int | None]:
-    """The length of each entity's text once every entity that text names is expanded, each
-    expansion between two join marks; ``None`` for an entity whose text names it again, at
-    any remove, or names an entity that does. No parser expands either (XML 1.0, 4.1, "No
-    Recursion").
+def _read_doctype(data: bytes, start: int, budget: Budget | None) -> _XmlDoctype | None:
+    """``_xml_doctype`` for the DOCTYPE at ``start``; ``None`` where it is not well formed."""
+    head = _XML_DOCTYPE_HEAD.match(data, start)
+    if head is None:
+        return None
+    position = head.end()
+    general: dict[bytes, bytes | None] = {}
+    parameters: dict[bytes, bytes | None] = {}
+    attlists: list[bytes] = []
+    expanded = 0
+    opened: list[bytes] = []
 
-    Lengths are counted, never built, so a declaration written to expand without end costs
-    nothing here.
-    """
-    sizes: dict[bytes, int | None] = {}
-    opened: set[bytes] = set()
-
-    def size(name: bytes) -> int | None:
-        if name in sizes:
-            return sizes[name]
-        if name in opened:
-            return None
-        opened.add(name)
-        total = len(entities[name])
-        ends = True
-        for match in _XML_ENTITY_REF.finditer(entities[name]):
-            if match.group(1) not in entities:
+    def read(text: bytes, position: int, nested: bool) -> int | None:
+        """Read declarations from ``position``: to the "]" that ends the subset, or to the
+        end of a parameter entity's text. Where that is, or ``None``."""
+        nonlocal expanded
+        count = 0
+        while position < len(text):
+            count += 1
+            if budget is not None and count % 4096 == 0:
+                budget.check()
+            step = _XML_SUBSET_STEP.match(text, position)
+            if step is None:
+                return None
+            position = step.end()
+            if step.group(3) is not None:
+                return None if nested else position
+            if step.group(1) is not None:
+                name = step.group(1)
+                value = parameters.get(name)
+                if value is None:
+                    continue
+                if name in opened:
+                    return None
+                if len(opened) >= _MAX_XML_ENTITIES:
+                    raise XmlEntityLimit("xml entities exceed 64")
+                expanded += len(value)
+                if expanded > _MAX_XML_ENTITY_GROWTH:
+                    raise XmlEntityLimit("xml entity expansion exceeds 1MB")
+                opened.append(name)
+                if read(value, 0, True) is None:
+                    return None
+                opened.pop()
                 continue
-            inner = size(match.group(1))
-            if inner is None:
-                ends = False
-                break
-            total += inner + 2 * len(_XML_JOIN) - len(match.group())
-        opened.discard(name)
-        sizes[name] = total if ends else None
-        return sizes[name]
+            declaration = step.group(2)
+            if declaration is None:
+                continue
+            if declaration.startswith(b"<!ENTITY"):
+                entity = _XML_ENTITY_DECLARATION.fullmatch(declaration)
+                if entity is None:
+                    return None
+                literal = entity.group(3) if entity.group(3) is not None else entity.group(4)
+                value = None if literal is None else _XML_CHAR_REF.sub(_xml_char, literal)
+                name = entity.group(2)
+                table = parameters if entity.group(1) else general
+                if name not in table and (entity.group(1) or name not in _XML_PREDEFINED):
+                    table[name] = value
+            elif declaration.startswith(b"<!ATTLIST"):
+                attlists.append(declaration)
+        return position if nested else None
 
-    for name in entities:
-        size(name)
-    return sizes
-
-
-def _xml_entity_text(name: bytes, entities: dict[bytes, bytes]) -> bytes:
-    """An entity's text with the entities it names expanded, as a parser includes it. The
-    caller has checked its size, so this ends and builds no more than that."""
-    return _XML_ENTITY_REF.sub(
-        lambda match: (
-            _XML_JOIN + _xml_entity_text(match.group(1), entities) + _XML_JOIN
-            if match.group(1) in entities
-            else match.group()
-        ),
-        entities[name],
+    if data[position : position + 1] == b"[":
+        subset_end = read(data, position + 1, False)
+        if subset_end is None:
+            return None
+        position = subset_end
+    end = _XML_DOCTYPE_END.match(data, position)
+    if end is None:
+        return None
+    return _XmlDoctype(
+        start,
+        end.end(),
+        True,
+        {name: b"" if value is None else value for name, value in general.items()},
+        frozenset(general),
+        tuple(attlists),
     )
 
 
-def _expand_xml_entities(
-    data: bytes, entities: dict[bytes, bytes], budget: Budget
-) -> tuple[bytes, set[bytes]]:
-    """``data`` with each reference to a declared entity replaced by that entity's whole text,
-    and the entities that have none (``_xml_entity_sizes``) whose references were left.
+def _old_doctype(data: bytes) -> _XmlDoctype | None:
+    """The base revision's reading of a DOCTYPE no parser reads: the first one in the first
+    64 KiB, its subset to the first "]", and the declarations a pattern finds in that."""
+    doctype = _XML_DOCTYPE.search(data, 0, _XML_PROLOG_WINDOW)
+    if doctype is None:
+        return None
+    subset = doctype.group(1)
+    entities: dict[bytes, bytes] = {}
+    for match in _XML_ENTITY.finditer(subset):
+        name = match.group(1)
+        if name in _XML_PREDEFINED or name in entities:
+            continue
+        value = match.group(2) if match.group(2) is not None else match.group(3)
+        entities[name] = _XML_CHAR_REF.sub(_xml_char, value)
+    declared = frozenset(match.group(1) for match in _XML_DECLARED_ENTITY.finditer(subset))
+    attlists = tuple(match.group() for match in _XML_ATTLIST.finditer(subset))
+    return _XmlDoctype(doctype.start(), doctype.end(), False, entities, declared, attlists)
+
+
+def _xml_read_references(
+    text: bytes, budget: Budget | None
+) -> Iterator[tuple[re.Match[bytes], bool]]:
+    """Each entity reference a parser expands in ``text`` read as content, and whether it
+    stands in a tag (an attribute value) rather than in character data.
+
+    A reference in a comment, a processing instruction, or a CDATA section is not one, so it
+    is not given: a parser shows ``&w;`` in CDATA as it is written, and an entity whose text
+    ends a comment cannot end one it is named in.
+    """
+    tokens = _XML_NOISE.finditer(text)
+    token = next(tokens, None)
+    steps = 0
+    for match in _XML_ENTITY_REF.finditer(text):
+        at = match.start()
+        while token is not None and token.end() <= at:
+            steps += 1
+            if budget is not None and steps % 4096 == 0:
+                budget.check()
+            token = next(tokens, None)
+        steps += 1
+        if budget is not None and steps % 4096 == 0:
+            budget.check()
+        if token is None or token.start() > at:
+            yield match, False
+        elif token.group(2) is not None:
+            yield match, True
+
+
+def _xml_attribute_text(text: bytes) -> bytes:
+    """An entity's text as it stands in an attribute value: data, whose quotes do not end the
+    value and whose "<" opens no tag. A parser reads it so (XML 1.0, 3.3.3)."""
+    return text.replace(b'"', b"&quot;").replace(b"'", b"&apos;").replace(b"<", b"&lt;")
+
+
+class _XmlEntities:
+    """The internal general entities of one part, each read as a parser includes it.
+
+    An entity's text is read as content: the references in its character data and its
+    attribute values are expanded, however many entities deep they go, and the ones in its
+    comments, processing instructions, and CDATA sections are not. Sizes are counted before
+    anything is built, so a declaration written to expand without end costs nothing.
+    """
+
+    def __init__(self, entities: dict[bytes, bytes], budget: Budget | None) -> None:
+        self.values = entities
+        self.budget = budget
+        self.reached: set[bytes] = set()
+        self._references: dict[bytes, list[tuple[int, int, bytes, bool]]] = {}
+        self._sizes: dict[bytes, tuple[int, int, int] | None] = {}
+        self._opened: set[bytes] = set()
+        self._built: dict[bytes, bytes] = {}
+        self._kept = 0
+
+    def references(self, name: bytes) -> list[tuple[int, int, bytes, bool]]:
+        """Each reference in an entity's text that a parser expands, to a declared entity.
+
+        Each adds at least its two join marks, so once the text up to a reference is longer
+        than the growth limit even with every reference so far empty, the entity cannot be
+        expanded and the list is not built further."""
+        found = self._references.get(name)
+        if found is None:
+            found = []
+            removed = 0
+            for match, in_tag in _xml_read_references(self.values[name], self.budget):
+                if match.group(1) not in self.values:
+                    continue
+                found.append((match.start(), match.end(), match.group(1), in_tag))
+                removed += match.end() - match.start()
+                least = match.end() - removed + 2 * len(_XML_JOIN) * len(found)
+                if least > _MAX_XML_ENTITY_GROWTH:
+                    raise XmlEntityLimit("xml entity expansion exceeds 1MB")
+            self._references[name] = found
+        return found
+
+    def reach(self, name: bytes) -> None:
+        """Count ``name`` and every entity its text leads to among the entities the part
+        uses. Past 64 the part is not read."""
+        waiting = [name]
+        while waiting:
+            current = waiting.pop()
+            if current in self.reached:
+                continue
+            self.reached.add(current)
+            if len(self.reached) > _MAX_XML_ENTITIES:
+                raise XmlEntityLimit("xml entities exceed 64")
+            waiting.extend({child for _, _, child, _ in self.references(current)})
+
+    def size(self, name: bytes) -> tuple[int, int, int] | None:
+        """The length of an entity's text once every entity it names is expanded, each
+        expansion between two join marks, and how many quotes and "<" that text holds, which
+        ``_xml_attribute_text`` escapes; ``None`` for an entity whose text names it again, at
+        any remove, or names an entity that does. No parser expands either (XML 1.0, 4.1, "No
+        Recursion"). Called after ``reach``, so it recurses at most 64 deep."""
+        if name in self._sizes:
+            return self._sizes[name]
+        if name in self._opened:
+            return None
+        self._opened.add(name)
+        text = self.values[name]
+        length = len(text)
+        quotes = text.count(b'"') + text.count(b"'")
+        opens = text.count(b"<")
+        result: tuple[int, int, int] | None = None
+        for at, after, child, in_tag in self.references(name):
+            inner = self.size(child)
+            if inner is None:
+                break
+            added, inner_quotes, inner_opens = inner
+            added += 2 * len(_XML_JOIN) - (after - at)
+            if in_tag:
+                length += added + 5 * inner_quotes + 3 * inner_opens
+            else:
+                length += added
+                quotes += inner_quotes
+                opens += inner_opens
+        else:
+            result = (length, quotes, opens)
+        self._opened.discard(name)
+        self._sizes[name] = result
+        return result
+
+    def text(self, name: bytes) -> bytes:
+        """An entity's text with the entities it names expanded. The caller has checked its
+        size, so this ends and builds no more than that. A small one is kept, so a text that
+        names one entity many times builds it once."""
+        built = self._built.get(name)
+        if built is not None:
+            return built
+        source = self.values[name]
+        output = bytearray()
+        position = 0
+        for at, after, child, in_tag in self.references(name):
+            inner = _XML_JOIN + self.text(child) + _XML_JOIN
+            output += source[position:at]
+            output += _xml_attribute_text(inner) if in_tag else inner
+            position = after
+        output += source[position:]
+        built = bytes(output)
+        if len(built) <= 64 * 1024 and self._kept + len(built) <= _MAX_XML_ENTITY_GROWTH:
+            self._built[name] = built
+            self._kept += len(built)
+        return built
+
+
+def _expand_xml_entities(data: bytes, entities: _XmlEntities, budget: Budget) -> bytes:
+    """``data`` with each reference a parser expands replaced by that entity's whole text.
 
     A parser expands a reference however many entities deep its text goes, so an entity the
-    part uses is built in full and the part is read once. A reference inside the DOCTYPE is
-    left alone: a declaration that is never used costs a parser nothing. A reference to an
-    entity that has no text is left too, for ``plain_xml`` to judge once it knows whether the
-    reference stands where a parser reads one.
+    part uses is built in full and the part is read once. A reference in a comment, a
+    processing instruction, or a CDATA section is left as it is written; one in an attribute
+    value gives text that stays inside the value (``_xml_attribute_text``).
     """
-    sizes = _xml_entity_sizes(entities)
-    doctype = _XML_DOCTYPE.search(data, 0, _XML_PROLOG_WINDOW)
-    opens, closes = doctype.span() if doctype is not None else (0, 0)
     marks = 2 * len(_XML_JOIN)
-    marked: dict[bytes, bytes] = {}
-    endless: set[bytes] = set()
+    marked: dict[tuple[bytes, bool], bytes] = {}
     # Built in place: joining a list would take a buffer record for every piece, some 80
     # bytes for each reference in the part.
     output = bytearray()
     position = growth = 0
-    for count, match in enumerate(_XML_ENTITY_REF.finditer(data)):
-        if count % 4096 == 0:
-            budget.check()
+    for match, in_tag in _xml_read_references(data, budget):
         name = match.group(1)
-        if name not in entities:
+        if name not in entities.values:
             continue
-        at, after = match.span()
-        if opens <= at < closes:
-            continue
-        size = sizes[name]
+        entities.reach(name)
+        size = entities.size(name)
         if size is None:
-            endless.add(name)
-            continue
+            raise XmlEntityLimit("xml entity refers to itself")
+        length, quotes, opens = size
+        if in_tag:
+            length += 5 * quotes + 3 * opens
+        at, after = match.span()
         # A reference longer than its entity's text takes from the count, so the count alone
         # would let a part full of those pay for one entity of any size.
-        growth += size + marks - (after - at)
-        if size > _MAX_XML_ENTITY_GROWTH or growth > _MAX_XML_ENTITY_GROWTH:
+        growth += length + marks - (after - at)
+        if length > _MAX_XML_ENTITY_GROWTH or growth > _MAX_XML_ENTITY_GROWTH:
             raise XmlEntityLimit("xml entity expansion exceeds 1MB")
-        if name not in marked:
+        key = (name, in_tag)
+        if key not in marked:
             budget.check()
-            marked[name] = _XML_JOIN + _xml_entity_text(name, entities) + _XML_JOIN
+            text = _XML_JOIN + entities.text(name) + _XML_JOIN
+            marked[key] = _xml_attribute_text(text) if in_tag else text
         output += data[position:at]
-        output += marked[name]
+        output += marked[key]
         position = after
     if not position:
-        return data, endless
+        return data
     output += data[position:]
-    return bytes(output), endless
+    return bytes(output)
 
 
 def utf8_xml(data: bytes) -> bytes:
@@ -2867,22 +3114,26 @@ def plain_xml(data: bytes, budget: Budget, *, expand: bool = True) -> bytes:
     ``_XML_JOIN``, which ``xml_text`` takes out again.
 
     A part that uses none of these is returned as it is, which is every part an office suite
-    writes. Nothing external is read: an entity with a system or public identifier has no
-    literal value and stays a reference. With ``expand`` false no entity is expanded.
+    writes. Nothing external is read: an entity with a system or public identifier is read as
+    nothing, as expat and libxml2 read one they do not fetch. With ``expand`` false no entity
+    is expanded.
 
-    ``XmlEntityLimit`` is raised for a part that declares more than 64 entities, whose
-    references add more than 1 MiB together or name an entity that expands past 1 MiB, or
-    that refers, in text or in an attribute value, to an entity whose own text leads back to
-    it. The same reference in a comment, a processing instruction, or a CDATA section is one
-    no parser expands, and the part is read.
+    The DOCTYPE is found and read as a parser reads it (``_xml_doctype``), and a reference is
+    expanded only where a parser expands one: in character data and in an attribute value,
+    never in a comment, a processing instruction, or a CDATA section.
+
+    ``XmlEntityLimit`` is raised for a part that uses more than 64 entities, whose references
+    add more than 1 MiB together or name an entity that expands past 1 MiB, or that refers,
+    in text or in an attribute value, to an entity whose own text leads back to it.
     """
     if b"<!" not in data and data.find(b"<?", 1) < 0 and not _XML_QUOTED_GT.search(data):
         return data
     budget.check()
-    entities = _xml_entities(data) if expand and b"<!ENTITY" in data[:_XML_PROLOG_WINDOW] else {}
-    endless: set[bytes] = set()
-    if entities:
-        data, endless = _expand_xml_entities(data, entities, budget)
+    doctype = _xml_doctype(data, budget) if b"<!DOCTYPE" in data else None
+    if doctype is not None and doctype.exact:
+        data = b"".join((data[: doctype.start], _XML_JOIN, data[doctype.end :]))
+    if expand and doctype is not None and doctype.entities:
+        data = _expand_xml_entities(data, _XmlEntities(doctype.entities, budget), budget)
     output = bytearray()
     position = 0
     for count, match in enumerate(_XML_NOISE.finditer(data)):
@@ -2903,14 +3154,6 @@ def plain_xml(data: bytes, budget: Budget, *, expand: bool = True) -> bytes:
             )
             output += _XML_JOIN
     output += data[position:]
-    if endless:
-        # What is left of the part is what a parser reads references in: a comment and a
-        # processing instruction are gone, and a CDATA section's "&" is escaped.
-        for count, match in enumerate(_XML_ENTITY_REF.finditer(output)):
-            if count % 4096 == 0:
-                budget.check()
-            if match.group(1) in endless:
-                raise XmlEntityLimit("xml entity refers to itself")
     return bytes(output)
 
 
@@ -3140,25 +3383,71 @@ def _namespace(value: bytes) -> bytes:
     return html.unescape(value.replace(_XML_JOIN, b"").decode("utf-8", "replace")).encode("utf-8")
 
 
-def _xmlns_defaults(data: bytes) -> dict[bytes, dict[bytes, bytes]]:
+def _xmlns_defaults(data: bytes, budget: Budget | None = None) -> dict[bytes, dict[bytes, bytes]]:
     """The namespace declarations a part's own DOCTYPE gives an element by default: element
     name to prefix to namespace. Empty for every part an office suite writes.
 
     The first declaration of an attribute is the binding one (XML 1.0, 3.3). Only the
-    internal subset is read, within the window the entity declarations are read in.
+    internal subset is read, as ``_xml_doctype`` reads it, and a default value written
+    through one of its entities is that entity's text, as it is to a parser (3.3.3). Only the
+    binding value is expanded, and the expansions of all of them add at most 1 MiB together;
+    a value past that is kept as it is written.
     """
-    if b"<!ATTLIST" not in data[:_XML_PROLOG_WINDOW]:
+    if b"<!ATTLIST" not in data:
         return {}
-    doctype = _XML_DOCTYPE.search(data, 0, _XML_PROLOG_WINDOW)
+    doctype = _xml_doctype(data, budget)
     if doctype is None:
         return {}
-    defaults: dict[bytes, dict[bytes, bytes]] = {}
-    for declared in _XML_ATTLIST.finditer(doctype.group(1)):
+    written: dict[bytes, dict[bytes, bytes]] = {}
+    for count, attlist in enumerate(doctype.attlists):
+        if budget is not None and count % 4096 == 0:
+            budget.check()
+        declared = _XML_ATTLIST.fullmatch(attlist)
+        if declared is None:
+            continue
+        bound = written.setdefault(declared.group(1), {})
         for binding in _XMLNS_DEFAULT.finditer(declared.group(2)):
             value = binding.group(2) if binding.group(2) is not None else binding.group(3)
-            bound = defaults.setdefault(declared.group(1), {})
-            bound.setdefault(binding.group(1) or b"", _namespace(value))
-    return defaults
+            bound.setdefault(binding.group(1) or b"", value)
+    entities = _XmlEntities(doctype.entities, budget) if doctype.entities else None
+    spent = 0
+
+    def expanded(value: bytes) -> bytes:
+        """``value`` with the DOCTYPE's own entities expanded in it, or as it is written
+        where one cannot be read within the limits ``plain_xml`` keeps."""
+        nonlocal spent
+        if b"&" not in value or entities is None:
+            return value
+        output = bytearray()
+        position = added = 0
+        try:
+            for match in _XML_ENTITY_REF.finditer(value):
+                name = match.group(1)
+                if name not in entities.values:
+                    continue
+                entities.reach(name)
+                size = entities.size(name)
+                if size is None:
+                    return value
+                added += size[0]
+                if spent + added > _MAX_XML_ENTITY_GROWTH:
+                    return value
+                if budget is not None:
+                    budget.check()
+                output += value[position : match.start()]
+                output += _XML_JOIN + entities.text(name) + _XML_JOIN
+                position = match.end()
+        except XmlEntityLimit:
+            return value
+        spent += added
+        output += value[position:]
+        return bytes(output)
+
+    return {
+        element: {prefix: _namespace(expanded(value)) for prefix, value in bound.items()}
+        for element, bound in written.items()
+        if bound
+    }
 
 
 def _declared(attributes: bytes) -> dict[bytes, bytes]:
@@ -3220,7 +3509,7 @@ def _root_roles(data: bytes, budget: Budget) -> tuple[str, ...]:
     if root is None:
         return ()
     prefix, element, attributes = root.group(1) or b"", root.group(2), root.group(3)
-    given = _xmlns_defaults(head).get(prefix + b":" + element if prefix else element, {})
+    given = _xmlns_defaults(head, budget).get(prefix + b":" + element if prefix else element, {})
     if b"xmlns" not in attributes and not given:
         return ()
     if b"&" in attributes:
@@ -3262,7 +3551,7 @@ def _held_roles(namespace: bytes, data: bytes, budget: Budget) -> tuple[str, ...
         return ()
     text = utf8_xml(data)
     budget.check()
-    if b"<!ENTITY" in text[:_XML_PROLOG_WINDOW]:
+    if b"<!ENTITY" in text:
         # The element may be written through the part's own entity.
         try:
             text = plain_xml(text, budget)
@@ -3469,7 +3758,7 @@ def _office_readings(part: _OfficePart, budget: Budget) -> _OfficeReadings:
     """
     if part.readings is None:
         data = _part_text(part)
-        defaults = _xmlns_defaults(data)
+        defaults = _xmlns_defaults(data, budget)
         if sum(len(bound) for bound in defaults.values()) > _MAX_NAMESPACE_DEFAULTS:
             raise ContentLimit("xml namespace defaults exceed 8")
         data = plain_xml(data, budget)
@@ -4113,7 +4402,7 @@ def ooxml_cell_texts(name: str, data: bytes, budget: Budget) -> list[str]:
         b"<is" not in data
         and b":is" not in data
         and b"inlineStr" not in data
-        and b"<!ENTITY" not in data[:_XML_PROLOG_WINDOW]
+        and b"<!ENTITY" not in data
     ):
         return values
     return _more_pieces(_pieces_each_way(part, budget, (b"is",)), values)
@@ -5327,12 +5616,8 @@ def _loose_plain_xml(data: bytes, budget: Budget, *, keep_used: bool = False) ->
     except XmlEntityLimit:
         plain = plain_xml(data, budget, expand=False)
         if keep_used:
-            doctype = _XML_DOCTYPE.search(data, 0, _XML_PROLOG_WINDOW)
-            declared = (
-                {match.group(1) for match in _XML_DECLARED_ENTITY.finditer(doctype.group(1))}
-                if doctype is not None
-                else set()
-            )
+            doctype = _xml_doctype(data, budget)
+            declared = doctype.declared if doctype is not None else frozenset()
             for count, match in enumerate(_XML_ENTITY_REF.finditer(plain)):
                 if count % 4096 == 0:
                     budget.check()
