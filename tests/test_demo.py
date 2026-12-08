@@ -144,6 +144,35 @@ def _raw_post(port: int, payload: dict[str, str], headers: dict[str, str]) -> in
         connection.close()
 
 
+def test_demo_answers_every_refusal_with_its_own_headers(rules_copy: Path) -> None:
+    server, thread = serve_in_thread(rules_copy)
+    port = int(server.server_address[1])
+    json_type = {"Content-Type": "application/json"}
+    requests = [
+        # An integer of more digits than Python converts.
+        ("POST", "/api/scan", b'{"text": ' + b"1" * 5000 + b"}", json_type, 400),
+        # Refusals the HTTP server makes itself, before a handler runs.
+        ("PUT", "/", None, {}, 501),
+        ("GET", "/" + "a" * 70_000, None, {}, 414),
+    ]
+    try:
+        for method, path, body, headers, status in requests:
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+            try:
+                connection.request(method, path, body=body, headers=headers)
+                response = connection.getresponse()
+                assert response.status == status, (method, path[:8])
+                assert response.getheader("Content-Security-Policy") == "default-src 'none'"
+                assert response.getheader("X-Content-Type-Options") == "nosniff"
+                assert "error" in json.loads(response.read())
+            finally:
+                connection.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def test_demo_rejects_cross_origin(rules_copy: Path) -> None:
     server, thread = serve_in_thread(rules_copy)
     port = int(server.server_address[1])

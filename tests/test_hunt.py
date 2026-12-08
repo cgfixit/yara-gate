@@ -50,6 +50,33 @@ def test_hunt_on_confirmed_eicar(tmp_path: Path, rules_copy: Path) -> None:
     assert hunt_hits[0].severity.value == "block"
 
 
+def test_hunt_does_not_write_a_candidate_over_a_promoted_rule(
+    tmp_path: Path, rules_copy: Path
+) -> None:
+    home = GatePaths(tmp_path / "gate")
+    home.ensure()
+    src = home.inbox / "eicar.com"
+    src.write_bytes(eicar_bytes())
+    blocked = process_inbox_file(home, src, rules_dir=rules_copy)
+    scope = tmp_path / "scope"
+    scope.mkdir()
+
+    def again() -> Path:
+        return hunt(
+            home, blocked.sha256, reason="confirmed test file", scope=scope, rules_dir=rules_copy
+        )[0]
+
+    rule_path = again()
+    # A second hunt before promotion rewrites the candidate.
+    assert again() == rule_path
+    promote(blocked.sha256[:12], rules_copy)
+    promoted = rule_path.read_text(encoding="utf-8")
+    assert 'status = "promoted"' in promoted and 'verdict_on_match = "block"' in promoted
+    with pytest.raises(RuntimeError, match="already promoted"):
+        again()
+    assert rule_path.read_text(encoding="utf-8") == promoted
+
+
 def test_hunt_rejects_traversal_sha(tmp_path: Path, rules_copy: Path) -> None:
     home = GatePaths(tmp_path / "gate")
     home.ensure()

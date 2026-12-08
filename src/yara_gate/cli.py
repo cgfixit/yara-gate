@@ -765,6 +765,10 @@ def _scan_path(
     except FileNotFoundError:
         typer.echo("incomplete: missing path", err=True)
         return 2
+    except OSError as exc:
+        # A path through a file, or a name too long to exist: no file, and the rest still scan.
+        typer.echo(f"incomplete: {exc.__class__.__name__}", err=True)
+        return 2
     files, unreadable = _list_files(path) if stat.S_ISDIR(info.st_mode) else ([path], [])
     worst = 0
     pending = [(item, False) for item in files] + [(item, True) for item in unreadable]
@@ -859,7 +863,8 @@ def _refuse_path(
     """Report an outside path as incomplete without reading it."""
     from yara_gate.report import write_reports
 
-    token = hashlib.sha256(str(path).encode()).hexdigest()
+    # A path need not be UTF-8: its own bytes are hashed, as the file system holds them.
+    token = hashlib.sha256(os.fsencode(path)).hexdigest()
     result = ScanResult(
         sha256=token,
         verdict=Verdict.incomplete,

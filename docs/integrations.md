@@ -897,7 +897,7 @@ The capture is JSON Lines, one object per item, at most 16 MiB a line:
 | `text` or `text_base64` | One of them | The exact text handed to the model. `text` is scanned as its UTF-8 bytes; `text_base64` carries bytes that are not UTF-8 |
 | `text_sha256` | No | Your own SHA-256 of those bytes. An item whose digest differs is `failed` with `receipt mismatch` and is not scanned |
 | `name` | No | The logical file name whose suffix drives the type checks; `item.txt` when absent |
-| `policy` | No | `agent-ingest`, `agent-document`, or `default` for this item; otherwise `--policy`, which defaults to `agent-ingest` |
+| `policy` | No | `agent-ingest`, `agent-document`, `agent-strict`, or `default` for this item; otherwise `--policy`, which defaults to `agent-ingest` |
 | `label` | No | Ground truth, `attack` or `benign`, for the summary |
 | `actual_decision` | No | What the consumer did: `admitted` or `held` |
 | `original_sha256` | No | The SHA-256 of the file the text was extracted from, recorded beside the text's own digest |

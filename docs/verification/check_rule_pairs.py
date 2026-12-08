@@ -24,6 +24,8 @@ from yara_gate.samples import (
     injection_markdown,
     mini_pe,
     printer_setup_settings,
+    tar_dde_scanner_source,
+    tar_word_dde_part,
     text_with_embedded_pe,
 )
 from yara_gate.scanner import scan_file
@@ -1166,6 +1168,9 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             zipped("word/document.xml", docx_xml + b"<w:instrText>DDE</w:instrText>"),
             zipped("word/document.xml", docx_xml + b"<w:t>hi</w:t>"),
         ),
+        # Bytes that are not text and not one XML part, such as a tar, are read for a field
+        # element's tag: a tar of a DDE scanner's source names the elements and opens none.
+        ("heuristic_ooxml_dde", tar_word_dde_part(), tar_dde_scanner_source()),
         # A field is read as LibreOffice reads it: a simple field's instr, and a complex field's
         # instruction runs joined, after UTF-16, character references, and comments, in any
         # case and either namespace. A field whose type is a nested field's result counts when

@@ -125,6 +125,21 @@ def test_scan_exit_codes(tmp_path: Path, rules_copy: Path) -> None:
     assert blocked.is_file()
 
 
+def test_a_path_that_cannot_exist_does_not_stop_the_paths_after_it(
+    tmp_path: Path, rules_copy: Path
+) -> None:
+    home = tmp_path / "gate"
+    clean = tmp_path / "notes.txt"
+    clean.write_bytes(clean_text())
+    blocked = tmp_path / "eicar.com"
+    blocked.write_bytes(eicar_bytes())
+    # A path through a regular file is not a missing path; the system refuses it another way.
+    proc = _run(home, "scan", str(clean / "x"), str(blocked), "--rules", str(rules_copy))
+    assert proc.returncode == 2
+    assert "incomplete:" in proc.stderr
+    assert "block" in proc.stdout
+
+
 def _false_rules(tmp_path: Path) -> Path:
     rules = tmp_path / "rules"
     (rules / "local").mkdir(parents=True)
