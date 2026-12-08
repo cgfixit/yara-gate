@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "source_revision": "23a26ebdc33da5bf243f9b040059a3aaa396d549",
-  "captured_at": "2026-12-08T12:36:00+00:00",
+  "source_revision": "b6a1326fb57859d9e9907497449dc387cbc2433b",
+  "captured_at": "2026-12-08T22:49:32+00:00",
   "cases": [
     {
       "id": "note",
@@ -5585,6 +5585,206 @@
           "views_scanned": {},
           "bytes_scanned": 314,
           "coverage": {},
+          "exit_code": 0
+        }
+      }
+    },
+    {
+      "id": "gzipped_ole_object",
+      "kind": "detection",
+      "channel": "Repository",
+      "pair": "gzipped_menu_oleobject",
+      "title": "A gzipped OLE object",
+      "description": "The compound file of the unzipped Word object, gzipped as a backup or a mail filter stores it. The archive is opened in memory and its member is the compound file, so it is reported and both agent policies hold it.",
+      "results": {
+        "default": {
+          "sha256": "e40cf86dd36a4efa0a90ce0792af8d81c067b1535c512b5f4b3c40f8996cd13d",
+          "verdict": "advisory",
+          "findings": [
+            {
+              "rule_id": "heuristic_ooxml_oleobject",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [
+                "gzip:0"
+              ],
+              "view": "raw"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "3baa0ae2d7bdc462dce0bd81223a395dddcf613f2a59333b9d5e2a3be86a8157",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 2,
+          "views_scanned": {},
+          "bytes_scanned": 6368,
+          "coverage": {
+            "archive": {
+              "inspected": 1
+            }
+          },
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "e40cf86dd36a4efa0a90ce0792af8d81c067b1535c512b5f4b3c40f8996cd13d",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_ooxml_oleobject",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [
+                "gzip:0"
+              ],
+              "view": "raw"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "3baa0ae2d7bdc462dce0bd81223a395dddcf613f2a59333b9d5e2a3be86a8157",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": "agent-ingest holds advisory and note findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 2,
+          "views_scanned": {},
+          "bytes_scanned": 6368,
+          "coverage": {
+            "archive": {
+              "inspected": 1
+            }
+          },
+          "exit_code": 1
+        },
+        "agent-document": {
+          "sha256": "e40cf86dd36a4efa0a90ce0792af8d81c067b1535c512b5f4b3c40f8996cd13d",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_ooxml_oleobject",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [
+                "gzip:0"
+              ],
+              "view": "raw"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "3baa0ae2d7bdc462dce0bd81223a395dddcf613f2a59333b9d5e2a3be86a8157",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": "agent-document holds advisory findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 2,
+          "views_scanned": {},
+          "bytes_scanned": 6368,
+          "coverage": {
+            "archive": {
+              "inspected": 1
+            }
+          },
+          "exit_code": 1
+        }
+      }
+    },
+    {
+      "id": "gzipped_menu_oleobject",
+      "kind": "control",
+      "channel": "Repository",
+      "pair": "gzipped_ole_object",
+      "title": "The office suite's menu file, gzipped",
+      "description": "The same oleobject.xml menu file, gzipped as a packager compresses configuration files. Neither the archive nor its member is a compound file, so it is clean. Before this change the gzip was held for its name alone.",
+      "results": {
+        "default": {
+          "sha256": "4c45850fb7cf084f0532a631f3b21cca80e32b053d37888ffb1ea2b5c6174b3d",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "3baa0ae2d7bdc462dce0bd81223a395dddcf613f2a59333b9d5e2a3be86a8157",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 2,
+          "views_scanned": {},
+          "bytes_scanned": 493,
+          "coverage": {
+            "archive": {
+              "inspected": 1
+            }
+          },
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "4c45850fb7cf084f0532a631f3b21cca80e32b053d37888ffb1ea2b5c6174b3d",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "3baa0ae2d7bdc462dce0bd81223a395dddcf613f2a59333b9d5e2a3be86a8157",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 2,
+          "views_scanned": {},
+          "bytes_scanned": 493,
+          "coverage": {
+            "archive": {
+              "inspected": 1
+            }
+          },
+          "exit_code": 0
+        },
+        "agent-document": {
+          "sha256": "4c45850fb7cf084f0532a631f3b21cca80e32b053d37888ffb1ea2b5c6174b3d",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "3baa0ae2d7bdc462dce0bd81223a395dddcf613f2a59333b9d5e2a3be86a8157",
+          "engine_version": "1.24.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 2,
+          "views_scanned": {},
+          "bytes_scanned": 493,
+          "coverage": {
+            "archive": {
+              "inspected": 1
+            }
+          },
           "exit_code": 0
         }
       }
