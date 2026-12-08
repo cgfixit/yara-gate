@@ -102,14 +102,6 @@ OPEN: dict[str, str] = {
     "svg handler: onerror after a 5,000-byte value": "any",
     "svg handler: onerror after a 5,000-byte value in an SVG document": "any",
     "svg handler: a less-than sign in a name before onerror": "any",
-    # The same tag spellings in doc_svg_active_link, whose link and unprefixed animation
-    # strings still ask for white space before the attribute and read 1,024 bytes of the tag.
-    "svg handler: a slash before a javascript: href": "any",
-    "svg handler: a javascript: href after a closing quote": "any",
-    "svg handler: a javascript: href after a quoted >": "any",
-    "svg handler: a javascript: href after a 2,000-byte value": "any",
-    "svg handler: 5,000 spaces before the equals sign of a javascript: href": "any",
-    "svg handler: a slash before an animated javascript: value": "any",
     # An svg element under a prefix inside an XHTML page: the rules read a prefixed svg only as
     # the root of an SVG document, where no scope has to be counted.
     "svg handler: a prefixed svg and script inside an XHTML page": "any",
@@ -6990,33 +6982,43 @@ def svg_handler_cases() -> list[Case]:
             "any",
         ),
         case("a less-than sign in a name before onerror", "<image a<b onerror=f()>", "any"),
-        # Still open: the link rule's own strings.
+        # The same spellings in the link rule, which walks the tag to its href.
         case("a javascript: href after a space (control)", '<a href="javascript:f()">x</a>', link),
-        case("a slash before a javascript: href", '<a/href="javascript:f()">x</a>', "any"),
+        case("a slash before a javascript: href", '<a/href="javascript:f()">x</a>', link),
         case(
             "a javascript: href after a closing quote",
             '<a id="k"href="javascript:f()">x</a>',
-            "any",
+            link,
         ),
         case(
             "a javascript: href after a quoted >",
             '<a title="a>b" href="javascript:f()">x</a>',
-            "any",
+            link,
         ),
         case(
             "a javascript: href after a 2,000-byte value",
             f'<a id="{"A" * 2000}" href="javascript:f()">x</a>',
-            "any",
+            link,
         ),
         case(
             "5,000 spaces before the equals sign of a javascript: href",
             f'<a href{space}="javascript:f()">x</a>',
-            "any",
+            link,
         ),
         case(
             "a slash before an animated javascript: value",
             '<set attributeName="href"/to="javascript:f()"/>',
-            "any",
+            link,
+        ),
+        case(
+            "a slash before a prefixed javascript: href",
+            '<a/xlink:href="javascript:f()">x</a>',
+            link,
+        ),
+        case(
+            "an animated javascript: value after a quoted >",
+            '<set id="a>b" to="javascript:f()"/>',
+            link,
         ),
         # A standalone SVG whose elements carry a prefix bound to the SVG namespace.
         document(
@@ -7054,6 +7056,21 @@ def svg_handler_cases() -> list[Case]:
         document("a prefixed svg and script inside an XHTML page", xhtml, "any", "page.xhtml"),
         # Benign: what a parser reads as something other than a handler or a script.
         case("an image with no handler (benign)", '<image href="a.png"/>', "clean"),
+        case(
+            "a javascript: href inside another value (benign)",
+            '<a title="x href=javascript:f()" href="#">x</a>',
+            "clean",
+        ),
+        case(
+            "a second href after a fragment link (benign)",
+            '<a href="#top" href="javascript:f()">x</a>',
+            "clean",
+        ),
+        case(
+            "an attribute whose name ends in to (benign)",
+            '<set goto="javascript:f()"/>',
+            "clean",
+        ),
         case(
             "a path that ends /onerror= in a quoted value (benign)",
             '<image href="x/onerror=1.png"/>',

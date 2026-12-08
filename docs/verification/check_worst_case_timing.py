@@ -53,6 +53,10 @@ VERDICTS = {
     "svg-bare-name-tags.svg": "clean",
     "svg-handler-tags.svg": "advisory",
     "svg-onload-runs.svg": "clean",
+    "svg-href-words.svg": "clean",
+    "svg-prefixed-href-words.svg": "clean",
+    "svg-link-name-tags.svg": "clean",
+    "svg-prefixed-href-tag.svg": "advisory",
     "library-urls.library-ms": "block",
     "text-stray-joiners.txt": "advisory",
     # One base64 run of 4 MiB, which is agent_base64_blob whatever its segments decode to.
@@ -206,6 +210,15 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
     # through the most states, and a handler on every tag, which the condition places.
     yield "svg-bare-name-tags.svg", _filled(b"<svg>", b"<use " + b"a " * 2000), None
     yield "svg-handler-tags.svg", _filled(b"<svg>", b"<use onerror=1 "), None
+    # A javascript: href on its own, with no link tag. The link strings ran from the element
+    # name to the href, so YARA-X searched for href and read 1,024 bytes backward from each:
+    # 15 to 18 s on 4 MiB, and 27 s with one link tag at the start that every href then lay
+    # in. The tag and the href are separate strings now (2026-12-08-svg-link-tag-reading.md).
+    yield "svg-href-words.svg", _filled(b"<svg>", b"href=javascript: "), None
+    yield "svg-prefixed-href-words.svg", _filled(b"<svg>", b"x:href=javascript:y "), None
+    yield "svg-prefixed-href-tag.svg", _filled(b"<svg><a ", b'x:href="javascript:f()" '), None
+    # Link tags the walk reads to the engine's limit, as for the handler's elements.
+    yield "svg-link-name-tags.svg", _filled(b"<svg>", b"<a " + b"x " * 2000), None
     # The word and a run of white space one byte short of what counts without its =.
     yield "svg-onload-runs.svg", _filled(b"<svg>", b"onload" + b" " * 255 + b"x"), None
     yield "library-urls.library-ms", _filled(b"", b"<libraryDescription <url>\\\\h\\s "), None

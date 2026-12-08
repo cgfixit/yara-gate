@@ -138,11 +138,20 @@ bare_before_onerror = '{{not_onerror}}{{tag_space}}+({{not_onerror_after_bare}}{
 # last any bare names the handler follows.
 attributes_before_onbegin = '[\t\n\x0c\r \/]({{tag_space}}|\/|{{not_onbegin}}({{attr_value}}|\/)|{{bare_before_onbegin}}(\/|{{not_onbegin_after_bare}}({{attr_value}}|\/)))*({{bare_before_onbegin}})?'
 attributes_before_onerror = '[\t\n\x0c\r \/]({{tag_space}}|\/|{{not_onerror}}({{attr_value}}|\/)|{{bare_before_onerror}}(\/|{{not_onerror_after_bare}}({{attr_value}}|\/)))*({{bare_before_onerror}})?'
+# The same for a link's unprefixed href, which is the one a browser follows when a tag has it:
+# doc_svg_active_link places a javascript: href where this walk ends, and looks for an href
+# under a prefix anywhere in the tag the walk read.
+href_lookalikes = 'h([^\t\n\x0c\r \/<>=r]{{attr_rest}})?|hr([^\t\n\x0c\r \/<>=e]{{attr_rest}})?|hre([^\t\n\x0c\r \/<>=f]{{attr_rest}})?|href[^\t\n\x0c\r \/<>=]{{attr_rest}}'
+not_href = '([^\t\n\x0c\r \/<>h]{{attr_rest}}|{{href_lookalikes}})'
+not_href_after_bare = '([^\t\n\x0c\r \/<>=h]{{attr_rest}}|{{href_lookalikes}})'
+bare_before_href = '{{not_href}}{{tag_space}}+({{not_href_after_bare}}{{tag_space}}+)*'
+attributes_before_href = '[\t\n\x0c\r \/]({{tag_space}}|\/|{{not_href}}({{attr_value}}|\/)|{{bare_before_href}}(\/|{{not_href_after_bare}}({{attr_value}}|\/)))*({{bare_before_href}})?'
 # The same walk for an element name under a namespace prefix, which only an XML parser reads as
 # that element: white space, then attributes that each have a quoted value with no `<` in it and
 # white space after. Every attribute needs its `=`, so a run of words is not walked.
 xml_attributes_before_onbegin = '''{{tag_space}}+({{not_onbegin_after_bare}}{{tag_space}}*={{tag_space}}*("[^"<]*"|'[^'<]*'){{tag_space}}+)*'''
 xml_attributes_before_onerror = '''{{tag_space}}+({{not_onerror_after_bare}}{{tag_space}}*={{tag_space}}*("[^"<]*"|'[^'<]*'){{tag_space}}+)*'''
+xml_attributes_before_href = '''{{tag_space}}+({{not_href_after_bare}}{{tag_space}}*={{tag_space}}*("[^"<]*"|'[^'<]*'){{tag_space}}+)*'''
 # After the handler's name: `=` and the first byte of a body. A value that is empty or all white
 # space has none. A body may open with the other quote ('"use strict";f()').
 handler_body = '''{{tag_space}}*={{tag_space}}*("{{tag_space}}*[^\t\n\x0c\r "]|'{{tag_space}}*[^\t\n\x0c\r ']|[^\t\n\x0c\r "'>])'''
@@ -162,10 +171,24 @@ xml_prefix = '<[A-Za-z][\w.-]{0,32}'
 # The javascript: scheme as a browser reads it, which deletes tab, line feed, and carriage
 # return from a URL before it looks for the scheme.
 javascript_scheme = 'j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:'
-# After the name of a set or animate element: a to, from, or values attribute in the same tag
-# whose value holds a javascript: URL.
-animated_javascript = '''\s([^<>]{0,1024}\s)?(to|from|values)\s*=\s*["']?[^"'<>]{0,256}{{javascript_scheme}}'''
-# The same under a prefixed element name, read as XML: every attribute before it has a quoted
-# value and white space after, and the value is quoted. A run of words after the name is not
-# walked, which the pattern above does for 1,024 bytes from every match of its element name.
+# A start tag's attributes with none left out, for an attribute that may follow others of its
+# kind (to after from). Every alternative ends where an attribute name may begin: after white
+# space, a slash, or a value. It reads `x = "v"` as three names as well as one attribute, so a
+# name inside such a value counts; nothing a parser reads as an attribute is passed over.
+attributes_any = '[\t\n\x0c\r \/]({{tag_space}}|\/|[^\t\n\x0c\r \/<>]{{attr_rest}}({{attr_value}}|{{tag_space}}|\/))*'
+# After `=` in an animation's to, from, or values: a value that holds a javascript: URL within
+# 256 bytes. A quoted value runs to its own closing quote, whatever else it holds; an unquoted
+# one to white space or `>`, and cannot hold a split scheme.
+animated_value = '''("[^"]{0,256}{{javascript_scheme}}|'[^']{0,256}{{javascript_scheme}}|([^\t\n\x0c\r <>"'][^\t\n\x0c\r <>]{0,255})?javascript:)'''
+# After `=` in a link's href: a javascript: URL, quoted or not. An unquoted value ends at white
+# space, so only a quoted one can hold a split scheme.
+href_javascript = '''{{tag_space}}*={{tag_space}}*("\s*{{javascript_scheme}}|'\s*{{javascript_scheme}}|javascript:)'''
+# The same for the legacy no-op target: nothing, a semicolon, or void(0), then the end of the
+# value. void with any other operand runs it.
+href_noop = '''{{tag_space}}*={{tag_space}}*["']?\s*javascript:(\s*(void(\s*\(\s*0\s*\)|\s+0))?\s*;?\s*["']|(void\(0\))?;?[\s\/>])'''
+# An href under a namespace prefix, from the prefix on.
+prefixed_href = '[A-Za-z][\w.-]{0,32}:href'
+# After the name of a set or animate element under a prefix, read as XML: a to, from, or values
+# attribute whose value holds a javascript: URL. Every attribute before it has a quoted value
+# and white space after, and the value is quoted, so a run of words after the name is not walked.
 xml_animated_javascript = '''{{tag_space}}+([^\t\n\x0c\r \/<>=]+{{tag_space}}*={{tag_space}}*("[^"<]*"|'[^'<]*'){{tag_space}}+)*(to|from|values){{tag_space}}*={{tag_space}}*["'][^"'<>]{0,256}{{javascript_scheme}}'''
