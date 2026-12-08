@@ -50,10 +50,13 @@ def test_the_package_test_reads_bytes_not_names() -> None:
     assert _ids("word/media/image2.dat", b"", package=True) == []
     # The macro project is a compound file with its own finding, reported once.
     assert _ids("word/vbaProject.bin", _OLE, package=True) == ["heuristic_ooxml_vba"]
-    # Outside a package the name decides, as before.
+    # Outside a package an embeddings folder decides, and elsewhere the name with the bytes.
     assert _ids("oleObject1.bin", _OLE, package=False) == [_RULE]
     assert _ids("word/embeddings/oleObject1.bin", b"embed", package=False) == [_RULE]
     assert _ids("popupmenu/oleobject.xml", b"<menu/>", package=False) == []
+    # That menu file gzipped, and an icon, are not text and embed nothing.
+    assert _ids("popupmenu/oleobject.xml.gz", b"\x1f\x8b\x08\x00", package=False) == []
+    assert _ids("oleobject-icon.png", b"\x89PNG\r\n\x1a\n\x00", package=False) == []
 
 
 def test_a_member_knows_whether_its_own_zip_is_a_package() -> None:

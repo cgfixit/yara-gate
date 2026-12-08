@@ -1399,12 +1399,12 @@ def ooxml_structure_findings(
     # An OLE object is a compound file a package holds. An office suite reaches it through the
     # relationship its document names, whatever the part is called and wherever it lies, so
     # inside a package the bytes decide: Word itself stores an embedded legacy workbook as
-    # ``Microsoft_Office_Excel_97-2003_Worksheet1.xls``. Outside one the name does, for a
-    # compound file an extractor dropped loose and for anything in an ``embeddings`` folder. A
-    # text file elsewhere whose name says ``oleobject`` (LibreOffice's own menu and toolbar
-    # files) embeds nothing.
+    # ``Microsoft_Office_Excel_97-2003_Worksheet1.xls``. Outside one the name does, for anything
+    # in an ``embeddings`` folder, and the name with the bytes for a compound file an extractor
+    # dropped loose. Any other file whose name says ``oleobject`` embeds nothing: LibreOffice's
+    # own menu and toolbar files, that file gzipped, an icon.
     if (Package.OPC in package and not vba and data.startswith(OLE)) or (
-        "oleobject" in name and ("embeddings" in name.split("/")[:-1] or sniff(data) != "text")
+        "oleobject" in name and ("embeddings" in name.split("/")[:-1] or data.startswith(OLE))
     ):
         findings.append(_advisory("heuristic_ooxml_oleobject"))
     # Each field's instruction is read (``dde_field``), which holds a DDE field whose bytes the
