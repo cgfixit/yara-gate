@@ -732,9 +732,13 @@ parameter entities whose text adds more than 1 MiB, one entity whose own text ex
 to it (`xml entity refers to itself`; no parser expands one) makes the scan incomplete. The
 same reference in a comment, a processing instruction, or a CDATA section is one no parser
 expands, and the part is read. A declaration the text never uses costs nothing, however many
-there are. Where the readers themselves differ (expat's reading after a parameter entity, or a
-reader that fetches an external entity) is in the
-[backlog](research/detection-backlog.md#further-candidates-not-yet-in-the-probe).
+there are. Where the readers themselves differ, an Office or OpenDocument part is not read:
+one that uses an external entity (a reader that fetches it shows its text, and the rest show
+nothing), or an entity declared inside a parameter entity's text or after a reference to one
+(libxml2 reads it, and expat stops at the reference and shows it as nothing, or, in a
+standalone document, binds the name to a later declaration), or whose read
+text still holds a reference to an entity other than the five XML predefines, makes the scan
+incomplete (`xml entity unread`). Generic XML, such as a feed, is read as described.
 
 `ooxml-text` joins runs in the body, header, footer, note, comment, shared-string, slide,
 and notes-slide parts, and in the parts a renderer draws from: `ppt/slideMasters` and
