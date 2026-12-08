@@ -750,6 +750,40 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             b"</foreignObject></svg>",
             b"<svg><foreignObject><div>Start</div></foreignObject><text>iframe</text></svg>",
         ),
+        # The link's tag is read as an HTML parser reads it: an href straight after a slash or
+        # a closing quote is the link's; one inside another attribute's value, and a second
+        # href after the one the browser keeps, are not.
+        (
+            "doc_svg_active_link",
+            b'<svg><a/href="javascript:alert(1)"><text>open</text></a></svg>',
+            b'<svg><a href="docs/href=javascript:alert(1)"><text>open</text></a></svg>',
+        ),
+        (
+            "doc_svg_active_link",
+            b'<svg><a id="k"href="javascript:alert(1)"><text>open</text></a></svg>',
+            b'<svg><a title="x href=javascript:alert(1)" href="#k"><text>open</text></a></svg>',
+        ),
+        (
+            "doc_svg_active_link",
+            b'<svg><a title="a>b" href="javascript:alert(1)"><text>open</text></a></svg>',
+            b'<svg><a href="#k" href="javascript:alert(1)"><text>open</text></a></svg>',
+        ),
+        (
+            "doc_svg_active_link",
+            b'<svg><a/xlink:href="javascript:alert(1)"><text>open</text></a></svg>',
+            b'<svg><a/xlink:href="javascript:void(0)"><text>open</text></a></svg>',
+        ),
+        # An animation's to after a slash or a quoted > is read; a name that ends in to is not.
+        (
+            "doc_svg_active_link",
+            b'<svg><set attributeName="href"/to="javascript:alert(1)"/></svg>',
+            b'<svg><set attributeName="href"/goto="javascript:alert(1)"/></svg>',
+        ),
+        (
+            "doc_svg_active_link",
+            b'<svg><set id="a>b" to="javascript:alert(1)"/></svg>',
+            b'<svg><set id="a>b" data-to="javascript:alert(1)"/></svg>',
+        ),
         # In a page only a link inside the svg counts; a page link beside an icon does not.
         (
             "doc_svg_active_link",

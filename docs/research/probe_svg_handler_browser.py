@@ -26,6 +26,15 @@ For each document:
   document cut (an HTML parser then makes no element), or in a document an XML parser refuses
   for something outside the tag. The rule reads one tag, not the document.
 
+The link families do the same for ``doc_svg_active_link``: the attributes of an ``a`` element
+in a page, in an SVG document, and under a prefix, where the browser's answer is whether the
+href it resolves for the link (``href`` before ``xlink:href``) is a ``javascript:`` URL; and
+the attributes of a ``set``, where the answer is whether ``to``, ``from``, or ``values`` holds
+one. Two more outcomes are counted there and pass: ``prefixed``, the rule fires on an href under
+a prefix that the browser does not follow (one bound to another namespace, one inside a quoted
+value, one beside an unprefixed href), and ``lenient``, the animation string reads a name
+inside the value of an attribute written with white space before its ``=``.
+
 Any ``MISS`` or ``WRONG`` exits 1, and so does a known case whose outcome moved. ``--fault``
 plants a named error in the rule before it is compiled, to show that the probe finds one; a run
 with a fault must exit 1.
@@ -53,7 +62,14 @@ from yara_gate.rules import compile_source, shipped_local_dir
 
 RULE_FILE = "doc_svg_event_handler.yar"
 RULE = "doc_svg_event_handler"
+LINK_RULE = "doc_svg_active_link"
 SVG_NS = "http://www.w3.org/2000/svg"
+XLINK_NS = "http://www.w3.org/1999/xlink"
+# The namespaces a link family's root binds: x to XLink, y to something else.
+LINK_NS = f'xmlns:x="{XLINK_NS}" xmlns:y="urn:y"'
+# The URL schemes a link family's oracle answers 1 for: the one the rule counts. A data: or
+# vbscript: target is not the rule's subject, so the oracle is not asked about one.
+LINK_SCHEMES = ["javascript:"]
 # The element under test is the only counted element in a document: the svg that holds it is
 # left out of the names the oracle counts, so "no element" means the tag made none.
 FAMILIES: dict[str, dict[str, Any]] = {
@@ -89,7 +105,52 @@ FAMILIES: dict[str, dict[str, Any]] = {
         "names": ["animate", "animatemotion", "animatetransform", "animatecolor", "set"],
         "ext": "svg",
     },
+    # doc_svg_active_link. The oracle answers 1 when the a element's href, as the browser
+    # resolves it (href before xlink:href), is a javascript: URL.
+    "html-link": {
+        "type": "text/html",
+        "open": "<p>x</p><svg><a",
+        "close": '><path id="z"/></svg>',
+        "kind": "link",
+        "schemes": LINK_SCHEMES,
+        "handler": "href",
+        "names": ["a"],
+        "ext": "html",
+    },
+    "xml-link": {
+        "type": "image/svg+xml",
+        "open": f'<svg xmlns="{SVG_NS}" {LINK_NS}><a',
+        "close": "/></svg>",
+        "kind": "link",
+        "schemes": LINK_SCHEMES,
+        "handler": "href",
+        "names": ["a"],
+        "ext": "svg",
+    },
+    "xml-prefixed-link": {
+        "type": "image/svg+xml",
+        "open": f'<s:svg xmlns:s="{SVG_NS}" {LINK_NS}><s:a',
+        "close": "/></s:svg>",
+        "kind": "link",
+        "schemes": LINK_SCHEMES,
+        "handler": "href",
+        "names": ["a"],
+        "ext": "svg",
+    },
+    # The animation string. The oracle answers 1 when the element has a to, from, or values
+    # attribute whose value holds javascript: once tab, line feed, and carriage return are
+    # deleted, which is the rule's own test of a value: the tag is what the browser reads.
+    "html-animate": {
+        "type": "text/html",
+        "open": "<p>x</p><svg><set",
+        "close": '><path id="z"/></svg>',
+        "kind": "animate",
+        "handler": "to",
+        "names": ["set", "animate"],
+        "ext": "html",
+    },
 }
+SHARED = ("type", "open", "close", "handler", "names", "kind", "schemes")
 # What ends an element name for the HTML tokenizer; any other first character is more name.
 NAME_END = "\t\n\x0c\r />"
 
@@ -98,6 +159,24 @@ def _alphabet(family: str, wide: bool) -> list[str]:
     """Tokens for one family: the handler, names that only resemble it, and the tag's syntax."""
     handler = FAMILIES[family]["handler"]
     near = handler[:-1]
+    kind = FAMILIES[family].get("kind")
+    if kind == "link":
+        html = family.startswith("html")
+        prefixed = "xlink:href" if html else "x:href"
+        short = ["href", prefixed, "=", '"', " ", "javascript:f()", "#", "/", ">", "'"]
+        more = [
+            "HREF", "hre", "hrefs", "y:href", "x:href", "xlink:href", "=", " ", " ", '"', "a",
+            "\n", "\t", "x:", "java\tscript:f()", " javascript:f()", "Javascript:f()", "title",
+            "-", "1", "&lt;",
+        ]  # fmt: skip
+        return short + more if wide else short
+    if kind == "animate":
+        short = ["to", "from", "=", '"', " ", "javascript:f()", "#", "/", ">", "'"]
+        more = [
+            "values", "TO", "goto", "to2", "=", " ", " ", '"', "a", "\n", "\t", "x;", "x:to",
+            "java\tscript:f()", "attributeName", "-", "1",
+        ]  # fmt: skip
+        return short + more if wide else short
     if family.startswith("html"):
         short = [handler, "=", '"', "'", " ", "/", ">", "a", near, "s", "\n"]
         more = [
@@ -111,6 +190,35 @@ def _alphabet(family: str, wide: bool) -> list[str]:
             "&amp;", "<", "-", "1",
         ]  # fmt: skip
     return short + more if wide else short
+
+
+def _known_links(blank: str) -> list[dict[str, Any]]:
+    """The same for doc_svg_active_link: (family, text after the name, browser, rule)."""
+    js = '"javascript:f()"'
+    rows: list[tuple[str, str, str, bool]] = [
+        # An href far from its value, and after a long value.
+        ("html-link", f" href{blank}={js}", "1", True),
+        ("html-link", f" href={blank}{js}", "1", True),
+        ("html-link", f"/xlink:href{blank}={js}", "1", True),
+        ("html-link", ' title="' + "A" * 3000 + f'"href={js}', "1", True),
+        ("html-animate", ' id="' + "A" * 3000 + f'"to={js}', "1", True),
+        # Not read: past 4,096 bytes, and a < in a name.
+        ("html-link", f"{blank}href={js}", "1", False),
+        ("html-link", f" a<b href={js}", "1", False),
+        # The legacy no-op target is a javascript: URL the rule leaves alone.
+        ("html-link", ' href="javascript:void(0)"', "1", False),
+        ("html-link", ' href="javascript:"', "1", False),
+        # Held though the browser follows the unprefixed href: an href under a prefix counts
+        # wherever it starts in the bytes the walk read, a quoted value included.
+        ("html-link", f' xlink:href={js} href="#"', "e", True),
+        ("html-link", ' title="x xlink:href=javascript:f()"', "e", True),
+        # Held in XML too: the strings are case-insensitive.
+        ("xml-link", f" HREF={js}", "e", True),
+    ]
+    return [
+        {"family": family, "text": text, "browser": browser, "rule": rule}
+        for family, text, browser, rule in rows
+    ]
 
 
 def _known() -> list[dict[str, Any]]:
@@ -153,6 +261,7 @@ def _known() -> list[dict[str, Any]]:
         # Held in XML too. The strings are case-insensitive, as an HTML parser is; an XML
         # parser is not, and the rule cannot tell which will read an SVG file.
         {"family": "xml-error", "text": ' ONERROR="f()"', "browser": "e", "rule": True},
+        *_known_links(blank),
     ]  # fmt: skip
 
 
@@ -160,7 +269,7 @@ def write(out: Path, length: int, xml_length: int, fuzz: int, seed: int) -> int:
     rng = random.Random(seed)  # noqa: S311 - a repeatable fuzzing seed, not a secret
     plan: list[dict[str, Any]] = []
     for name, family in FAMILIES.items():
-        shared = {key: family[key] for key in ("type", "open", "close", "handler", "names")}
+        shared = {key: family[key] for key in SHARED if key in family}
         size = length if name.startswith("html") else xml_length
         plan.append({"family": name, "alphabet": _alphabet(name, False), "length": size, **shared})
         if fuzz:
@@ -170,7 +279,7 @@ def write(out: Path, length: int, xml_length: int, fuzz: int, seed: int) -> int:
     known = _known()
     for item in known:
         family = FAMILIES[item["family"]]
-        shared = {key: family[key] for key in ("type", "open", "close", "handler", "names")}
+        shared = {key: family[key] for key in SHARED if key in family}
         plan.append({"family": item["family"], "texts": [item["text"]], "known": item, **shared})
     out.mkdir(parents=True, exist_ok=True)
     (out / "handler.json").write_text(json.dumps({"families": plan}), encoding="utf-8")
@@ -195,7 +304,22 @@ def _inside_fault(source: str) -> str:
     return source.replace(" at (@[i] + ![i])", " in (@[i]..@[i] + ![i])")
 
 
-FAULTS = {"slash": _slash_fault, "inside": _inside_fault}
+def _link_slash_fault(source: str) -> str:
+    # The same for the link's element name: <a/href=...> is not read.
+    return source.replace("(<a)[\\t\\n\\x0c\\r \\/]", "(<a)[\\t\\n\\x0c\\r ]")
+
+
+def _link_inside_fault(source: str) -> str:
+    # An unprefixed href anywhere in the bytes a walk read counts.
+    return source.replace("$href at (@[i] + ![i]) and not", "$href in (@[i]..@[i] + ![i]) and not")
+
+
+FAULTS = {
+    "slash": _slash_fault,
+    "inside": _inside_fault,
+    "link-slash": _link_slash_fault,
+    "link-inside": _link_inside_fault,
+}
 
 
 class Rule:
@@ -214,9 +338,11 @@ class Rule:
         # False keeps the strict test, so the answer is the walk's alone.
         self._scanner.set_global("yara_gate_svg_scope_proven", False)
 
-    def fires(self, data: bytes, ext: str) -> bool:
+    def fires(self, data: bytes, ext: str, rule_id: str) -> bool:
         self._scanner.set_global("yara_gate_ext", ext)
-        return any(str(rule.identifier) == RULE for rule in self._scanner.scan(data).matching_rules)
+        return any(
+            str(rule.identifier) == rule_id for rule in self._scanner.scan(data).matching_rules
+        )
 
 
 def compare(out: Path, show: int, fault: str | None) -> int:
@@ -243,7 +369,9 @@ def compare(out: Path, show: int, fault: str | None) -> int:
         for text in texts:
             browser = answers[position]
             position += 1
-            fired = rule.fires((opening + text + closing).encode(), family["ext"])
+            kind = family.get("kind")
+            rule_id = LINK_RULE if kind else RULE
+            fired = rule.fires((opening + text + closing).encode(), family["ext"], rule_id)
             known = part.get("known")
             if known is not None:
                 same = browser == known["browser"] and fired == known["rule"]
@@ -257,6 +385,12 @@ def compare(out: Path, show: int, fault: str | None) -> int:
                 continue
             if browser == "1" and not fired:
                 verdict = "MISS"
+            elif fired and browser == "e" and kind == "link" and ":href" in text.lower():
+                # An href under a prefix counts wherever it starts in the tag.
+                verdict = "prefixed"
+            elif fired and browser == "e" and kind == "animate":
+                # The animation walk also reads `x = "v"` as three names.
+                verdict = "lenient"
             elif fired and browser == "e":
                 verdict = "WRONG"
             elif fired and browser == "0" and html and text[:1] not in NAME_END:
