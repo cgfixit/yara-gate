@@ -1425,13 +1425,17 @@ def ooxml_structure_findings(
     # optional byte order mark and white space. Text that opens with anything else, such as a
     # DDE detector's own source, is not a part Word can read. A container is still read whole:
     # a stored zip holds its parts' bytes, and the namespace address can stand in one part and
-    # the field in another. Where ``dde_field`` read the unit, DDE counts as a word: the letters
-    # inside a longer run (a table shaded ``B6DDE8``, a revision id, ``ADDENDUM``) name no
-    # field type. A unit it did not read keeps the letters anywhere.
+    # the field in another. There the field element has to be written as a tag: a tar of that
+    # source names the element and opens none. Where ``dde_field`` read the unit, DDE counts
+    # as a word: the letters inside a longer run (a table shaded ``B6DDE8``, a revision id,
+    # ``ADDENDUM``) name no field type. A unit it did not read keeps the letters anywhere.
     if field or (
         (b"DDE" in data if unread else _DDE_BYTES.search(data) is not None)
         and (b"instrText" in data or b"fldChar" in data)
-        and (data.lstrip(_BEFORE_XML_PART)[:1] == b"<" or sniff(data) != "text")
+        and (
+            data.lstrip(_BEFORE_XML_PART)[:1] == b"<"
+            or (sniff(data) != "text" and _FIELD_TAG.search(data) is not None)
+        )
     ):
         findings.append(_block("heuristic_ooxml_dde"))
     return findings, error
@@ -1457,6 +1461,9 @@ _DDE_WORD = re.compile(r"(?<![0-9A-Za-z_])dde(?:auto)?(?![0-9A-Za-z_])", re.IGNO
 # always read it, ``AUTO`` in any case. The letters lead the pattern so the search can skip
 # to them; what stands before them is tested after.
 _DDE_BYTES = re.compile(rb"DDE(?<![0-9A-Za-z_]DDE)(?:[Aa][Uu][Tt][Oo])?(?![0-9A-Za-z_])")
+# A field element's start tag under any prefix, for bytes that are not one XML part: a tag is
+# what a part holds, and source that names the element in a string does not write one.
+_FIELD_TAG = re.compile(rb"""<(?:[^\s<>/:"'=]*+:)?(?:instrText|fldChar)(?=[\s/>])""")
 # A namespace declaration that names WordprocessingML, or whose value holds a reference that
 # could spell it. A prefix holds no colon and nothing here gives back what it took, so a unit
 # made of ``xmlns:`` repeated is read once, not once per repeat.

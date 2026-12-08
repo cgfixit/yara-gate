@@ -630,6 +630,31 @@ CASES: tuple[Case, ...] = (
         CLEAN,
     ),
     _case(
+        "tar_word_dde_part",
+        "detection",
+        "Repository",
+        "tar_dde_scanner_source",
+        "A source snapshot with a DDEAUTO field in a template",
+        "A tar of a repository whose unpacked Word template holds a DDEAUTO field. A tar "
+        "stores its members as written, so the field's tags stand in the archive's own bytes "
+        "and in the member. The command only echoes a word.",
+        "templates.tar",
+        samples.tar_word_dde_part(),
+        BLOCK,
+    ),
+    _case(
+        "tar_dde_scanner_source",
+        "control",
+        "Repository",
+        "tar_word_dde_part",
+        "A source snapshot of a DDE scanner",
+        "A tar of a script that lists the DDE fields of a Word file. Its bytes name the "
+        "namespace and the field elements in strings and open no field tag, so it is clean.",
+        "ddefields.tar",
+        samples.tar_dde_scanner_source(),
+        CLEAN,
+    ),
+    _case(
         "word_dde_split_field",
         "detection",
         "Attachment",

@@ -4,6 +4,7 @@ import base64
 import io
 import json
 import struct
+import tarfile
 import zipfile
 import zlib
 from collections.abc import Sequence
@@ -1717,6 +1718,35 @@ def dde_scanner_source() -> bytes:
         b'        root = ElementTree.fromstring(package.read("word/document.xml"))\n'
         b"    return [node.text for node in root.iter(TAG_INSTRTEXT)]\n"
     )
+
+
+def _tar(entries: tuple[tuple[str, bytes], ...]) -> bytes:
+    """An uncompressed ustar archive of ``entries``, with every header field fixed so the
+    bytes are the same on each build."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w", format=tarfile.USTAR_FORMAT) as archive:
+        for name, data in entries:
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
+def tar_word_dde_part() -> bytes:
+    """A source snapshot that holds an unpacked Word template: its ``word/document.xml`` is
+    the part of ``word_dde_field``, whose one field is a DDEAUTO instruction that only echoes
+    a word. A tar stores it as written, so the field stands in the archive's own bytes too."""
+    with zipfile.ZipFile(io.BytesIO(word_dde_field())) as package:
+        part = package.read("word/document.xml")
+    readme = b"Report templates, unpacked for review.\n"
+    return _tar((("templates/README.txt", readme), ("templates/word/document.xml", part)))
+
+
+def tar_dde_scanner_source() -> bytes:
+    """A source snapshot of a DDE scanner: the script of ``dde_scanner_source`` and a note.
+    The archive's bytes name the namespace, DDE, and the field elements, and open no tag."""
+    readme = b"Lists the DDE and DDEAUTO fields of a Word document.\n"
+    return _tar((("ddefields/README.txt", readme), ("ddefields/fields.py", dde_scanner_source())))
 
 
 def _mcp_tool_list(description: str) -> bytes:

@@ -202,3 +202,56 @@ def test_the_namespace_test_reads_a_repeated_declaration_once(filler: bytes) -> 
     began = time.perf_counter()
     heuristics.ooxml_structure_findings(Path("a.xml"), unit)
     assert time.perf_counter() - began < 5
+
+
+_BINARY = b"\x00\x01\x02\xff\xfe" + b"\x00" * 64
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        b"<w:instrText> DDEAUTO inert inert </w:instrText>",
+        b"<instrText> DDEAUTO inert inert </instrText>",
+        b'<ns0:fldChar ns0:fldCharType="begin"/> DDE',
+        b"<w:fldChar/> DDE",
+        b"<w:instrText\n> DDE",
+    ],
+)
+def test_a_field_tag_in_bytes_that_are_not_text_is_held(tag: bytes) -> None:
+    # Bytes no reader opens, such as an archive format the scanner has no reader for.
+    blob = _BINARY + _OPEN + tag + _CLOSE + _BINARY
+    assert _read(blob, "snapshot.bin") == (["heuristic_ooxml_dde"], None)
+
+
+@pytest.mark.parametrize(
+    "named",
+    [
+        b'TAG_INSTRTEXT = "{%s}instrText" % NS_WORD  # DDE and DDEAUTO fields',
+        b"The instrText and fldChar elements carry a DDE field; < and > open no tag here.",
+        b"<w:instrTextual/> <w:fldCharacter/> <w:t>DDE</w:t>",
+        b"< w:instrText> DDE",
+    ],
+)
+def test_a_field_element_named_without_a_tag_in_such_bytes_is_not(named: bytes) -> None:
+    blob = _BINARY + b'NS = "' + _NS.encode() + b'"\n' + named + _BINARY
+    assert _read(blob, "snapshot.bin") == ([], None)
+
+
+@pytest.mark.parametrize("policy", list(ScanPolicy))
+def test_a_tar_of_scanner_source_is_clean_and_a_tar_of_a_field_blocks(
+    rules_copy: Path, policy: ScanPolicy
+) -> None:
+    twin = scan_bytes(
+        samples.tar_dde_scanner_source(), name="ddefields.tar", rules_dir=rules_copy, policy=policy
+    )
+    assert (twin.verdict.value, twin.findings, twin.incomplete_reason) == ("clean", [], None)
+
+    held = scan_bytes(
+        samples.tar_word_dde_part(), name="templates.tar", rules_dir=rules_copy, policy=policy
+    )
+    assert (held.verdict.value, held.incomplete_reason) == ("block", None)
+    # The member's own field, and the same tags in the archive's bytes.
+    assert {(item.rule_id, tuple(item.member_path)) for item in held.findings} == {
+        ("heuristic_ooxml_dde", ()),
+        ("heuristic_ooxml_dde", ("tar:1",)),
+    }
