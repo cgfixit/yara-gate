@@ -505,14 +505,11 @@ def pdf_encrypted(data: bytes, check: Callable[[], None] | None = None) -> bool:
         return False
     if b"Encr" not in data and b"#" not in data:
         return False
-    tokens = _pdf_top_tokens(data)
     window: list[bytes] = []
     depth = 0
     root_kind = b""
     last_keyword = b""
-    for count, token in enumerate(tokens):
-        if check is not None and count % WALK_CHECK_EVERY == 0:
-            check()
+    for token in _pdf_top_tokens(data, check=check):
         if token == b"<<":
             if depth == 0:
                 root_kind = b"trailer" if last_keyword == b"trailer" else b"object"
@@ -559,15 +556,23 @@ def _pdf_dict_encrypts(window: list[bytes], root_kind: bytes) -> bool:
     return False
 
 
-def _pdf_top_tokens(data: bytes, *, mark_strings: bool = False) -> Iterator[bytes]:
+def _pdf_top_tokens(
+    data: bytes, *, mark_strings: bool = False, check: Callable[[], None] | None = None
+) -> Iterator[bytes]:
     """Yield PDF tokens outside strings, comments, and stream bodies.
 
     With ``mark_strings``, a literal or hex string yields ``()`` in its place, so a parser can
-    tell that a value was present without reading it.
+    tell that a value was present without reading it. ``check`` runs every ``WALK_CHECK_EVERY``
+    steps of the walk, skipped bytes and string bodies included: a file of separators or one
+    unclosed string yields nothing, and the deadline must still hold.
     """
     position = 0
     size = len(data)
+    steps = 0
     while position < size:
+        if check is not None and steps % WALK_CHECK_EVERY == 0:
+            check()
+        steps += 1
         match = _PDF_LEX.match(data, position)
         if match is None:
             position += 1
@@ -578,7 +583,7 @@ def _pdf_top_tokens(data: bytes, *, mark_strings: bool = False) -> Iterator[byte
         if first in b"\x00\t\n\f\r " or first == b"%":
             continue
         if token == b"(":
-            position = _skip_pdf_string(data, position)
+            position = _skip_pdf_string(data, position, check)
             if mark_strings:
                 yield b"()"
             continue
@@ -593,10 +598,13 @@ def _pdf_top_tokens(data: bytes, *, mark_strings: bool = False) -> Iterator[byte
         yield token
 
 
-def _skip_pdf_string(data: bytes, position: int) -> int:
+def _skip_pdf_string(data: bytes, position: int, check: Callable[[], None] | None = None) -> int:
     depth = 1
     size = len(data)
+    start = position
     while position < size and depth:
+        if check is not None and (position - start) % (WALK_CHECK_EVERY * 16) == 0:
+            check()
         char = data[position]
         if char == 0x5C:
             position += 2
