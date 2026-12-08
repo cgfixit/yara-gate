@@ -140,6 +140,60 @@ def test_a_path_that_cannot_exist_does_not_stop_the_paths_after_it(
     assert "block" in proc.stdout
 
 
+def test_an_empty_path_is_not_the_working_directory(tmp_path: Path, rules_copy: Path) -> None:
+    home = tmp_path / "gate"
+    blocked = tmp_path / "eicar.com"
+    blocked.write_bytes(eicar_bytes())
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "eicar.com").write_bytes(eicar_bytes())
+    proc = subprocess.run(
+        [CLI, "scan", "", str(blocked), "--rules", str(rules_copy), "--home", str(home)],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    # An unset shell variable scans nothing; the paths after it still scan.
+    assert proc.returncode == 2
+    assert "incomplete: empty path" in proc.stderr
+    assert proc.stdout.count("block") == 1
+
+
+def test_every_path_option_refuses_an_empty_value(tmp_path: Path) -> None:
+    """Path("") is the working directory: --home "" made it a gate, --rules "" a rules tree."""
+    import inspect
+    import typing
+
+    from typer.models import OptionInfo
+    from typer.testing import CliRunner
+
+    from yara_gate.cli import app
+
+    commands = [
+        ([c.name or c.callback.__name__.replace("_", "-")], c.callback)
+        for c in app.registered_commands
+    ]
+    for group in app.registered_groups:
+        commands += [
+            ([group.name, c.name or c.callback.__name__.replace("_", "-")], c.callback)
+            for c in group.typer_instance.registered_commands
+        ]
+    options = []
+    for words, callback in commands:
+        hints = typing.get_type_hints(callback)
+        for name, param in inspect.signature(callback).parameters.items():
+            if Path in (hints[name], *typing.get_args(hints[name])):
+                assert isinstance(param.default, OptionInfo), (words, name)
+                options.append((words, param.default.param_decls[0]))
+    assert len(options) >= 20
+    for words, option in options:
+        result = CliRunner().invoke(app, [*words, option, ""])
+        assert result.exit_code == 2, (words, option, result.output)
+        assert "empty path" in result.output, (words, option)
+    assert not any(tmp_path.iterdir())
+
+
 def _false_rules(tmp_path: Path) -> Path:
     rules = tmp_path / "rules"
     (rules / "local").mkdir(parents=True)
