@@ -21,7 +21,7 @@ _MAX_BODY = (128 * 1024) + 256
 # Seconds one read or write on a connection may wait. A browser sends its whole request at
 # once; a client that stops partway through its headers or body would otherwise hold a thread.
 _IO_SECONDS = 10
-_PAGE = importlib.resources.files("yara_gate").joinpath("demo_page.html")
+_ASSETS = importlib.resources.files("yara_gate")
 _KNOWN_ERRORS = ("send a sample or text, not both", "empty text", "text too large")
 
 
@@ -176,7 +176,9 @@ def catalog_json() -> str:
 
 def render_page() -> tuple[bytes, str]:
     nonce = secrets.token_urlsafe(16)
-    text = _PAGE.read_text(encoding="utf-8").replace("__NONCE__", nonce)
+    text = _ASSETS.joinpath("demo_page.html").read_text(encoding="utf-8")
+    display = _ASSETS.joinpath("finding_display.js").read_text(encoding="utf-8")
+    text = text.replace("__NONCE__", nonce).replace("__FINDING_DISPLAY__", display)
     return text.replace("__CATALOG__", catalog_json()).encode("utf-8"), nonce
 
 

@@ -18,6 +18,9 @@ def builder(tmp_path: Path):
     spec.loader.exec_module(module)
     module.SOURCE = tmp_path / "source"
     shutil.copytree(ROOT / "web-demo", module.SOURCE)
+    display = tmp_path / "finding_display.js"
+    shutil.copyfile(module.FINDING_DISPLAY, display)
+    module.FINDING_DISPLAY = display
     return module
 
 
@@ -35,6 +38,14 @@ def test_pages_artifact_contains_only_public_assets(builder, tmp_path: Path) -> 
     with pytest.raises(FileExistsError):
         builder.build(output)
     assert (output / "index.html").is_file()
+
+
+def test_pages_checks_the_shared_script_before_building(builder, tmp_path: Path) -> None:
+    builder.FINDING_DISPLAY.write_text("const unused = localStorage;")
+    output = tmp_path / "site"
+    with pytest.raises(ValueError, match="Unexpected script capability"):
+        builder.build(output)
+    assert not output.exists()
 
 
 @pytest.mark.parametrize("field", ["path", "matched_bytes"])

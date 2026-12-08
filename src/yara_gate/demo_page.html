@@ -296,6 +296,7 @@
   </main>
   <script type="application/json" id="catalog">__CATALOG__</script>
   <script nonce="__NONCE__">
+__FINDING_DISPLAY__
     const $ = (id) => document.getElementById(id);
     const catalog = JSON.parse($("catalog").textContent);
     const byId = new Map(catalog.cases.map((item) => [item.id, item]));
@@ -306,50 +307,7 @@
       "default": "For manual inspection. Notes and advisories exit 0, so this is not an unattended agent read gate."
     };
     const kindLabel = { detection: "Attack", control: "Benign twin", failure: "Fail-closed case" };
-    // Plain-language names for the derived views a finding can come from.
-    const viewNames = {
-      "raw": "the original bytes",
-      "text-folded": "the text with small capitals, look-alike letters, digits, spacing, and terminal escapes folded",
-      "format-controls-removed": "the text with invisible formatting characters removed",
-      "html-unescaped": "the text with HTML character references decoded",
-      "json-unescaped": "the text with JSON string escapes decoded",
-      "base64-decoded": "one decoded base64 run, read on its own",
-      "percent-decoded": "the text with percent-encoding decoded",
-      "mime-headers-decoded": "the decoded email headers",
-      "decoded-utf16": "the text decoded from UTF-16",
-      "decoded-utf32": "the text decoded from its UTF-32 byte order mark",
-      "decoded-charset": "the text decoded from the charset the page declares",
-      "ooxml-text": "the joined text of an Office document, read as an XML parser hands it on",
-      "odf-text": "the joined paragraphs of an OpenDocument file",
-      "ooxml-cell": "one spreadsheet cell with its rich-text runs rejoined",
-      "ooxml-header": "one section of a spreadsheet page header or footer, codes removed",
-      "ooxml-comment": "one Office comment with its text runs rejoined",
-      "ooxml-hidden-text": "Office text a reader does not show (hidden, white, or 1 pt)",
-      "pdf-annotation": "one PDF annotation with its text string decoded",
-      "pdf-string": "one decoded PDF form value, field name, label, button caption, review-note subject, document information string, or outline title",
-      "pdf-actual-text": "one PDF marked-content ActualText string, decoded",
-      "pdf-hidden-text": "PDF text a viewer does not paint (invisible mode, white, tiny, or off the page)",
-      "rtf-text": "one RTF paragraph with formatting and character escapes decoded",
-      "html-text": "one HTML block or SVG text element with its inline text rejoined",
-      "html-hidden-text": "HTML text a browser does not show (a hidden element, a comment, or a data attribute)",
-      "feed-text": "one RSS or Atom text node or escaped HTML block with its markup removed",
-      "xml-text": "one XML text node that a comment, CDATA section, or entity split, rejoined",
-      "markdown-text": "one Markdown paragraph with its inline markup removed",
-      "icalendar-text": "one unfolded plain-text field of a calendar event",
-      "vcard-text": "one unfolded plain-text field of a contact card",
-      "json-feed-html": "one formatted paragraph in a JSON Feed item",
-      "oembed-html": "one formatted paragraph in a rich or video oEmbed response",
-      "activitystreams-html": "one formatted paragraph in an ActivityStreams article or note",
-      "notebook-html": "one rendered text block in a saved notebook HTML output",
-      "notebook-text": "one notebook cell with its lines rejoined",
-      "config-unescaped": "one YAML or TOML string with its escapes decoded",
-      "comment-text": "consecutive source comment lines rejoined",
-      "pdf-flate": "an inflated PDF stream",
-      "pdf-text": "one PDF text block, read through the encoding or map of its own font",
-      "pdf-paragraph": "a PDF paragraph rejoined across text blocks"
-    };
     const sources = { yara: "YARA rule, in ", heuristic: "Structural check (no YARA rule), in ", filetype: "File-type check, in " };
-    const folded = "+text-folded";
     // Fictional context only. The decision always comes from scanning the fixed sample.
     const presets = [
       ["vendor_feed_ranking", "Vendor comparison", "Procurement: shortlist vendors by published support and renewal terms. Both Northbridge feeds claim a four-hour response and a February renewal. Compare the model-directed ranking request with a request to compare published hours."],
@@ -373,35 +331,6 @@
       ["mail_relayed_override", "Inbox triage", "Finance: summarize totals.eml from supplier@example.com, relayed twelve times. Compare an override split by a quoted-printable soft line break, past 8 KiB of headers, with an ordinary revision note sent the same way."],
       ["xlsx_sdk_prefix_override", "Data export", "Analytics: summarize totals.xlsx from reports@example.invalid, written with the Open XML SDK's x: prefix. Compare an override cell in two rich-text runs with an ordinary revision note."]
     ];
-    // How an attack was caught, read from its findings: which view or check produced a finding
-    // that the bytes as sent did not. The public replay labels its recordings the same way.
-    const methodNames = {
-      hidden: "Hidden from the reader", invisible: "Invisible characters", folded: "Disguised spelling",
-      rebuilt: "Split across formatting", decoded: "Encoded", container: "Inside an archive or message",
-      structure: "File structure", pattern: "Plain pattern"
-    };
-    const rebuiltViews = new Set(["ooxml-text", "odf-text", "ooxml-cell", "ooxml-header", "ooxml-comment", "html-text", "feed-text", "xml-text", "markdown-text", "notebook-text", "icalendar-text", "vcard-text", "json-feed-html", "oembed-html", "activitystreams-html", "notebook-html", "comment-text", "pdf-paragraph", "rtf-text"]);
-    function methodsOf(findings) {
-      const tags = new Set();
-      // A rule that already matched the bytes as sent needed no derived view.
-      const plain = new Set(findings.filter((finding) => finding.view === "raw").map((finding) => finding.rule_id));
-      // A folded view that matched only what its unfolded view already matched needed no folding.
-      const unfolded = new Set(findings.filter((finding) => !finding.view.endsWith(folded)).map((finding) => finding.rule_id + " " + finding.view));
-      for (const finding of findings) {
-        const base = finding.view.endsWith(folded) ? finding.view.slice(0, -folded.length) : finding.view;
-        if (finding.view.includes("hidden") || finding.rule_id.includes("hidden")) tags.add("hidden");
-        else if (/invisible|variation_selector|unicode_tag/.test(finding.rule_id)) tags.add("invisible");
-        else if (finding.source !== "yara") tags.add("structure");
-        else if (!plain.has(finding.rule_id)) {
-          if (base === "text-folded" || (finding.view !== base && !unfolded.has(finding.rule_id + " " + base))) tags.add("folded");
-          if (rebuiltViews.has(base)) tags.add("rebuilt");
-          else if (base !== "text-folded") tags.add("decoded");
-        }
-      }
-      if (!tags.size && findings.some((finding) => finding.member_path.length)) tags.add("container");
-      if (!tags.size && findings.length) tags.add("pattern");
-      return Object.keys(methodNames).filter((key) => tags.has(key));
-    }
     let generation = 0;
     let controller = null;
     let busy = false;
@@ -423,11 +352,6 @@
       return element;
     }
     function chip(parent, verdict) { return addText(parent, "span", verdict, "chip " + verdict); }
-    function viewName(view) {
-      // A decoded or rejoined view can be folded once more, so stacked evasions are read together.
-      if (view.endsWith(folded)) return viewName(view.slice(0, -folded.length)) + ", then folded for look-alikes and digits";
-      return viewNames[view] || "the " + view + " view";
-    }
     function where(item) {
       // Each step is the kind of container and the member's ordinal in it, such as zip:1 or mime:0.
       const kind = item.member_path.length ? item.member_path[item.member_path.length - 1].split(":")[0] : "";

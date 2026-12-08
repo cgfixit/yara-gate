@@ -7,7 +7,9 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
-SOURCE = Path(__file__).resolve().parents[1] / "web-demo"
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "web-demo"
+FINDING_DISPLAY = ROOT / "src" / "yara_gate" / "finding_display.js"
 POLICIES = {"default", "agent-ingest", "agent-document"}
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; "
@@ -258,9 +260,12 @@ def validate_recordings(data: dict[str, Any]) -> None:
 
 
 def build(output: Path) -> None:
+    sources = {
+        name: SOURCE / name for name in ("index.html", "style.css", "app.mjs", "recordings.json")
+    }
+    sources["finding_display.js"] = FINDING_DISPLAY
     files = {}
-    for name in ("index.html", "style.css", "app.mjs", "recordings.json"):
-        path = SOURCE / name
+    for name, path in sources.items():
         require(
             path.is_file() and not path.is_symlink() and path.stat().st_nlink == 1,
             f"Source must be a regular single-link file: {name}",
@@ -274,6 +279,7 @@ def build(output: Path) -> None:
         "@import" not in files["style.css"] and "url(" not in files["style.css"],
         "Unexpected CSS resource",
     )
+    files["app.mjs"] = files["finding_display.js"] + "\n" + files["app.mjs"]
     # This lint catches accidental transport/storage additions; CSP is the browser boundary.
     forbidden = (
         r"\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|"
