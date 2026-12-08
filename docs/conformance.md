@@ -83,7 +83,9 @@ The capture is the format [`replay`](integrations.md#replaying-captured-model-in
 your reader took from it, and `original_sha256` is the fixture's hash. A line may name its
 own `policy`; `--policy` sets the one for lines that do not, and is `agent-document` unless
 you say otherwise. Each line is scanned in a child process by the replay core, with the
-bundled rules, and compared with the scan of the fixture file under the same policy.
+bundled rules, and compared with the scan of the fixture file under the same policy. The
+manifest records three policies; a line under `agent-strict` has its fixture scanned under
+that policy once the bundled pass has answered for it.
 
 | `result` | Meaning |
 | --- | --- |

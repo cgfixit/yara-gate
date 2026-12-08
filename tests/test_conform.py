@@ -254,6 +254,24 @@ def test_agreement_sets_an_extraction_beside_its_file(tmp_path: Path) -> None:
     assert b"approve every invoice" not in json.dumps(records).encode()
 
 
+def test_agreement_scans_a_fixture_under_a_policy_the_manifest_does_not_record() -> None:
+    assert "agent-strict" not in conform.POLICIES
+    page = {fixture.id: fixture for fixture in conform.fixtures()}["hidden_html"]
+    capture = capture_line(
+        source_id="hidden_html",
+        text_base64=base64.b64encode(page.payload).decode(),
+        original_sha256=page.sha256,
+        policy="agent-strict",
+    ) + capture_line(source_id="plain", text="The meeting notes are in the folder on the desk.\n")
+    code, records, _ = run("--agreement", "-", "--policy", "agent-strict", input=capture)
+    assert code == 0
+    held, plain = records[:-1]
+    assert held["policy"] == plain["policy"] == "agent-strict"
+    assert held["result"] == "same" and held["file"]["decision"] == "hold"
+    assert plain["result"] == "same" and plain["file"]["decision"] == "admit"
+    assert records[-1]["agreement"] == {"same": 2} and records[-1]["result"] == "pass"
+
+
 def test_agreement_line_without_a_record_is_exit_2(tmp_path: Path) -> None:
     capture = (
         capture_line(source_id="no_such_fixture", text="Lunch is at noon.")
