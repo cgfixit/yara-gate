@@ -26,3 +26,6 @@ rules/vendor.installed.json
 rules/vendor/**
 !rules/vendor/.gitkeep
 !rules/vendor/SKIPPED.md
+
+# Evidence from .claude/skills/verify-yara-gate runs.
+.verify/
