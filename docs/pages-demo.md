@@ -1,7 +1,7 @@
 # Public recorded demo
 
-GitHub Pages replays real scanner results for 158 synthetic examples under
-`agent-ingest`, `agent-document`, and `default`: 77 attacks, their 77 benign
+GitHub Pages replays real scanner results for 160 synthetic examples under
+`agent-ingest`, `agent-document`, and `default`: 78 attacks, their 78 benign
 near-twins, and four unfinished scans. The default workflow compares margin annotations in a synthetic PDF 1.3 print proof
 with the unused cross-reference entry seen in Quartz exports. Three pairs compare PDF form tooltips, unselected dropdown labels, and UTF-32 text exports.
 Other pairs cover Office runs, PDF fonts, mail transfer encodings, invisible Unicode, and tool
@@ -90,7 +90,7 @@ that a legitimate input can also exceed the scanner's budget.
 Senders use reserved example addresses; the context is illustrative, and only the
 fixed synthetic fixture is scanned. The initial policy is `agent-ingest`. Switching workflows or opening a twin preserves the selected policy.
 The **JSON Feed article**, **oEmbed preview** and **ActivityStreams article** workflows pair ranking requests with factual comparisons in their respective formats. Each uses a bold word in one paragraph.
-The full 77-pair catalog and the four unfinished scans remain under an expandable section.
+The full 78-pair catalog and the four unfinished scans remain under an expandable section.
 The source revision and recording date are visible above the workflows.
 
 In the three web JSON workflows, main at `3dd6337` read all six inputs as clean.
@@ -386,7 +386,7 @@ uv sync --frozen
 uv run python scripts/record_pages_demo.py --output web-demo/recordings.json
 ```
 
-The recorder scans the 158 fixed inert inputs in memory with `scan_bytes`, under
+The recorder scans the 160 fixed inert inputs in memory with `scan_bytes`, under
 the three catalog policies (the opt-in `agent-strict` is in the live demo and the CLI;
 no catalog input leaves a reader unfinished, so it would record what `agent-ingest`
 records, and `tests/test_policies.py` checks the recordings for that), against disposable copies of `rules/local` and

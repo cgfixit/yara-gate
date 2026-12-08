@@ -1,6 +1,7 @@
 """Synthetic fixtures. Nothing here is malware. EICAR is the standard test string."""
 
 import base64
+import gzip
 import io
 import json
 import struct
@@ -1703,6 +1704,18 @@ def office_menu_oleobject() -> bytes:
         b'  <menu:menuitem menu:id=".uno:Copy"/>\n'
         b"</menu:menupopup>\n"
     )
+
+
+def gzipped_ole_object() -> bytes:
+    """``extracted_ole_object`` gzipped, as a mail filter or a backup stores the loose object.
+    The member is the compound file, so the name and the bytes both say OLE object."""
+    return gzip.compress(extracted_ole_object(), mtime=0)
+
+
+def gzipped_menu_oleobject() -> bytes:
+    """``office_menu_oleobject`` gzipped, as a packager compresses an office suite's
+    configuration files. Neither the archive nor its XML member is a compound file."""
+    return gzip.compress(office_menu_oleobject(), mtime=0)
 
 
 def dde_scanner_source() -> bytes:

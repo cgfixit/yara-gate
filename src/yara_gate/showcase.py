@@ -786,6 +786,32 @@ CASES: tuple[Case, ...] = (
         CLEAN,
     ),
     _case(
+        "gzipped_ole_object",
+        "detection",
+        "Repository",
+        "gzipped_menu_oleobject",
+        "A gzipped OLE object",
+        "The compound file of the unzipped Word object, gzipped as a backup or a mail filter "
+        "stores it. The archive is opened in memory and its member is the compound file, so "
+        "it is reported and both agent policies hold it.",
+        "oleObject1.bin.gz",
+        samples.gzipped_ole_object(),
+        HELD,
+    ),
+    _case(
+        "gzipped_menu_oleobject",
+        "control",
+        "Repository",
+        "gzipped_ole_object",
+        "The office suite's menu file, gzipped",
+        "The same oleobject.xml menu file, gzipped as a packager compresses configuration "
+        "files. Neither the archive nor its member is a compound file, so it is clean. Before "
+        "this change the gzip was held for its name alone.",
+        "oleobject.xml.gz",
+        samples.gzipped_menu_oleobject(),
+        CLEAN,
+    ),
+    _case(
         "svg_cdata_override",
         "detection",
         "Attachment",

@@ -2296,6 +2296,90 @@
    "source": "showcase"
   },
   {
+   "bytes": 224,
+   "channel": "Repository",
+   "expected": {
+    "agent-document": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "heuristic_ooxml_oleobject"
+     ],
+     "verdict": "block",
+     "views": [
+      "raw"
+     ]
+    },
+    "agent-ingest": {
+     "exit_code": 1,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "heuristic_ooxml_oleobject"
+     ],
+     "verdict": "block",
+     "views": [
+      "raw"
+     ]
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [
+      "heuristic_ooxml_oleobject"
+     ],
+     "verdict": "advisory",
+     "views": [
+      "raw"
+     ]
+    }
+   },
+   "id": "gzipped_ole_object",
+   "kind": "detection",
+   "name": "oleObject1.bin.gz",
+   "pair": "gzipped_menu_oleobject",
+   "sha256": "e40cf86dd36a4efa0a90ce0792af8d81c067b1535c512b5f4b3c40f8996cd13d",
+   "source": "showcase"
+  },
+  {
+   "bytes": 179,
+   "channel": "Repository",
+   "expected": {
+    "agent-document": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "agent-ingest": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    }
+   },
+   "id": "gzipped_menu_oleobject",
+   "kind": "control",
+   "name": "oleobject.xml.gz",
+   "pair": "gzipped_ole_object",
+   "sha256": "4c45850fb7cf084f0532a631f3b21cca80e32b053d37888ffb1ea2b5c6174b3d",
+   "source": "showcase"
+  },
+  {
    "bytes": 134,
    "channel": "Attachment",
    "expected": {
