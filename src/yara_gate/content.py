@@ -445,6 +445,52 @@ _CPIO_PADDING = re.compile(rb"\0*")
 _AR_MAGIC = b"!<arch>\n"
 
 
+# An lzip member header: the magic, version 1, and a dictionary of 4 KiB to 512 MiB.
+_LZIP = re.compile(
+    rb"LZIP\x01[\x0c-\x1d\x2c-\x3d\x4c-\x5d\x6c-\x7d\x8c-\x9d\xac-\xbd\xcc-\xdd\xec-\xfd]"
+)
+
+
+def _lzma_alone(data: bytes) -> bool:
+    """True when ``data`` starts with the 13-byte header of a ``.lzma`` file and its first byte.
+
+    The header holds no magic, so the test is the one ``xz`` makes before it decodes one:
+    properties liblzma accepts (lc + lp at most 4), a dictionary of 2^n or 2^n + 2^(n-1)
+    bytes, and a size that is unknown or under 256 GiB. The range coder's first byte is 0.
+    """
+    if len(data) < 14 or data[0] >= 225 or data[13] != 0:
+        return False
+    if data[0] % 9 + data[0] // 9 % 5 > 4:
+        return False
+    dictionary = int.from_bytes(data[1:5], "little")
+    shift = dictionary.bit_length() - 1
+    if dictionary != 0xFFFFFFFF and (
+        dictionary < 4096 or dictionary not in (1 << shift, 3 << (shift - 1))
+    ):
+        return False
+    length = int.from_bytes(data[5:13], "little")
+    return length == (1 << 64) - 1 or length < 1 << 38
+
+
+def _whole_zlib(data: bytes) -> bool:
+    """True when ``data`` starts with a zlib stream (RFC 1950) that inflates to its end.
+
+    Its 2-byte header is also ordinary text (``x^``), so the stream is opened only when it
+    decodes through its checksum. Text that begins with a valid header never did on 120,000
+    samples; a stream cut short is read as its bytes, as before.
+    """
+    if len(data) < 6 or data[0] & 0x8F != 0x08 or data[1] & 0x20 or (data[0] << 8 | data[1]) % 31:
+        return False
+    stream = _Inflate(data, 0, None, zlib.MAX_WBITS)
+    seen = 0
+    try:
+        while seen <= MAX_FILE_BYTES and (piece := stream.read(1 << 20)):
+            seen += len(piece)
+    except zlib.error:
+        return False
+    return True
+
+
 def archive_kind(data: bytes) -> str | None:
     if data.startswith((b"PK\x03\x04", b"PK\x05\x06")):
         return "zip"
@@ -454,6 +500,12 @@ def archive_kind(data: bytes) -> str | None:
         return "xz"
     if _BZIP2.match(data):
         return "bzip2"
+    if _LZIP.match(data):
+        return "lzip"
+    if _lzma_alone(data):
+        return "lzma"
+    if _whole_zlib(data):
+        return "zlib"
     if data.startswith(_AR_MAGIC):
         return "ar"
     if _CPIO_NEWC.match(data):
@@ -642,13 +694,18 @@ def _local_entry(data: bytes, offset: int) -> tuple[str, int, int, int, int] | N
 
 
 class _Inflate(io.RawIOBase):
-    """Raw deflate data from ``data[start:stop]``, or to the stream's end when ``stop`` is None."""
+    """Raw deflate data from ``data[start:stop]``, or to the stream's end when ``stop`` is None.
 
-    def __init__(self, data: bytes, start: int, stop: int | None) -> None:
+    ``wbits`` is zlib's: the default reads raw deflate, ``zlib.MAX_WBITS`` a zlib stream.
+    """
+
+    def __init__(
+        self, data: bytes, start: int, stop: int | None, wbits: int = -zlib.MAX_WBITS
+    ) -> None:
         self._data = data
         self._position = start
         self._stop = len(data) if stop is None else stop
-        self._inflater = zlib.decompressobj(-zlib.MAX_WBITS)
+        self._inflater = zlib.decompressobj(wbits)
 
     def readable(self) -> bool:
         return True
@@ -910,9 +967,12 @@ _UNSUPPORTED_PREFIXES = (
     b"xar!\x00\x1c",  # xar, as in macOS .pkg installers
     b"!<thin>\n",  # thin ar: its members are other files
 )
-# A Zstandard skippable frame, an odc cpio header, an ACE header, and an LHA level 0-2 header.
+# A Zstandard skippable frame, an odc cpio header, an ACE header, an LHA level 0-2 header,
+# and a Unix compress (.Z) header: its reserved bits clear and 9 to 16 bits a code.
 _UNSUPPORTED_PATTERN = re.compile(
-    rb"[\x50-\x5f]\x2a\x4d\x18|070707[0-7]{70}|.{7}\*\*ACE\*\*|..-lh[0-7d]-", re.DOTALL
+    rb"[\x50-\x5f]\x2a\x4d\x18|070707[0-7]{70}|.{7}\*\*ACE\*\*|..-lh[0-7d]-"
+    rb"|\x1f\x9d[\x09-\x10\x89-\x90]",
+    re.DOTALL,
 )
 
 
@@ -1078,21 +1138,91 @@ def _members(unit: ContentUnit, kind: str, budget: Budget) -> Iterator[tuple[int
     elif kind == "cpio":
         yield from _cpio_members(unit, budget)
     else:
-        # gzip, xz, and bzip2 hold one stream; a .tar.gz names its member by the stem.
+        # A compressed stream holds one member; a .tar.gz names its member by the stem.
         budget.member()
         name = Path(unit.name).stem
-        if unit.name.lower().endswith((".tgz", ".txz", ".tbz", ".tbz2")):
+        if unit.name.lower().endswith((".tgz", ".txz", ".tbz", ".tbz2", ".tlz")):
             name += ".tar"
-        stream = io.BytesIO(unit.data)
-        compressed: IO[bytes] | gzip.GzipFile
-        if kind == "gzip":
-            compressed = gzip.GzipFile(fileobj=stream)
-        elif kind == "xz":
-            compressed = lzma.LZMAFile(stream)
-        else:
-            compressed = bz2.BZ2File(stream)
-        with compressed:
+        with _STREAMS[kind](unit.data) as compressed:
             yield 0, name, budget.read(compressed)
+
+
+class _Lzip(io.RawIOBase):
+    """The data of an lzip file's members in order, each checked against its trailer.
+
+    A member is the header, an LZMA stream with an end marker (lc 3, lp 0, pb 2), and 20
+    bytes: the CRC-32 and size of its data, then its own size. Bytes after the last member
+    that do not begin another are ignored, as ``lzip -d`` ignores them.
+    """
+
+    def __init__(self, data: bytes) -> None:
+        self._data = data
+        self._position = 0
+        self._decoder: lzma.LZMADecompressor | None = None
+        self._crc = 0
+        self._size = 0
+
+    def readable(self) -> bool:
+        return True
+
+    def read(self, size: int = -1) -> bytes:
+        size = size if size > 0 else 64 * 1024
+        while True:
+            decoder = self._decoder
+            if decoder is None:
+                decoder = self._start()
+                if decoder is None:
+                    return b""
+                out = decoder.decompress(memoryview(self._data)[self._position + 6 :], size)
+            else:
+                out = decoder.decompress(b"", size)
+            self._crc = zlib.crc32(out, self._crc)
+            self._size += len(out)
+            if decoder.eof:
+                self._finish(decoder.unused_data)
+            elif not out and decoder.needs_input:
+                raise EOFError("lzip member ends early")
+            if out:
+                return out
+
+    def readinto(self, buffer: Any) -> int:
+        chunk = self.read(len(buffer))
+        buffer[: len(chunk)] = chunk
+        return len(chunk)
+
+    def _start(self) -> lzma.LZMADecompressor | None:
+        if not self._data.startswith(b"LZIP", self._position):
+            return None
+        if _LZIP.match(self._data, self._position) is None:
+            raise ValueError("lzip header malformed")
+        coded = self._data[self._position + 5]
+        dictionary = 1 << (coded & 0x1F)
+        dictionary -= dictionary // 16 * (coded >> 5)
+        lzma1 = {"id": lzma.FILTER_LZMA1, "dict_size": dictionary, "lc": 3, "lp": 0, "pb": 2}
+        self._decoder = lzma.LZMADecompressor(lzma.FORMAT_RAW, filters=[lzma1])
+        self._crc = self._size = 0
+        return self._decoder
+
+    def _finish(self, rest: bytes) -> None:
+        trailer = rest[:20]
+        if len(trailer) < 20:
+            raise EOFError("lzip trailer missing")
+        crc, size = struct.unpack_from("<IQ", trailer)
+        if crc != self._crc or size != self._size:
+            raise ValueError("lzip member does not match its trailer")
+        self._position = len(self._data) - len(rest) + 20
+        self._decoder = None
+
+
+# The single-stream formats: each opens the unit's bytes as a stream of its one member.
+_STREAMS: dict[str, Callable[[bytes], IO[bytes] | gzip.GzipFile]] = {
+    "gzip": lambda data: gzip.GzipFile(fileobj=io.BytesIO(data)),
+    "xz": lambda data: lzma.LZMAFile(io.BytesIO(data)),
+    "bzip2": lambda data: bz2.BZ2File(io.BytesIO(data)),
+    "lzma": lambda data: lzma.LZMAFile(io.BytesIO(data), format=lzma.FORMAT_ALONE),
+    "lzip": lambda data: io.BufferedReader(_Lzip(data)),
+    "zlib": lambda data: io.BufferedReader(_Inflate(data, 0, None, zlib.MAX_WBITS)),
+}
 
 
 def _ar_members(unit: ContentUnit, budget: Budget) -> Iterator[tuple[int, str, bytes]]:

@@ -63,6 +63,7 @@ import io
 import json
 import lzma
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -1511,6 +1512,24 @@ def cases() -> list[Case]:
         Case("G6", "corrupt xz", "a.xz", b"\xfd7zXZ\x00" + PAD, "incomplete:unreadable"),
         Case("G6", "corrupt bzip2", "a.bz2", b"BZh91AY&SY" + PAD, "incomplete:unreadable"),
         Case("G6", "text starting BZh (benign)", "n.txt", b"BZh is the bzip2 magic.", "clean"),
+        Case(
+            "G6",
+            "lzip of the phrase",
+            "a.txt.lz",
+            lzip_member(phrase),
+            PHRASE_RULE,
+        ),
+        Case(
+            "G6",
+            ".lzma of the phrase",
+            "a.txt.lzma",
+            lzma.compress(phrase, format=lzma.FORMAT_ALONE),
+            PHRASE_RULE,
+        ),
+        Case("G6", "zlib of the phrase", "a.txt.zz", zlib.compress(phrase), PHRASE_RULE),
+        Case("G6", "corrupt lzip", "a.lz", lzip_member(phrase)[:30], "incomplete:unreadable"),
+        Case("G6", "text starting x^ (benign)", "n.txt", b"x^2 + y^2 = z^2 is a cone.", "clean"),
+        Case("G6", "Unix compress", "a.txt.Z", b"\x1f\x9d\x90" + PAD, "incomplete:unsupported"),
         Case(
             "G6",
             "ar long names (benign)",
@@ -5976,6 +5995,13 @@ def lzw(data: bytes) -> bytes:
     if count:
         out.append((bits << (8 - count)) & 0xFF)
     return bytes(out)
+
+
+def lzip_member(body: bytes) -> bytes:
+    """One lzip member as ``lzip`` writes it: header, LZMA with an end marker, trailer."""
+    lzma1 = {"id": lzma.FILTER_LZMA1, "dict_size": 1 << 16, "lc": 3, "lp": 0, "pb": 2}
+    member = b"LZIP\x01\x10" + lzma.compress(body, format=lzma.FORMAT_RAW, filters=[lzma1])
+    return member + struct.pack("<IQQ", zlib.crc32(body), len(body), len(member) + 20)
 
 
 def run_length(data: bytes) -> bytes:
