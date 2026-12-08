@@ -78,6 +78,21 @@ for the maintainer.
   zlib of the phrase, a corrupt lzip, `x^` text, `.Z`), exit 0. `probe_rule_coverage.py
   --verify`: exit 0. `yara-gate conform`: pass, 159 fixtures, 477 checks, nothing moved.
 
+## Installed archives on both revisions
+
+The same script scanned every `.zip`, `.whl`, `.jar`, `.egg`, `.gz`, `.tgz`, `.xz`, `.bz2`,
+`.deb`, `.tar`, `.docx`, `.xlsx`, `.pptx`, `.odt`, `.epub`, and `.nupkg` of at most 20 MiB under
+`/usr`, `/opt`, `/root/.cache`, and the project's virtual environment with `scan_bytes`, once
+importing `a2d276a`'s package and once this change's, with the same bundled rules. 1,938
+files; 1,936 installed ones gave the same verdict, rule ids, and unit count on both.
+
+The other two were written for the run: a git repository whose second commit deletes a note
+holding the phrase, as a `.zip` and as a `.tar.gz` of its working tree and `.git`. Each was
+clean and is now advisory (`agent_prompt_injection_phrases`): git stores each loose object as a
+zlib stream, so the deleted note is read from history, five more units each. `git show` gives
+anyone with the archive that text. A zipped repository whose history quotes an attack phrase,
+such as this one's, is held under `agent-ingest` where it was not before.
+
 ## Found and left
 
 - A zlib stream cut before its checksum is read as its bytes (above). `zlib-flate` prints what
