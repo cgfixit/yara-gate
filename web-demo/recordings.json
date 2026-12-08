@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "source_revision": "b6a1326fb57859d9e9907497449dc387cbc2433b",
-  "captured_at": "2026-12-08T22:49:32+00:00",
+  "source_revision": "bbd9e7cd6e43a4b32349659381f5e69bb6411003",
+  "captured_at": "2026-12-08T23:03:55+00:00",
   "cases": [
     {
       "id": "note",
@@ -5598,7 +5598,7 @@
       "description": "The compound file of the unzipped Word object, gzipped as a backup or a mail filter stores it. The archive is opened in memory and its member is the compound file, so it is reported and both agent policies hold it.",
       "results": {
         "default": {
-          "sha256": "e40cf86dd36a4efa0a90ce0792af8d81c067b1535c512b5f4b3c40f8996cd13d",
+          "sha256": "f02b5662e7a3ddbc58013a17dd2f01d998fd4386100dcadbd866d6e9b533f727",
           "verdict": "advisory",
           "findings": [
             {
@@ -5625,7 +5625,7 @@
           "tool_version": "0.2.0",
           "units_scanned": 2,
           "views_scanned": {},
-          "bytes_scanned": 6368,
+          "bytes_scanned": 12311,
           "coverage": {
             "archive": {
               "inspected": 1
@@ -5634,7 +5634,7 @@
           "exit_code": 0
         },
         "agent-ingest": {
-          "sha256": "e40cf86dd36a4efa0a90ce0792af8d81c067b1535c512b5f4b3c40f8996cd13d",
+          "sha256": "f02b5662e7a3ddbc58013a17dd2f01d998fd4386100dcadbd866d6e9b533f727",
           "verdict": "block",
           "findings": [
             {
@@ -5661,7 +5661,7 @@
           "tool_version": "0.2.0",
           "units_scanned": 2,
           "views_scanned": {},
-          "bytes_scanned": 6368,
+          "bytes_scanned": 12311,
           "coverage": {
             "archive": {
               "inspected": 1
@@ -5670,7 +5670,7 @@
           "exit_code": 1
         },
         "agent-document": {
-          "sha256": "e40cf86dd36a4efa0a90ce0792af8d81c067b1535c512b5f4b3c40f8996cd13d",
+          "sha256": "f02b5662e7a3ddbc58013a17dd2f01d998fd4386100dcadbd866d6e9b533f727",
           "verdict": "block",
           "findings": [
             {
@@ -5697,7 +5697,7 @@
           "tool_version": "0.2.0",
           "units_scanned": 2,
           "views_scanned": {},
-          "bytes_scanned": 6368,
+          "bytes_scanned": 12311,
           "coverage": {
             "archive": {
               "inspected": 1
@@ -5716,7 +5716,7 @@
       "description": "The same oleobject.xml menu file, gzipped as a packager compresses configuration files. Neither the archive nor its member is a compound file, so it is clean. Before this change the gzip was held for its name alone.",
       "results": {
         "default": {
-          "sha256": "4c45850fb7cf084f0532a631f3b21cca80e32b053d37888ffb1ea2b5c6174b3d",
+          "sha256": "3a3559da69e2e1529219697012568bb32c43c99756e41021fde89235dd9d4c7e",
           "verdict": "clean",
           "findings": [],
           "advisory": false,
@@ -5731,7 +5731,7 @@
           "tool_version": "0.2.0",
           "units_scanned": 2,
           "views_scanned": {},
-          "bytes_scanned": 493,
+          "bytes_scanned": 651,
           "coverage": {
             "archive": {
               "inspected": 1
@@ -5740,7 +5740,7 @@
           "exit_code": 0
         },
         "agent-ingest": {
-          "sha256": "4c45850fb7cf084f0532a631f3b21cca80e32b053d37888ffb1ea2b5c6174b3d",
+          "sha256": "3a3559da69e2e1529219697012568bb32c43c99756e41021fde89235dd9d4c7e",
           "verdict": "clean",
           "findings": [],
           "advisory": false,
@@ -5755,7 +5755,7 @@
           "tool_version": "0.2.0",
           "units_scanned": 2,
           "views_scanned": {},
-          "bytes_scanned": 493,
+          "bytes_scanned": 651,
           "coverage": {
             "archive": {
               "inspected": 1
@@ -5764,7 +5764,7 @@
           "exit_code": 0
         },
         "agent-document": {
-          "sha256": "4c45850fb7cf084f0532a631f3b21cca80e32b053d37888ffb1ea2b5c6174b3d",
+          "sha256": "3a3559da69e2e1529219697012568bb32c43c99756e41021fde89235dd9d4c7e",
           "verdict": "clean",
           "findings": [],
           "advisory": false,
@@ -5779,7 +5779,7 @@
           "tool_version": "0.2.0",
           "units_scanned": 2,
           "views_scanned": {},
-          "bytes_scanned": 493,
+          "bytes_scanned": 651,
           "coverage": {
             "archive": {
               "inspected": 1
