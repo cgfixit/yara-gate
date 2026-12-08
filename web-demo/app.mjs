@@ -14,70 +14,14 @@ const help = {
   'agent-document': 'For retrieved documents. Permits the exact notes-only result; holds advisories. Messages still need agent-ingest.'
 };
 const kindTag = { detection: 'Attack', control: 'Benign twin', failure: 'Fail-closed case' };
-// Plain-language names for the derived views a finding can come from.
-const viewNames = {
-  raw: 'the original bytes',
-  'text-folded': 'the text with small capitals, look-alike letters, digits, spacing, and terminal escapes folded',
-  'format-controls-removed': 'the text with invisible formatting characters removed',
-  'html-unescaped': 'the text with HTML character references decoded',
-  'json-unescaped': 'the text with JSON string escapes decoded',
-  'base64-decoded': 'one decoded base64 run, read on its own',
-  'percent-decoded': 'the text with percent-encoding decoded',
-  'mime-headers-decoded': 'the decoded email headers',
-  'decoded-utf16': 'the text decoded from UTF-16',
-  'decoded-utf32': 'the text decoded from its UTF-32 byte order mark',
-  'decoded-charset': 'the text decoded from the charset the page declares',
-  'ooxml-text': 'the joined text of an Office document, read as an XML parser hands it on',
-  'odf-text': 'the joined paragraphs of an OpenDocument file',
-  'ooxml-cell': 'one spreadsheet cell with its rich-text runs rejoined',
-  'ooxml-header': 'one section of a spreadsheet page header or footer, codes removed',
-  'ooxml-comment': 'one Office comment with its text runs rejoined',
-  'ooxml-hidden-text': 'Office text a reader does not show (hidden, white, or 1 pt)',
-  'pdf-hidden-text': 'PDF text a viewer does not paint (invisible mode, white, tiny, or off the page)',
-  'pdf-annotation': 'one PDF annotation with its text string decoded',
-  'pdf-string': 'one decoded PDF form value, field name, label, button caption, review-note subject, document information string, or outline title',
-  'pdf-actual-text': 'one PDF marked-content ActualText string, decoded',
-  'rtf-text': 'one RTF paragraph with formatting and character escapes decoded',
-  'html-text': 'one HTML block or SVG text element with its inline text rejoined',
-  'html-hidden-text': 'HTML text a browser does not show (a hidden element, a comment, or a data attribute)',
-  'feed-text': 'one RSS or Atom text node or escaped HTML block with its markup removed',
-  'xml-text': 'one XML text node that a comment, CDATA section, or entity split, rejoined',
-  'markdown-text': 'one Markdown paragraph with its inline markup removed',
-  'icalendar-text': 'one unfolded plain-text field of a calendar event',
-  'vcard-text': 'one unfolded plain-text field of a contact card',
-  'json-feed-html': 'one formatted paragraph in a JSON Feed item',
-  'oembed-html': 'one formatted paragraph in a rich or video oEmbed response',
-  'activitystreams-html': 'one formatted paragraph in an ActivityStreams article or note',
-  'notebook-html': 'one rendered text block in a saved notebook HTML output',
-  'notebook-text': 'one notebook cell with its lines rejoined',
-  'config-unescaped': 'one YAML or TOML string with its escapes decoded',
-  'comment-text': 'consecutive source comment lines rejoined',
-  'pdf-flate': 'an inflated PDF stream',
-  'pdf-text': 'one PDF text block, read through the encoding or map of its own font',
-  'pdf-paragraph': 'a PDF paragraph rejoined across text blocks'
-};
 const sources = {
   yara: 'YARA rule matched ',
   heuristic: 'Structural check, no YARA rule, found it ',
   filetype: 'File-type check found it '
 };
-const folded = '+text-folded';
 const byId = new Map(recording.cases.map((item) => [item.id, item]));
 const state = { example: 'print_proof_instruction', policy: 'agent-ingest', channel: 'All', method: 'All' };
 
-// How an attack was caught, read from its recorded agent-ingest findings: which view or check
-// produced a finding that the bytes as sent did not. Nothing here is labelled by hand. One PDF
-// text block is glyph ids decoded through a font map (encoded); a paragraph is blocks rejoined.
-const methodNames = {
-  hidden: 'Hidden from the reader',
-  invisible: 'Invisible characters',
-  folded: 'Disguised spelling',
-  rebuilt: 'Split across formatting',
-  decoded: 'Encoded',
-  container: 'Inside an archive or message',
-  structure: 'File structure',
-  pattern: 'Plain pattern'
-};
 // What each technique is and what the gate reads to see through it. The counts beside these
 // lines on the page are computed from the recordings; only the wording is fixed here.
 const methodDetail = {
@@ -90,28 +34,9 @@ const methodDetail = {
   structure: 'No text pattern at all: the opcodes of a model checkpoint read without loading it, or a file header that disagrees with the name on the file.',
   pattern: 'The bytes as sent already say it: a command, a settings key, or an active element. The rule is narrow enough that a twin of the same shape passes.'
 };
-const rebuiltViews = new Set(['ooxml-text', 'odf-text', 'ooxml-cell', 'ooxml-header', 'ooxml-comment', 'html-text', 'feed-text', 'xml-text', 'markdown-text', 'notebook-text', 'icalendar-text', 'vcard-text', 'json-feed-html', 'oembed-html', 'activitystreams-html', 'notebook-html', 'comment-text', 'pdf-paragraph', 'rtf-text']);
-function methodsOf(item) {
+function recordedMethods(item) {
   const findings = item.results['agent-ingest'].findings;
-  const tags = new Set();
-  // A rule that already matched the bytes as sent needed no derived view.
-  const plain = new Set(findings.filter((finding) => finding.view === 'raw').map((finding) => finding.rule_id));
-  // A folded view that matched only what its unfolded view already matched needed no folding.
-  const unfolded = new Set(findings.filter((finding) => !finding.view.endsWith(folded)).map((finding) => finding.rule_id + ' ' + finding.view));
-  for (const finding of findings) {
-    const base = finding.view.endsWith(folded) ? finding.view.slice(0, -folded.length) : finding.view;
-    if (finding.view.includes('hidden') || finding.rule_id.includes('hidden')) tags.add('hidden');
-    else if (/invisible|variation_selector|unicode_tag/.test(finding.rule_id)) tags.add('invisible');
-    else if (finding.source !== 'yara') tags.add('structure');
-    else if (!plain.has(finding.rule_id)) {
-      if (base === 'text-folded' || (finding.view !== base && !unfolded.has(finding.rule_id + ' ' + base))) tags.add('folded');
-      if (rebuiltViews.has(base)) tags.add('rebuilt');
-      else if (base !== 'text-folded') tags.add('decoded');
-    }
-  }
-  if (!tags.size && findings.some((finding) => finding.member_path.length)) tags.add('container');
-  if (!tags.size) tags.add('pattern');
-  return Object.keys(methodNames).filter((key) => tags.has(key));
+  return findings.length ? methodsOf(findings) : ['pattern'];
 }
 
 // Fictional context only. Decisions always come from the selected fixture's recording.
@@ -247,11 +172,6 @@ function definitions(parent, entries) {
     text(parent, 'dd', value);
   }
 }
-function viewName(view) {
-  // A decoded or rejoined view can be folded once more, so stacked evasions are read together.
-  if (view.endsWith(folded)) return viewName(view.slice(0, -folded.length)) + ', then folded for look-alikes and digits';
-  return viewNames[view] || 'the ' + view + ' view';
-}
 const memberKinds = {
   zip: ['archive member', "the member's own bytes"],
   mime: ['message part', 'the part as a mail reader decodes it'],
@@ -339,7 +259,7 @@ function depth() {
   const attacks = recording.cases.filter((item) => item.kind === 'detection');
   let used = 0;
   for (const key of Object.keys(methodNames)) {
-    const caught = attacks.filter((item) => methodsOf(item).includes(key));
+    const caught = attacks.filter((item) => recordedMethods(item).includes(key));
     if (!caught.length) continue;
     used += 1;
     const twins = caught.map((item) => byId.get(item.pair));
@@ -351,10 +271,13 @@ function depth() {
     for (const item of caught) {
       const findings = item.results['agent-ingest'].findings;
       const plain = new Set(findings.filter((finding) => finding.view === 'raw').map((finding) => finding.rule_id));
-      const unfolded = new Set(findings.filter((finding) => !finding.view.endsWith(folded)).map((finding) => finding.rule_id + ' ' + finding.view));
+      const unfolded = new Set(findings
+        .filter((finding) => finding.view === unfoldedView(finding.view))
+        .map((finding) => finding.rule_id + ' ' + finding.view));
       for (const finding of findings) {
         if (finding.view === 'raw' || plain.has(finding.rule_id)) continue;
-        if (finding.view.endsWith(folded) && unfolded.has(finding.rule_id + ' ' + finding.view.slice(0, -folded.length))) continue;
+        const base = unfoldedView(finding.view);
+        if (base !== finding.view && unfolded.has(finding.rule_id + ' ' + base)) continue;
         views.add(finding.view);
       }
     }
@@ -390,7 +313,7 @@ function caseButton(parent, item) {
   card.dataset.example = item.id;
   text(card, 'span', kindTag[item.kind], 'card-kind');
   text(card, 'span', item.title, 'card-title');
-  if (item.kind === 'detection') text(card, 'span', 'Caught: ' + methodsOf(item).map((key) => methodNames[key].toLowerCase()).join(' + '), 'card-how');
+  if (item.kind === 'detection') text(card, 'span', 'Caught: ' + recordedMethods(item).map((key) => methodNames[key].toLowerCase()).join(' + '), 'card-how');
   const chips = text(card, 'span', '', 'chips');
   for (const policy of policies) chip(chips, item.results[policy].verdict, policyLabels[policy][1]);
   card.addEventListener('click', () => select(item.id, true));
@@ -406,7 +329,7 @@ function gallery() {
     const members = !twin ? [item] : item.kind === 'detection' ? [item, twin] : [twin, item];
     const row = text(root, 'div', '', 'pair' + (twin ? '' : ' single'));
     row.dataset.channel = item.channel;
-    row.dataset.methods = members[0].kind === 'detection' ? methodsOf(members[0]).join(' ') : '';
+    row.dataset.methods = members[0].kind === 'detection' ? recordedMethods(members[0]).join(' ') : '';
     text(row, 'span', item.channel, 'channel');
     const halves = text(row, 'div', '', 'halves');
     for (const member of members) {
@@ -501,7 +424,7 @@ function render() {
   const attack = example.kind === 'detection' ? example : example.pair ? byId.get(example.pair) : null;
   if (attack) {
     text($('example-how'), 'span', example.kind === 'detection' ? 'Caught:' : 'Its attack was caught:', 'how-label');
-    for (const key of methodsOf(attack)) text($('example-how'), 'span', methodNames[key], 'tag');
+    for (const key of recordedMethods(attack)) text($('example-how'), 'span', methodNames[key], 'tag');
   }
   $('decision').className = 'decision ' + result.verdict;
   $('verdict').textContent = 'Recorded ' + result.verdict;

@@ -114,6 +114,11 @@ verdict. The workbench omits the broken-rule failure, which needs a rules tree o
 own. These controls connect to no external workflow or service. This demo makes no
 measured production false-positive claim.
 
+Both pages get their derived-view labels and finding categories from
+[`finding_display.js`](../src/yara_gate/finding_display.js). The live workbench
+embeds it in the nonced page script. The Pages builder includes it in the
+existing `app.mjs` and checks the combined script before writing the artifact.
+
 ## Public artifact and privacy
 
 `scripts/build_pages.py` builds exactly four files into a new output directory:
