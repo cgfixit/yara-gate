@@ -6,6 +6,7 @@ CI runs this file. A flipped fixture exits 1. Inputs are inert and are not execu
 from __future__ import annotations
 
 import base64
+import gzip
 import importlib.util
 import io
 import pickle
@@ -1138,6 +1139,22 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
                 b'<menu:menupopup xmlns:menu="http://openoffice.org/2001/menu">\n'
                 b'  <menu:menuitem menu:id=".uno:ObjectMenue"/>\n'
                 b"</menu:menupopup>\n",
+            ),
+        ),
+        (
+            # Outside a package and an embeddings folder the bytes decide: that menu file
+            # gzipped is not text, and was held for its name alone on a2d276a.
+            "heuristic_ooxml_oleobject",
+            zipped("extracted/oleObject1.bin", _vba_project_ole()),
+            zipped(
+                "soffice.cfg/modules/swriter/popupmenu/oleobject.xml.gz",
+                gzip.compress(
+                    b'<?xml version="1.0" encoding="UTF-8"?>\n'
+                    b'<menu:menupopup xmlns:menu="http://openoffice.org/2001/menu">\n'
+                    b'  <menu:menuitem menu:id=".uno:ObjectMenue"/>\n'
+                    b"</menu:menupopup>\n",
+                    mtime=0,
+                ),
             ),
         ),
         (
