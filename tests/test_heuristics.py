@@ -735,9 +735,19 @@ def _late() -> None:
         lambda: pdf_token_findings(b"%PDF-1.7\n" + b"/a" * 64, None, _late),
         lambda: pdf_token_findings(b"%PDF-1.7\n/OpenAction [1 0 R /Fit]", None, _late),
         lambda: pdf_encrypted(b"%PDF-1.7\nEncr " + b"a " * 64, _late),
+        # Bytes the tokenizer skips yield no token: a run of ')' and one unclosed string.
+        lambda: pdf_encrypted(b"%PDF-1.7\n% Encr\n" + b")" * 9000, _late),
+        lambda: pdf_encrypted(b"%PDF-1.7\n% Encr\n(" + b"a" * 90000, _late),
         lambda: embedded_exec_offset(b"MZ" * 8192, _late),
     ],
-    ids=["names", "open-action", "encrypt-tokens", "executable-magics"],
+    ids=[
+        "names",
+        "open-action",
+        "encrypt-tokens",
+        "encrypt-skipped",
+        "encrypt-string",
+        "executable-magics",
+    ],
 )
 def test_whole_file_walks_look_at_the_deadline(walk: Callable[[], object]) -> None:
     # Each of these reads a whole file. Without a look at the deadline it ran on past it.
