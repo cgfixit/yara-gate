@@ -130,7 +130,7 @@ uv run yara-gate scan ~/Downloads/notes.txt --home ~/YaraGate
 echo $?
 ```
 
-Exit codes are 0, 1, and 2 as in the table above. This does not relocate `~/Downloads/notes.txt`. The report still appears in `~/YaraGate/reports/`. You can name several files or folders at once, or feed a list with `--paths-from list.txt` (or `--paths-from - --null` after `find ... -print0`); the exit code is the worst one, and a missing path is reported without stopping the others. A symlinked file outside the inbox is `symlink not followed` (exit 2) unless you pass `--follow-symlinks`; a symlinked directory is never followed. `--timeout` (default 30 seconds) is the deadline for one file.
+Exit codes are 0, 1, and 2 as in the table above. This does not relocate `~/Downloads/notes.txt`. The report still appears in `~/YaraGate/reports/`. You can name several files or folders at once, or feed a list with `--paths-from list.txt` (or `--paths-from - --null` after `find ... -print0`); the exit code is the worst one, and a missing or empty path is reported without stopping the others. An empty value for any option that takes a path, such as `--home ""`, is refused with exit 2 rather than read as the current folder. A symlinked file outside the inbox is `symlink not followed` (exit 2) unless you pass `--follow-symlinks`; a symlinked directory is never followed. `--timeout` (default 30 seconds) is the deadline for one file.
 
 To run the same check from Python, without moving the file and without a network call:
 

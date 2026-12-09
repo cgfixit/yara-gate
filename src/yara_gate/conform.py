@@ -333,7 +333,12 @@ def agreement(
         if original is not None and original != fixture.sha256:
             yield _failed(record, "extraction is of other bytes")
             continue
-        seen = seen_by.get((fixture.id, envelope["policy"]))
+        policy_name = envelope["policy"]
+        seen = seen_by.get((fixture.id, policy_name))
+        if seen is None and policy_name not in POLICIES and (fixture.id, POLICIES[-1]) in seen_by:
+            # The manifest records three policies. A line under another, such as agent-strict,
+            # has its fixture scanned here once the bundled pass has answered for it.
+            seen = seen_by[fixture.id, policy_name] = observe(fixture, policy_name, rules_dir)
         if seen is None:
             # The bundled pass stopped at a scan that gave no answer before this fixture.
             yield _failed(record, "fixture was not scanned")
@@ -346,7 +351,7 @@ def agreement(
             record=report,
             wall_seconds=0.0,
         )
-        file_side = _side(report, proposed_decision(whole, envelope["policy"]))
+        file_side = _side(report, proposed_decision(whole, policy_name))
         text_side = record["extraction"]
         in_file, in_text = set(file_side["rule_ids"]), set(text_side["rule_ids"])
         if file_side["decision"] != text_side["decision"]:

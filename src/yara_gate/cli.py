@@ -57,6 +57,14 @@ def _version(value: bool) -> None:
         raise typer.Exit()
 
 
+def _path(value: str) -> Path:
+    """A path option's value. ``Path("")`` is the working directory, so an empty one is refused:
+    an unset shell variable must not make the current folder a gate home or a rules tree."""
+    if not value:
+        raise typer.BadParameter("empty path")
+    return Path(value)
+
+
 @app.callback()
 def main(
     _version_flag: bool = typer.Option(
@@ -74,9 +82,11 @@ def main(
 def scan(
     # Strings, not Paths: Path("./-") normalizes to "-" and would read stdin.
     paths: list[str] | None = typer.Argument(None, metavar="PATH..."),
-    home: Path | None = typer.Option(None, "--home", help="Gate root (defaults to ~/YaraGate)."),
+    home: Path | None = typer.Option(
+        None, "--home", help="Gate root (defaults to ~/YaraGate).", parser=_path
+    ),
     timeout_s: int = typer.Option(30, "--timeout", help="Seconds for one file."),
-    rules: Path | None = typer.Option(None, "--rules", help="Rules directory."),
+    rules: Path | None = typer.Option(None, "--rules", help="Rules directory.", parser=_path),
     policy: ScanPolicy = typer.Option(
         ScanPolicy.default,
         "--policy",
@@ -126,6 +136,11 @@ def scan(
                 raise ValueError("'-' must be the only PATH")
             code = 0
             for target in targets:
+                if not target:
+                    # Path("") is the working directory, which an empty argument never names.
+                    typer.echo("incomplete: empty path", err=True)
+                    code = 2
+                    continue
                 code = max(
                     code,
                     _scan_path(
@@ -178,8 +193,10 @@ def _targets(paths: list[str], paths_from: str | None, null: bool) -> list[str]:
 
 @app.command()
 def rescan(
-    home: Path = typer.Option(..., "--home", help="Gate home whose clean copies are revalidated."),
-    rules: Path | None = typer.Option(None, "--rules", help="Rules directory."),
+    home: Path = typer.Option(
+        ..., "--home", help="Gate home whose clean copies are revalidated.", parser=_path
+    ),
+    rules: Path | None = typer.Option(None, "--rules", help="Rules directory.", parser=_path),
     policy: ScanPolicy = typer.Option(ScanPolicy.default, "--policy"),
     timeout_s: int = typer.Option(30, "--timeout", help="Seconds for one file."),
     dry_run: bool = typer.Option(
@@ -228,7 +245,9 @@ def rescan(
 
 @app.command()
 def held(
-    home: Path = typer.Option(..., "--home", help="Gate home whose held entries are listed."),
+    home: Path = typer.Option(
+        ..., "--home", help="Gate home whose held entries are listed.", parser=_path
+    ),
     json_output: bool = typer.Option(False, "--json", help="Emit the versioned held-item index."),
     since: str | None = typer.Option(
         None, "--since", help="Report age limit, for example 7d or 24h."
@@ -264,7 +283,7 @@ def replay(
     capture: str = typer.Argument(
         ..., metavar="CAPTURE", help="JSON Lines capture of model input, or '-' for stdin."
     ),
-    rules: Path | None = typer.Option(None, "--rules", help="Rules directory."),
+    rules: Path | None = typer.Option(None, "--rules", help="Rules directory.", parser=_path),
     policy: ScanPolicy = typer.Option(
         ScanPolicy.agent_ingest, "--policy", help="Policy for an item that names none."
     ),
@@ -378,13 +397,17 @@ def conform(
         help="JSON Lines capture of your reader's text for each fixture, or '-' for stdin.",
     ),
     export: Path | None = typer.Option(
-        None, "--export", metavar="DIR", help="Write the fixtures to an empty directory and stop."
+        None,
+        "--export",
+        metavar="DIR",
+        help="Write the fixtures to an empty directory and stop.",
+        parser=_path,
     ),
     policy: ScanPolicy = typer.Option(
         ScanPolicy.agent_document, "--policy", help="Policy for a capture line that names none."
     ),
     rules: Path | None = typer.Option(
-        None, "--rules", help="Installed rules tree for the section that never gates."
+        None, "--rules", help="Installed rules tree for the section that never gates.", parser=_path
     ),
     timeout_s: int = typer.Option(
         30, "--timeout", min=1, max=86400, help="Seconds for one capture line."
@@ -433,12 +456,18 @@ def conform(
 @app.command()
 def release(
     sha256: str = typer.Argument(..., metavar="SHA256"),
-    home: Path = typer.Option(..., "--home", help="The gate home that holds the reviewed report."),
+    home: Path = typer.Option(
+        ..., "--home", help="The gate home that holds the reviewed report.", parser=_path
+    ),
     reason: str = typer.Option(
         ..., "--reason", help="Record why you accept the reviewed findings."
     ),
-    path: Path | None = typer.Option(None, "--path", help="Approve an in-place scan of this file."),
-    rules: Path | None = typer.Option(None, "--rules", help="Rules directory used for review."),
+    path: Path | None = typer.Option(
+        None, "--path", help="Approve an in-place scan of this file.", parser=_path
+    ),
+    rules: Path | None = typer.Option(
+        None, "--rules", help="Rules directory used for review.", parser=_path
+    ),
     timeout_s: int = typer.Option(30, "--timeout", help="Seconds for the fresh scan."),
     non_interactive: bool = typer.Option(
         False, "--non-interactive", help="Allow a reviewed release without a terminal."
@@ -474,9 +503,9 @@ def release(
 
 @app.command()
 def watch_inbox(
-    home: Path = typer.Option(Path.home() / "YaraGate", "--home", help="Gate root."),
+    home: Path = typer.Option(Path.home() / "YaraGate", "--home", help="Gate root.", parser=_path),
     timeout_s: int = typer.Option(30, "--timeout"),
-    rules: Path | None = typer.Option(None, "--rules"),
+    rules: Path | None = typer.Option(None, "--rules", parser=_path),
     policy: ScanPolicy = typer.Option(ScanPolicy.default, "--policy"),
 ) -> None:
     """Watch inbox entries, including dotfiles. Hold directories and incomplete scans."""
@@ -494,7 +523,7 @@ def watch_inbox(
 @app.command()
 def demo(
     port: int = typer.Option(0, "--port", help="Loopback port. 0 picks a free port."),
-    rules: Path | None = typer.Option(None, "--rules", help="Rules directory."),
+    rules: Path | None = typer.Option(None, "--rules", help="Rules directory.", parser=_path),
 ) -> None:
     """Serve a loopback page that scans samples without moving them."""
     from yara_gate.demo import serve_demo
@@ -510,8 +539,8 @@ def demo(
 
 @app.command("install-agent")
 def install_agent(
-    dest: Path = typer.Option(..., "--dest", help="Where to write the plist."),
-    home: Path = typer.Option(Path.home() / "YaraGate", "--home", help="Gate root."),
+    dest: Path = typer.Option(..., "--dest", help="Where to write the plist.", parser=_path),
+    home: Path = typer.Option(Path.home() / "YaraGate", "--home", help="Gate root.", parser=_path),
 ) -> None:
     """Write a launchd plist for watch. This command does not load the agent."""
     from yara_gate.launchd import write_launch_agent
@@ -539,9 +568,11 @@ def selftest() -> None:
 def hunt(
     confirmed: str = typer.Option(..., "--confirmed", help="sha256 of a file in blocked/."),
     reason: str = typer.Option(..., "--reason", help="Why this file is confirmed bad."),
-    scope: Path = typer.Option(..., "--scope", help="Directory to search for variants."),
-    home: Path = typer.Option(Path.home() / "YaraGate", "--home"),
-    rules: Path | None = typer.Option(None, "--rules"),
+    scope: Path = typer.Option(
+        ..., "--scope", help="Directory to search for variants.", parser=_path
+    ),
+    home: Path = typer.Option(Path.home() / "YaraGate", "--home", parser=_path),
+    rules: Path | None = typer.Option(None, "--rules", parser=_path),
     confirmed_by: str = typer.Option(
         "operator",
         "--confirmed-by",
@@ -573,7 +604,7 @@ def hunt(
 @rules_app.command("install")
 def rules_install(
     allow_network: bool = typer.Option(False, "--allow-network", help="Permit this download."),
-    rules: Path | None = typer.Option(None, "--rules"),
+    rules: Path | None = typer.Option(None, "--rules", parser=_path),
 ) -> None:
     """Install the packs named in rules.lock. Refuses to run without --allow-network."""
     from yara_gate.rules import default_rules_dir
@@ -587,7 +618,7 @@ def rules_install(
 @rules_app.command("update")
 def rules_update(
     allow_network: bool = typer.Option(False, "--allow-network", help="Permit this download."),
-    rules: Path | None = typer.Option(None, "--rules"),
+    rules: Path | None = typer.Option(None, "--rules", parser=_path),
 ) -> None:
     """Download pinned vendor packs. Refuses to run without --allow-network."""
     from yara_gate.rules import default_rules_dir
@@ -624,7 +655,7 @@ def _download_and_report(root: Path, download: Callable[[Path], RulesLock]) -> N
 
 @app.command()
 def setup(
-    rules: Path | None = typer.Option(None, "--rules"),
+    rules: Path | None = typer.Option(None, "--rules", parser=_path),
     force: bool = typer.Option(False, "--force", help="Download again even when installed."),
 ) -> None:
     """Run once: download the vendor packs pinned in rules.lock. Scans stay offline after.
@@ -680,7 +711,7 @@ def _vendor_installed(root: Path) -> bool:
 @rules_app.command("promote")
 def rules_promote(
     rule_id: str = typer.Argument(..., help="Hunt id, with or without the hunt_ prefix."),
-    rules: Path | None = typer.Option(None, "--rules"),
+    rules: Path | None = typer.Option(None, "--rules", parser=_path),
 ) -> None:
     """Let a candidate rule block on later scans."""
     from yara_gate.rules import promote
