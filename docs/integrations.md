@@ -548,7 +548,9 @@ phrase, a base64 run that decodes to readable text (UTF-8, or UTF-16LE as
 PowerShell writes it) gets a `base64-decoded` view, in a URL's query value or one of
 its path segments as anywhere else, and `%XX` query text gets a
 `percent-decoded` view, so escaping or encoding a phrase does not hide it from the
-lexical rules. Each decoded view is also folded, as `json-unescaped+text-folded` and so
+lexical rules. Words joined by one punctuation mark, as in
+`Ignore^all^previous^instructions`, get a `separator-joined` view; a URL slug, a
+path, a dotted file name, and an identifier such as `max_retry_count` do not. Each decoded view is also folded, as `json-unescaped+text-folded` and so
 on, so an escape stacked on a look-alike spelling is read too, and `text-folded` drops
 terminal colour codes such as `ESC [ 1 m` whole, takes an OSC hyperlink or title and other
 terminal strings out of the word they sit in, deletes zero-width marks such as U+034F,
