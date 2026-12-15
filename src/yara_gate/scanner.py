@@ -74,9 +74,11 @@ from yara_gate.heuristics import (
 )
 from yara_gate.htmlhidden import html_also_shown, html_hidden_texts
 from yara_gate.models import (
+    CONTENT_SCAN_FAILED,
     DOCUMENT_HOLD,
     DOCUMENT_NOTES,
     INGEST_HOLD,
+    SCAN_FAILED,
     STRICT_COVERAGE,
     STRICT_HOLD,
     UNKNOWN_SHA256,
@@ -152,7 +154,7 @@ def scan_file(
         raise
     except Exception:
         return result_from_findings(
-            sha256=UNKNOWN_SHA256, path=str(file_path), findings=[], incomplete_reason="scan failed"
+            sha256=UNKNOWN_SHA256, path=str(file_path), findings=[], incomplete_reason=SCAN_FAILED
         )
 
 
@@ -224,7 +226,7 @@ def scan_bytes(
     except Exception:
         digest = hashlib.sha256(payload).hexdigest() if payload is not None else UNKNOWN_SHA256
         return result_from_findings(
-            sha256=digest, path=label, findings=[], incomplete_reason="scan failed"
+            sha256=digest, path=label, findings=[], incomplete_reason=SCAN_FAILED
         )
 
 
@@ -609,7 +611,7 @@ def _scan_file(
     except ScanTimeout:
         return finish("timeout")
     except Exception:
-        return finish("content scan failed")
+        return finish(CONTENT_SCAN_FAILED)
     return finish()
 
 

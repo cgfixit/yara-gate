@@ -280,14 +280,20 @@ if __name__ == "__main__":  # the pool starts workers with "spawn"
   raise `PoolClosed`. Neither returns a record, so neither can be read as clean.
 - **Hard deadline.** The parent kills a worker still scanning `kill_after_s`
   seconds after it got the job (`timeout_s` plus 30 by default). The answer is
-  `incomplete` with `hard deadline`. A worker that dies, or a reply for other
-  bytes, is `incomplete` with `worker failed`. A killed worker is replaced before
-  the next scan.
+  `incomplete` with `hard deadline`. `kill_after_s` must be positive and at most
+  `threading.TIMEOUT_MAX`, or the pool raises `ValueError`: the watchdog timer
+  cannot wait longer. A worker that dies, or a reply for other bytes, is
+  `incomplete` with `worker failed`. A killed worker is replaced before the next
+  scan.
 - **Memory.** On Linux each worker runs under `RLIMIT_DATA` (`memory_bytes`, 2
   GiB by default). A scan that needs more is `incomplete`. macOS does not
   enforce the limit and Windows has none, so there the deadline is the only
   bound; `memory_limited` says which held for the last worker started.
-- **Recycled.** A worker is replaced after `max_scans` scans (1,000 by default).
+- **Recycled.** A worker is replaced after `max_scans` scans (1,000 by default),
+  and after a scan that an error the scanner did not expect ended (`scan failed`
+  or `content scan failed`, which is what running out of memory gives): such a
+  worker can keep memory it no longer uses. A worker that died while it waited is
+  replaced before it gets a job.
 
 Every answer is the `ScanResult` that `scan_bytes` would give, so the read rules
 above apply unchanged. The pool writes nothing and touches no gate home. It bounds

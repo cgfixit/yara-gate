@@ -46,6 +46,10 @@ DOCUMENT_RELEASE = "agent-document hold released by review"
 DOCUMENT_NOTES = "agent-document records note findings"
 STRICT_HOLD = "agent-strict holds advisory and note findings"
 STRICT_COVERAGE = "agent-strict holds a unit a reader did not finish"
+# incomplete_reason of a scan that an error the scanner did not expect ended, such as running out
+# of memory. The scan pool replaces a worker that gave one; replay keeps no "scan failed" record.
+SCAN_FAILED = "scan failed"
+CONTENT_SCAN_FAILED = "content scan failed"
 # The sha256 a report carries when its bytes are not known: changed or unreadable during
 # intake, too large to hash, or a scan that failed before reading them.
 UNKNOWN_SHA256 = "0" * 64

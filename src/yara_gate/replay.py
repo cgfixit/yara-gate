@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO
 
-from yara_gate.models import DOCUMENT_NOTES, UNKNOWN_SHA256, ScanPolicy, Severity
+from yara_gate.models import DOCUMENT_NOTES, SCAN_FAILED, UNKNOWN_SHA256, ScanPolicy, Severity
 
 SCHEMA_VERSION = 1
 # One capture line. Text a model reads is far smaller; a longer line is a malformed capture.
@@ -278,9 +278,9 @@ def _checked(
         )
     ):
         return None, "malformed output"
-    if reason == "scan failed":
+    if reason == SCAN_FAILED:
         # The scanner raised. Its record names no policy and no rules, so it is not kept.
-        return None, "scan failed"
+        return None, SCAN_FAILED
     if record.get("policy") != policy.value:
         return None, "record is for another policy"
     # An input over the scanner's size limit is incomplete with the unknown (zero) digest.
