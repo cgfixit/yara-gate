@@ -1,11 +1,18 @@
 """OpenDocument paragraph text, joined across the markup that splits it."""
 
-import html
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
-from yara_gate.content import Budget, ContentLimit, _with_folded, plain_xml, utf8_xml, xml_text
+from yara_gate.content import (
+    Budget,
+    ContentLimit,
+    _with_folded,
+    plain_xml,
+    unescape_html,
+    utf8_xml,
+    xml_text,
+)
 
 # The text namespace of OpenDocument 1.0 to 1.4 (OASIS, ISO/IEC 26300). A part that does not
 # declare it holds no paragraph: this is the format check, so a flat document (.fodt), a
@@ -173,7 +180,8 @@ def odf_text_views(data: bytes, budget: Budget) -> Iterator[tuple[str, bytes]]:
                 text, joined = xml_text(text)
                 # Text that markup had split is not contiguous in the raw bytes.
                 collapsed_any = collapsed_any or joined
-                paragraph.add((html.unescape(text.decode("utf-8", errors="replace")), False))
+                piece = unescape_html(text.decode("utf-8", errors="replace"), budget)
+                paragraph.add((piece, False))
             continue
         local = match.group(3)
         closing = bool(match.group(1))

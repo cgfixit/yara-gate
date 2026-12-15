@@ -1,11 +1,13 @@
 """Guard transformed text and joiner decisions at the scanner boundary."""
 
+import html
+import tracemalloc
 import unicodedata
 from pathlib import Path
 
 import pytest
 
-from yara_gate.content import FOLD_DELETE
+from yara_gate.content import FOLD_DELETE, unescape_html
 from yara_gate.scanner import scan_file
 
 
@@ -255,3 +257,17 @@ def test_fold_delete_matches_unicodedata() -> None:
     assert set(FOLD_DELETE) == expected
     assert {code for code, value in FOLD_DELETE.items() if value is not None} == {0xB, 0xC, 0x85}
     assert all(value == "\n" for value in FOLD_DELETE.values() if value is not None)
+
+
+def test_unescaping_holds_memory_for_one_piece_of_references_at_a_time() -> None:
+    # html.unescape keeps an entry for every reference until it joins them: 4 MiB of "&b;",
+    # which it leaves as written, took 74 MiB. Read in pieces, the result is the same.
+    text = "&b;" * (4 * 1024 * 1024 // 3) + "&amp;&#62;&lt"
+    tracemalloc.start()
+    try:
+        read = unescape_html(text)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert read == html.unescape(text)
+    assert peak < 24 * 1024 * 1024

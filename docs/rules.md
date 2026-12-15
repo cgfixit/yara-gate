@@ -724,7 +724,9 @@ reads them. A name or a value is read at any length, and a name outside ASCII is
 reference is expanded only where a parser expands one, in character data and in an attribute
 value, and the text it adds to an attribute value is data whose quotes end nothing. An entity
 whose text names another entity is expanded however deep that goes: the text of each entity
-the part uses is built once and the part is read once. An entity with a system or public
+the part uses is built once and the part is read once. The entities a reference leads to
+are counted as they are found, and once their own text adds more than 1 MiB the part
+stops there, before the references of the rest are listed. An entity with a system or public
 identifier is never fetched; it is read as nothing, as expat and libxml2 read one they do not
 fetch. More than 64 entities used by the part, references that add more than 1 MiB together,
 parameter entities whose text adds more than 1 MiB, one entity whose own text expands past
