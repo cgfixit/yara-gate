@@ -69,13 +69,35 @@ def test_a_full_pool_refuses_before_scanning_and_a_closed_pool_refuses(
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="RLIMIT_DATA is Linux-only")
-def test_a_scan_past_the_memory_limit_is_incomplete(rules_copy: Path) -> None:
+def test_a_scan_past_the_memory_limit_is_incomplete_and_its_worker_is_replaced(
+    rules_copy: Path,
+) -> None:
     # About 233 MiB resident uncapped on Linux x86_64; never clean under 200 MiB.
     sixty = b"ordinary report words " * ((60 << 20) // 22)
     with ScanPool(rules_dir=rules_copy, workers=1, memory_bytes=200 << 20) as pool:
+        pool.scan(b"warm", name="w.txt")
+        process = pool._workers[0]._process
         result = pool.scan(sixty, name="big.txt")
         assert result.verdict.value == "incomplete"
+        # A worker that ran out keeps memory it no longer uses, so the next scan gets a new one.
+        assert pool._workers[0]._process is not process
         assert pool.scan(_ATTACK, name="a.txt").verdict.value == "advisory"
+
+
+def test_a_worker_that_died_waiting_is_replaced_before_the_next_scan(rules_copy: Path) -> None:
+    with ScanPool(rules_dir=rules_copy, workers=1) as pool:
+        pool.scan(b"warm", name="w.txt")
+        process = pool._workers[0]._process
+        assert process is not None
+        process.kill()
+        process.join()
+        assert pool.scan(_ATTACK, name="a.txt").verdict.value == "advisory"
+
+
+@pytest.mark.parametrize("seconds", [0, -1, float("nan"), float("inf"), threading.TIMEOUT_MAX * 2])
+def test_a_kill_delay_no_watchdog_can_keep_is_refused(rules_copy: Path, seconds: float) -> None:
+    with pytest.raises(ValueError, match="kill_after_s"):
+        ScanPool(rules_dir=rules_copy, kill_after_s=seconds)
 
 
 def test_an_oversized_input_gets_the_scanner_size_limit_record(rules_copy: Path) -> None:

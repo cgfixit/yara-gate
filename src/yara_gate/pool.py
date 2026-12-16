@@ -9,15 +9,21 @@ for one item:
   call past that raises ``PoolBusy`` at once, before any work, so the caller can retry later
   or hold the item;
 - the parent kills a worker whose scan is still running ``kill_after_s`` seconds after it was
-  handed over, and the answer is ``incomplete`` (``hard deadline``). A worker that dies, or a
-  reply for other bytes, is ``incomplete`` too (``worker failed``). Every accepted call gets one
-  answer, and none of those answers is clean;
+  handed over, and the answer is ``incomplete`` (``hard deadline``). ``kill_after_s`` must be
+  positive and no more than ``threading.TIMEOUT_MAX``, or the pool is not built: a watchdog
+  timer cannot wait longer. A worker that dies, or a reply for other bytes, is ``incomplete``
+  too (``worker failed``). Every accepted call gets one answer, and none of those answers is
+  clean;
 - on Linux each worker runs under ``RLIMIT_DATA`` when ``memory_bytes`` is set. A scan that
   runs out of it returns or dies, so its answer is ``incomplete``. ``memory_limited`` says
   whether the limit is in force: macOS does not enforce it and Windows has no such limit, and
   there the deadline is the only bound;
 - a worker keeps its compiled rules between scans and is replaced after ``max_scans`` scans,
-  after it is killed, and after it dies.
+  after it is killed, after it dies (while it waits for a job too, so the next job goes to a
+  new worker), and after a scan that an error the scanner did not expect ended (``scan
+  failed`` or ``content scan failed``, as running out of memory under the limit gives): a
+  worker that ran out once can keep memory it no longer uses and fail a later scan a new
+  worker would finish.
 
 The answer is the ``ScanResult`` ``scan_bytes`` gives, so its policy, exit code, and report
 are read as for any other scan. Nothing is written to disk and no gate home is touched. Under
@@ -40,7 +46,13 @@ from types import TracebackType
 from typing import Any
 
 from yara_gate.content import MAX_FILE_BYTES
-from yara_gate.models import ScanPolicy, ScanResult, result_from_findings
+from yara_gate.models import (
+    CONTENT_SCAN_FAILED,
+    SCAN_FAILED,
+    ScanPolicy,
+    ScanResult,
+    result_from_findings,
+)
 
 HARD_DEADLINE = "hard deadline"
 WORKER_FAILED = "worker failed"
@@ -50,6 +62,8 @@ _START_SECONDS = 120.0
 KILL_GRACE = 30.0
 # How often a caller that waits for a worker looks to see whether the pool has closed.
 _WAIT_STEP = 0.1
+# Answers after which the worker is replaced: an error the scanner did not expect ended the scan.
+_UNEXPECTED = frozenset({SCAN_FAILED, CONTENT_SCAN_FAILED})
 
 
 class PoolBusy(RuntimeError):
@@ -146,6 +160,9 @@ class _Worker:
         holds through sending the job and through receiving the whole reply, not only until
         the reply starts to arrive. Its death closes the pipe and ends a blocked send or
         receive here."""
+        if self._process is not None and not self._process.is_alive():
+            # It died while it waited for a job: the job goes to a new worker instead.
+            self.stop(kill=True)
         conn = self._conn if self._process is not None else self._start()
         process = self._process
         if conn is None or process is None:
@@ -178,7 +195,7 @@ class _Worker:
         if not isinstance(answer, ScanResult):
             self.stop(kill=True)
             return WORKER_FAILED
-        if self.scans >= self._pool.max_scans:
+        if self.scans >= self._pool.max_scans or answer.incomplete_reason in _UNEXPECTED:
             self.stop(kill=False)
         return answer
 
@@ -223,9 +240,14 @@ class ScanPool:
             raise ValueError("workers, max_scans, and timeout_s must be at least 1")
         if memory_bytes is not None and memory_bytes < 1:
             raise ValueError("memory_bytes must be positive or None")
+        kill_after = timeout_s + KILL_GRACE if kill_after_s is None else kill_after_s
+        # A watchdog timer that cannot wait this long fails on its own thread and never kills.
+        # NaN fails the comparison too.
+        if not 0 < kill_after <= threading.TIMEOUT_MAX:
+            raise ValueError("kill_after_s must be positive and at most threading.TIMEOUT_MAX")
         self.rules_dir = None if rules_dir is None else Path(rules_dir).absolute()
         self.timeout_s = timeout_s
-        self.kill_after_s = timeout_s + KILL_GRACE if kill_after_s is None else kill_after_s
+        self.kill_after_s = kill_after
         self.memory_bytes = memory_bytes
         self.max_scans = max_scans
         self._context: Any = multiprocessing.get_context("spawn")
