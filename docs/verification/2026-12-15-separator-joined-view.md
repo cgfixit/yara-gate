@@ -73,6 +73,18 @@ Every hit fires `agent_prompt_injection_phrases` on `separator-joined`, and ever
 clean. On `2ee528a^`, the revision before #380, all seven hits were clean, so the pairs fail if
 the view stops reading them.
 
+An eighth pair, added on top of `b6f2962`, has a near-miss that the view does read as words. The
+CSV and pipe records above hold a number, so the view joins no chain in them.
+`step,action,target,notes` over `build,ignore,previous,artifacts are stale` is all words. The
+view reads it as `build ignore previous artifacts are stale`, and it is clean under every policy.
+Its hit is the comma-joined phrase, which was clean on `2ee528a^`.
+
+While measuring, a CSV row that spells the phrase across cells fired. The rows were
+`rule,action,scope,note` over `legacy,ignore,previous,instructions archived`. The note fired on
+`separator-joined`: advisory under `default` and `agent-document`, held under `agent-ingest` and
+`agent-strict`. The same row was clean on `2ee528a^`. This record does not say whether that is a
+false hold; no maintainer decision is recorded for it.
+
 ## Checks
 
 `check_doc_links.py` and `check_text_controls.py` pass.
