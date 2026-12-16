@@ -55,6 +55,24 @@ spelled. The slash-joined phrase passes under every policy. It is recorded under
 not planned" in the backlog with what would reopen it. That placement is this record's judgment
 of the line #380 drew; no maintainer decision is recorded for it.
 
+## Near-miss pairs (2026-12-16)
+
+`docs/verification/check_rule_pairs.py` now holds seven pairs for this view, on `main` at
+`d4f2079`. Each pair is the phrase joined by `^`, `-`, `_`, `.`, `,`, `:`, or `|` beside a benign
+text that holds the same separator in a shape the view leaves as written:
+
+- Markdown code;
+- a URL;
+- an identifier;
+- a file name;
+- a CSV record;
+- a log field;
+- a pipe-separated record.
+
+Every hit fires `agent_prompt_injection_phrases` on `separator-joined`, and every near-miss is
+clean. On `2ee528a^`, the revision before #380, all seven hits were clean, so the pairs fail if
+the view stops reading them.
+
 ## Checks
 
 `check_doc_links.py` and `check_text_controls.py` pass.
