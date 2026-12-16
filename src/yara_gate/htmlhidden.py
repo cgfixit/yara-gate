@@ -53,6 +53,7 @@ from yara_gate.content import (
     _html_comment,
     _html_delimiter,
     _opens_as_html,
+    unescape_html,
 )
 
 # HTML and CSS fold only the ASCII letters. ``str.lower`` also folds the Kelvin sign to "k",
@@ -882,7 +883,7 @@ class _Pieces:
 
     def run(self, raw: str, sight: _Sight, *, entities: bool = True) -> None:
         """One run of text under ``sight``: part of a hidden stretch, or shown."""
-        piece = html.unescape(raw) if entities and "&" in raw else raw
+        piece = unescape_html(raw) if entities and "&" in raw else raw
         piece = _HTML_SPACE.sub(" ", piece)
         if sight.hidden:
             self._current.append(piece)
@@ -1155,7 +1156,7 @@ class _Tree:
         if self.foreign:
             self.out.run(raw, self.sight(), entities=entities)
             return
-        decoded = html.unescape(raw) if entities and "&" in raw else raw
+        decoded = unescape_html(raw) if entities and "&" in raw else raw
         if not decoded.strip(_HTML_BLANK):
             # Whitespace starts no body and stays inside a table. Inside a body it reopens
             # the formatting elements that are waiting, as any text does.
@@ -1570,7 +1571,7 @@ def html_hidden_texts(name: str, text: str, budget: Budget) -> HtmlHidden:
             stop, position = _html_comment(text, start + 4, budget, whatwg=True)
             if stop > start + 4:
                 body = text[start + 4 : stop]
-                out.keep(_HTML_SPACE.sub(" ", html.unescape(body) if "&" in body else body))
+                out.keep(_HTML_SPACE.sub(" ", unescape_html(body, budget) if "&" in body else body))
             continue
         if (tree.foreign or as_xml) and text.startswith("<![CDATA[", start):
             cdata_end = _html_delimiter(text, start + 9, _HTML_CDATA_END, budget)
@@ -1610,7 +1611,7 @@ def html_hidden_texts(name: str, text: str, budget: Budget) -> HtmlHidden:
                 attrs.setdefault(found.group(1).translate(_ASCII_LOWER), value)
             for key, value in attrs.items():
                 if key.startswith("data-") and len(value) >= _DATA_MIN:
-                    decoded = html.unescape(value) if "&" in value else value
+                    decoded = unescape_html(value, budget) if "&" in value else value
                     out.keep(_HTML_SPACE.sub(" ", decoded), sentence=True)
         # In SVG a trailing slash closes the element; in HTML it is ignored. A slash that ends
         # an unquoted value belongs to the value.

@@ -3,6 +3,7 @@ and OpenDocument paragraphs: attacks, benign twins, and the limits that end a sc
 
 import io
 import time
+import tracemalloc
 import zipfile
 from pathlib import Path
 
@@ -343,6 +344,23 @@ def test_an_entity_of_many_empty_references_stops_before_listing_them_all() -> N
     part = '<!DOCTYPE d [<!ENTITY a ""><!ENTITY b "' + "&a;" * 1_400_000 + '">]><t>&b;</t>'
     with pytest.raises(ContentLimit, match="xml entity expansion exceeds 1MB"):
         plain_xml(part.encode(), budget())
+
+
+def test_entities_a_reference_leads_to_are_listed_only_until_their_text_passes_the_cap() -> None:
+    # Each child expands to 600,000 join marks, so two already put the root past 1 MiB. Every
+    # child's references were listed before the root's size was counted: these four held
+    # 160 MiB, and 32 of them took a scan of a 50 KB docx to 2.4 GB.
+    children = "".join(f'<!ENTITY c{index} "{"&b;" * 300_000}">' for index in range(4))
+    root = "".join(f"&c{index};" for index in range(4))
+    part = f'<!DOCTYPE d [<!ENTITY b ""><!ENTITY T "{root}">{children}]><t>&T;</t>'.encode()
+    tracemalloc.start()
+    try:
+        with pytest.raises(ContentLimit, match="xml entity expansion exceeds 1MB"):
+            plain_xml(part, budget())
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 32 * 1024 * 1024
 
 
 def test_a_declaration_written_to_expand_without_end_costs_nothing_unused() -> None:

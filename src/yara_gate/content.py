@@ -1,5 +1,6 @@
 """Bounded in-memory content views. Member names are never extracted to disk."""
 
+import array
 import base64
 import binascii
 import bisect
@@ -2039,7 +2040,7 @@ def _tag_attributes(inside: str) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     for key, double, single, bare in _PRESCAN_ATTRIBUTE.findall(inside):
         value = double or single or bare
-        found.append((key.translate(_LOWER_ASCII), html.unescape(value) if "&" in value else value))
+        found.append((key.translate(_LOWER_ASCII), unescape_html(value) if "&" in value else value))
     return found
 
 
@@ -2075,6 +2076,33 @@ def _content_charset(value: str) -> str:
         return value[position:end]
 
 
+# ``html.unescape`` gives each reference its own entry in a list it joins at the end, some 55
+# bytes for an "&b;" it leaves as written: 16 MiB of those took 297 MiB. A reference holds no
+# "&" after its first character, so text cut just before one reads the same in pieces, and
+# only one piece's list is held at a time.
+_UNESCAPE_PIECE = 256 * 1024
+
+
+def unescape_html(text: str, budget: Budget | None = None) -> str:
+    """``html.unescape(text)``, read in pieces so its memory does not grow with the number of
+    references in ``text``; ``budget``'s deadline is checked between pieces."""
+    if "&" not in text:
+        return text
+    if len(text) <= _UNESCAPE_PIECE:
+        return html.unescape(text)
+    pieces: list[str] = []
+    start = 0
+    while start < len(text):
+        if budget is not None:
+            budget.check()
+        cut = text.find("&", start + _UNESCAPE_PIECE)
+        if cut < 0:
+            cut = len(text)
+        pieces.append(html.unescape(text[start:cut]))
+        start = cut
+    return "".join(pieces)
+
+
 def text_views(
     data: bytes, budget: Budget, *, name: str = "", known: tuple[str, str] | None = None
 ) -> Iterator[tuple[str, bytes]]:
@@ -2091,7 +2119,7 @@ def text_views(
         raise ContentLimit("invalid UTF-16 text") from None
     if reading in {"decoded-utf16", "decoded-utf32", "decoded-charset"}:
         yield reading, _derived(text, budget)
-    unescaped = html.unescape(text)
+    unescaped = unescape_html(text, budget)
     if unescaped != text:
         yield "html-unescaped", _derived(unescaped, budget)
     # A chat body, webhook payload, or tool result arrives as JSON; the reader sees \u0049 as I.
@@ -3074,14 +3102,22 @@ class _XmlEntities:
     def __init__(self, entities: dict[bytes, bytes], budget: Budget | None) -> None:
         self.values = entities
         self.budget = budget
+        # Every entity here has its whole reach here too, so ``size`` never walks further.
         self.reached: set[bytes] = set()
-        self._references: dict[bytes, list[tuple[int, int, bytes, bool]]] = {}
+        self._names = list(entities)
+        self._ids = {name: index for index, name in enumerate(self._names)}
+        # An entity's references, three ints each (start, entity, in a tag): a tuple of a
+        # reference took some 170 bytes, and a part may list a million.
+        self._references: dict[bytes, array.array[int]] = {}
+        # What an entity's text adds wherever it is expanded, whatever it names: the text less
+        # its references, and two join marks for each.
+        self._own: dict[bytes, int] = {}
         self._sizes: dict[bytes, tuple[int, int, int] | None] = {}
         self._opened: set[bytes] = set()
         self._built: dict[bytes, bytes] = {}
         self._kept = 0
 
-    def references(self, name: bytes) -> list[tuple[int, int, bytes, bool]]:
+    def references(self, name: bytes) -> array.array[int]:
         """Each reference in an entity's text that a parser expands, to a declared entity.
 
         Each adds at least its two join marks, so once the text up to a reference is longer
@@ -3089,31 +3125,57 @@ class _XmlEntities:
         expanded and the list is not built further."""
         found = self._references.get(name)
         if found is None:
-            found = []
-            removed = 0
+            found = array.array("i")
+            count = removed = 0
             for match, in_tag in _xml_read_references(self.values[name], self.budget):
-                if match.group(1) not in self.values:
+                child = self._ids.get(match.group(1))
+                if child is None:
                     continue
-                found.append((match.start(), match.end(), match.group(1), in_tag))
+                found.extend((match.start(), child, in_tag))
+                count += 1
                 removed += match.end() - match.start()
-                least = match.end() - removed + 2 * len(_XML_JOIN) * len(found)
+                least = match.end() - removed + 2 * len(_XML_JOIN) * count
                 if least > _MAX_XML_ENTITY_GROWTH:
                     raise XmlEntityLimit("xml entity expansion exceeds 1MB")
             self._references[name] = found
+            self._own[name] = len(self.values[name]) - removed + 2 * len(_XML_JOIN) * count
         return found
+
+    def _each(self, name: bytes) -> Iterator[tuple[int, int, bytes, bool]]:
+        """Each reference in an entity's text: where it starts and ends, the entity it names,
+        and whether it stands in a tag."""
+        found = self.references(name)
+        for index in range(0, len(found), 3):
+            at = found[index]
+            child = self._names[found[index + 1]]
+            yield at, at + len(child) + 2, child, bool(found[index + 2])
 
     def reach(self, name: bytes) -> None:
         """Count ``name`` and every entity its text leads to among the entities the part
-        uses. Past 64 the part is not read."""
+        uses. Past 64 the part is not read.
+
+        Wherever ``name`` is expanded, each entity it leads to is expanded at least once
+        inside it, and adds its own text there. Once the entities found so far add more than
+        the growth limit, ``name`` cannot be expanded, so the walk stops before it lists the
+        references of any more: a part that names 64 entities of half a million references
+        each held them all before its size was counted. Nothing found is counted as reached
+        until the walk ends, so a later walk that meets them walks on past them."""
+        seen: set[bytes] = set()
+        own = 0
         waiting = [name]
         while waiting:
             current = waiting.pop()
-            if current in self.reached:
+            if current in self.reached or current in seen:
                 continue
-            self.reached.add(current)
-            if len(self.reached) > _MAX_XML_ENTITIES:
+            seen.add(current)
+            if len(self.reached) + len(seen) > _MAX_XML_ENTITIES:
                 raise XmlEntityLimit("xml entities exceed 64")
-            waiting.extend({child for _, _, child, _ in self.references(current)})
+            found = self.references(current)
+            own += self._own[current]
+            if own > _MAX_XML_ENTITY_GROWTH:
+                raise XmlEntityLimit("xml entity expansion exceeds 1MB")
+            waiting.extend({self._names[child] for child in found[1::3]})
+        self.reached |= seen
 
     def size(self, name: bytes) -> tuple[int, int, int] | None:
         """The length of an entity's text once every entity it names is expanded, each
@@ -3131,7 +3193,7 @@ class _XmlEntities:
         quotes = text.count(b'"') + text.count(b"'")
         opens = text.count(b"<")
         result: tuple[int, int, int] | None = None
-        for at, after, child, in_tag in self.references(name):
+        for at, after, child, in_tag in self._each(name):
             inner = self.size(child)
             if inner is None:
                 break
@@ -3159,7 +3221,7 @@ class _XmlEntities:
         source = self.values[name]
         output = bytearray()
         position = 0
-        for at, after, child, in_tag in self.references(name):
+        for at, after, child, in_tag in self._each(name):
             inner = _XML_JOIN + self.text(child) + _XML_JOIN
             output += source[position:at]
             output += _xml_attribute_text(inner) if in_tag else inner
@@ -3543,7 +3605,7 @@ def _namespace(value: bytes) -> bytes:
     """
     if b"&" not in value and _XML_JOIN not in value:
         return value
-    return html.unescape(value.replace(_XML_JOIN, b"").decode("utf-8", "replace")).encode("utf-8")
+    return unescape_html(value.replace(_XML_JOIN, b"").decode("utf-8", "replace")).encode("utf-8")
 
 
 def _xmlns_defaults(data: bytes, budget: Budget | None = None) -> dict[bytes, dict[bytes, bytes]]:
@@ -3984,7 +4046,7 @@ def _joined_runs(data: bytes, budget: Budget) -> tuple[list[str], int]:
             # A run that markup had split is two runs' worth: not contiguous in the raw bytes.
             text, joined = xml_text(text)
             runs += 2 if joined else 1
-            piece = html.unescape(text.decode("utf-8", errors="replace"))
+            piece = unescape_html(text.decode("utf-8", errors="replace"), budget)
             start = match.start()
             before = (
                 data[match.end() - 2] == _END_OF_TEXT_NAME
@@ -4616,7 +4678,7 @@ def ooxml_header_texts(name: str, data: bytes, budget: Budget) -> list[str]:
                 continue
             sections: dict[str, list[str]] = {"c": [], "l": [], "r": []}
             current = sections["c"]
-            source = html.unescape(value.decode("utf-8", "replace"))
+            source = unescape_html(value.decode("utf-8", "replace"), budget)
             position = 0
             for code in _HEADER_CODE.finditer(source):
                 current.append(source[position : code.start()])
@@ -4655,7 +4717,7 @@ def _split_values(data: bytes, budget: Budget) -> tuple[list[str], bool]:
         if split:
             if len(pieces) >= MAX_TEXT_PIECES:
                 raise ContentLimit("text pieces exceed 100000")
-            pieces.append(html.unescape(text.decode("utf-8", "replace")))
+            pieces.append(unescape_html(text.decode("utf-8", "replace"), budget))
     return pieces, False
 
 
@@ -4858,7 +4920,7 @@ def _hidden_pieces(
                     continue
             if phonetic or change or (match.group(1) or b"") not in text_prefixes:
                 continue
-            piece = html.unescape(xml_text(text)[0].decode("utf-8", errors="replace"))
+            piece = unescape_html(xml_text(text)[0].decode("utf-8", errors="replace"), budget)
             run = runs[-1] if runs else _Run()
             hidden = (
                 part_hidden
@@ -5019,7 +5081,7 @@ def _ooxml_pieces(
     def piece(kept: Iterable[bytes]) -> None:
         if len(cells) >= MAX_TEXT_PIECES:
             raise ContentLimit("text pieces exceed 100000")
-        cells.append("".join(html.unescape(run.decode("utf-8", "replace")) for run in kept))
+        cells.append("".join(unescape_html(run.decode("utf-8", "replace"), budget) for run in kept))
 
     for count, match in enumerate(_CELL_TOKEN.finditer(data)):
         if count % 4096 == 0:
@@ -5546,7 +5608,7 @@ def _html_blocks(text: str, budget: Budget, *, whatwg: bool) -> Iterator[str]:
                 if tag == "pre":
                     pre = max(0, pre + (-1 if match.group(1) else 1))
             continue
-        piece = html.unescape(lexeme)
+        piece = unescape_html(lexeme, budget)
         if not pre:
             piece = _HTML_SPACE.sub(" ", piece)
         if piece.strip():
@@ -5799,7 +5861,7 @@ def _xml_nodes(plain: bytes, budget: Budget) -> Iterator[tuple[str, bool]]:
         node, joined = xml_text(plain[previous : match.start()])
         previous = match.end()
         if node.strip():
-            yield html.unescape(node.decode("utf-8", "replace")), joined
+            yield unescape_html(node.decode("utf-8", "replace"), budget), joined
 
 
 def _feed_html_type(kind: str, namespace: bytes, name: bytes, attributes: bytes) -> bytes:
@@ -5835,7 +5897,7 @@ def _feed_pieces(plain: bytes, kind: str, budget: Budget) -> Iterator[str]:
         if previous < tag.start():
             node, joined = xml_text(plain[previous : tag.start()])
             if (joined or (html_type == b"html" and b"&" in node)) and node.strip():
-                decoded = html.unescape(node.decode("utf-8", "replace"))
+                decoded = unescape_html(node.decode("utf-8", "replace"), budget)
                 if joined:
                     yield decoded
                 if html_type == b"html" and _ESCAPED_MARKUP.search(decoded):
