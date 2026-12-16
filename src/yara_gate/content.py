@@ -2150,17 +2150,19 @@ def text_views(
         # Inspect hidden formatting without modifying the original or interpreting it as authority.
         # Each distinct character is looked up once and the text is rewritten in one translate
         # pass: a check per character cost 0.66 s on 4 MiB of Cyrillic, close to the CI ceiling.
+        distinct = set(unescaped)
+        budget.check()
         dropped = {
             ord(char): None
-            for char in set(unescaped)
+            for char in distinct
             if unicodedata.category(char) == "Cf" or 0xFE00 <= ord(char) <= 0xFE0F
         }
-        normalized = unescaped.translate(dropped) if dropped else unescaped
+        normalized = _translated(unescaped, dropped, budget) if dropped else unescaped
         if normalized != unescaped:
             yield "format-controls-removed", _derived(normalized, budget)
     # A reader sees "Ign\u043ere", fullwidth letters, "1gn0r3", or "i g n o r e" as the word; the
     # lexical rules do not. Fold those spellings into one more labeled view of the same bytes.
-    folded = folded_text(unescaped)
+    folded = folded_text(unescaped, budget)
     if folded != unescaped and folded != normalized:
         yield "text-folded", _derived(folded, budget)
     source = folded if folded != unescaped else unescaped
@@ -2687,7 +2689,7 @@ def _with_folded(view: str, text: str, budget: Budget) -> Iterator[tuple[str, by
     for look-alikes. Folding once more is one step deeper, not a recursion.
     """
     yield view, _derived(text, budget)
-    folded = folded_text(text)
+    folded = folded_text(text, budget)
     if folded != text:
         budget.check()
         yield view + FOLDED_SUFFIX, _derived(folded, budget)
@@ -2711,7 +2713,51 @@ _TERMINAL_STRING = re.compile(
 )
 
 
-def _terminal_strings(text: str) -> str:
+# How many matches a folding callback handles between two looks at the deadline.
+_FOLD_CHECK_EVERY = 4096
+
+
+def _checked(
+    fold: Callable[[re.Match[str]], str], budget: Budget | None
+) -> Callable[[re.Match[str]], str]:
+    """``fold``, looking at the deadline once every ``_FOLD_CHECK_EVERY`` matches.
+
+    One substitution over 100 MiB of Cyrillic words calls its callback millions of times and
+    ran 36 s without a check; the result is the same, only the deadline is read in between.
+    """
+    if budget is None:
+        return fold
+    count = 0
+
+    def each(match: re.Match[str]) -> str:
+        nonlocal count
+        count += 1
+        if count % _FOLD_CHECK_EVERY == 0:
+            budget.check()
+        return fold(match)
+
+    return each
+
+
+# Characters ``str.translate`` maps between two looks at the deadline. A table that is a dict
+# costs a lookup per character: 4.5 s for 52 million Cyrillic characters.
+_TRANSLATE_PIECE = 1 << 20
+
+
+def _translated(text: str, table: dict[int, Any], budget: Budget | None) -> str:
+    """``text.translate(table)``, a piece at a time with the deadline checked between pieces.
+
+    Translation maps each character on its own, so the pieces join to the same string."""
+    if budget is None or len(text) <= _TRANSLATE_PIECE:
+        return text.translate(table)
+    pieces = []
+    for start in range(0, len(text), _TRANSLATE_PIECE):
+        budget.check()
+        pieces.append(text[start : start + _TRANSLATE_PIECE].translate(table))
+    return "".join(pieces)
+
+
+def _terminal_strings(text: str, budget: Budget | None = None) -> str:
     """``text`` with each terminated terminal string removed and its payload moved after it."""
     payloads: list[str] = []
 
@@ -2721,12 +2767,12 @@ def _terminal_strings(text: str) -> str:
             payloads.append(payload)
         return ""
 
-    joined = _TERMINAL_STRING.sub(remove, text)
+    joined = _TERMINAL_STRING.sub(_checked(remove, budget), text)
     # A blank line, so no phrase reaches across from the text into a payload or between two.
     return "\n\n".join([joined, *payloads]) if payloads else joined
 
 
-def folded_text(text: str) -> str:
+def folded_text(text: str, budget: Budget | None = None) -> str:
     """Return ``text`` with look-alike spellings folded to plain letters, for a derived view.
 
     Terminal control sequences removed whole (``ESC [ 1 m``), terminal strings (OSC, DCS,
@@ -2740,13 +2786,14 @@ def folded_text(text: str) -> str:
     (``previ-`` then ``ous``),
     letters spaced one apart rejoined, and digit or symbol stand-ins folded inside tokens that
     mix them with letters. Native scripts and ordinary numbers are preserved. The result is a
-    view; the original bytes are scanned unchanged.
+    view; the original bytes are scanned unchanged. With ``budget``, the deadline is checked
+    while the folding callbacks run.
     """
     if not text.strip(" \t\r\n"):
         return text
     if "\x1b" in text or "\x9b" in text:
         if "\x1b" in text:
-            text = _terminal_strings(text)
+            text = _terminal_strings(text, budget)
         text = _ANSI.sub("", text)
     folded = unicodedata.normalize("NFKC", text)
     if folded.isascii():
@@ -2755,15 +2802,19 @@ def folded_text(text: str) -> str:
         if _ASCII_CONTROL.search(folded) is not None:
             folded = folded.translate(_ASCII_CONTROL_DELETE)
     else:
-        folded = folded.translate(FOLD_DELETE)
-        folded = folded.translate(_SMALL_CAPS)
+        folded = _translated(folded, FOLD_DELETE, budget)
+        folded = _translated(folded, _SMALL_CAPS, budget)
     if not folded.isascii():
-        folded = _NON_ASCII_WORD.sub(_fold_confusables, folded)
+        folded = _NON_ASCII_WORD.sub(_checked(_fold_confusables, budget), folded)
     if "-" in folded:
         # A word hyphenated at a line end (previ-, ous) reads as one word.
         folded = _HYPHEN_WRAP.sub("", folded)
-    folded = _SPACED.sub(lambda match: _SPACERS.sub("", match.group()), folded)
-    return _LEET_TOKEN.sub(_fold_leet, folded)
+    folded = _SPACED.sub(_checked(_unspaced, budget), folded)
+    return _LEET_TOKEN.sub(_checked(_fold_leet, budget), folded)
+
+
+def _unspaced(match: re.Match[str]) -> str:
+    return _SPACERS.sub("", match.group())
 
 
 def _fold_confusables(match: re.Match[str]) -> str:

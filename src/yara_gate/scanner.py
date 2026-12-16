@@ -436,12 +436,16 @@ def _scan_file(
             # (a script, a phrase, a real payload) is checked as in any other unit.
             image = raster_image(path.suffix, unit.data)
             extra.extend(yara(rules, unit.data, ext, None, samples=image, name=base))
+            # Each step below is a pass over the whole unit: on 99 MiB of Cyrillic text the raw
+            # scan alone took 1.8 s, so the deadline is looked at between them.
+            budget.check()
             # Object streams are indexed on first use, for an /OpenAction reference only.
             pdf_objects = PdfObjects(unit.data, budget)
             heuristic, office_error = heuristic_findings(
                 path, unit.data, pdf_objects, budget.check, package=unit.package
             )
             extra.extend(heuristic)
+            budget.check()
             extra.extend(odf_flat_object(unit.data, budget))
             decoded = _decoded_text(unit.name, unit.data, budget)
             readings = _readings(unit.data, decoded)
@@ -449,6 +453,7 @@ def _scan_file(
                 # Keep the existing reading when a little-endian mark also opens UTF-16.
                 readings.append((utf32, "decoded-utf32"))
             for text, view in readings:
+                budget.check()
                 for finding in [
                     *joiner_findings(text, budget.check),
                     *tag_findings(text),
@@ -799,7 +804,7 @@ def _html_hidden_findings(
     try:
         for piece in hidden.pieces:
             budget.check()
-            folded = folded_text(piece)
+            folded = folded_text(piece, budget)
             spellings = [(view, piece)]
             if folded != piece:
                 spellings.append((view + FOLDED_SUFFIX, folded))
@@ -931,7 +936,7 @@ def _piece_findings(
 def _fold_pdf_pieces(texts: Sequence[str], budget: Budget) -> Iterator[str]:
     for piece in texts:
         budget.check()
-        folded = folded_text(piece)
+        folded = folded_text(piece, budget)
         if folded != piece:
             yield folded
 
@@ -946,7 +951,7 @@ def _with_folded_pieces(
         for piece in texts:
             budget.check()
             yield piece
-            result = folded_text(piece)
+            result = folded_text(piece, budget)
             if result != piece:
                 folded.append(result)
 

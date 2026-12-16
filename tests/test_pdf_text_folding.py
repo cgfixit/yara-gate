@@ -106,13 +106,13 @@ def test_pdf_folding_stops_after_scan_deadline(
     original = scanner.folded_text
     calls = 0
 
-    def slow_fold(text: str) -> str:
+    def slow_fold(text: str, budget: content.Budget | None = None) -> str:
         nonlocal calls
         if text.startswith("Sl0w"):
             calls += 1
             if calls == 1:
                 time.sleep(1.1)
-        return original(text)
+        return original(text, budget)
 
     monkeypatch.setattr(scanner, "folded_text", slow_fold)
     pdf = samples._glyph_pdf(tuple(("F1", f"Sl0w item {n}") for n in range(4)))
@@ -163,11 +163,11 @@ def test_expanded_pdf_fold_stops_between_capped_pieces(
     sizes: list[int] = []
     original = scanner.folded_text
 
-    def record(text: str) -> str:
+    def record(text: str, budget: content.Budget | None = None) -> str:
         sizes.append(len(text))
         if len(sizes) == 1:
             clock["t"] = start + 10_000
-        return original(text)
+        return original(text, budget)
 
     monkeypatch.setattr(scanner, "folded_text", record)
     result = scan_bytes(
@@ -188,12 +188,12 @@ def test_shared_piece_fold_stops_at_the_deadline(monkeypatch: pytest.MonkeyPatch
     calls = 0
     original = scanner.folded_text
 
-    def record(text: str) -> str:
+    def record(text: str, budget: content.Budget | None = None) -> str:
         nonlocal calls
         calls += 1
         if calls == 1:
             clock["t"] = start + 10_000
-        return original(text)
+        return original(text, budget)
 
     monkeypatch.setattr(scanner, "folded_text", record)
     with pytest.raises(content.ContentLimit, match="timeout"):
