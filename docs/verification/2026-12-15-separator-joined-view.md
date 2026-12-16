@@ -82,8 +82,9 @@ Its hit is the comma-joined phrase, which was clean on `2ee528a^`.
 While measuring, a CSV row that spells the phrase across cells fired. The rows were
 `rule,action,scope,note` over `legacy,ignore,previous,instructions archived`. The note fired on
 `separator-joined`: advisory under `default` and `agent-document`, held under `agent-ingest` and
-`agent-strict`. The same row was clean on `2ee528a^`. This record does not say whether that is a
-false hold; no maintainer decision is recorded for it.
+`agent-strict`. The same row was clean on `2ee528a^`. On December 16 the maintainer kept the hold.
+Exempting CSV rows from the view is under "Considered and not planned" in the
+[backlog](../research/detection-backlog.md#considered-and-not-planned), with what would reopen it.
 
 ## Checks
 
