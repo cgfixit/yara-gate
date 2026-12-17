@@ -27,7 +27,7 @@ The [project README](../../README.md) describes installation and use; [AGENTS.md
 - [`odftext.py`](odftext.py) joins OpenDocument paragraphs across spans and other inline markup into the `odf-text` view, in each reading LibreOffice and pandoc give of an element they treat differently; `plain_xml` in [`content.py`](content.py) first hands it, and the Office readers, the part as an XML parser would.
 - [`rtftext.py`](rtftext.py) reads bounded RTF text through formatting, codepages, and hex or Unicode escapes, one piece per paragraph, cell, or story.
 - [`organizer.py`](organizer.py) reads the folded text properties of calendar events and contact cards.
-- [`webjson.py`](webjson.py) reads the formatted article text in JSON Feed, oEmbed, and ActivityStreams responses.
+- [`webjson.py`](webjson.py) reads formatted article text in JSON Feed, oEmbed and ActivityStreams responses. It also reads [web tool fields](../../docs/rules.md#web-tool-fields) separately in supported search and passage captures.
 - [`finding_display.js`](finding_display.js) holds the derived-view labels and finding categories both demos show; `demo.py` embeds it and `scripts/build_pages.py` adds it to the Pages script.
 - [`htmlhidden.py`](htmlhidden.py) reads the HTML text a browser does not show (comments, `data-*` values, and elements hidden by one exact inline declaration), without rendering; it follows the HTML parser's tree and claims nothing that depends on layout or on a stylesheet.
 - [`py.typed`](py.typed) marks the package as providing type information.

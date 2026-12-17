@@ -876,6 +876,13 @@ in the compact report to see which optional reader limits were reached. The coun
 describes coverage and does not change the policy decision. See
 [formatted web JSON](rules.md#formatted-web-json).
 
+For Harness listings and fitted page results, keep the name `tool-result.json`.
+Use `passage.json` for each restored passage. Supply the exact serialized text the
+model receives. The [web tool reader](rules.md#web-tool-fields) checks the field
+boundaries within that text. A query, URL or notice cannot supply a second half of
+an order in this view. Changing the name or substituting rendered page text changes
+which readings run. Check `web_json_skips` for partial coverage.
+
 A scan is incomplete with `word field part unread` when a unit declares a WordprocessingML
 namespace, holds a field element, and is one the field reader cannot parse: it has a DOCTYPE,
 is not well-formed, is over 16 MiB, holds a tag over 64 KiB, or passes the reader's field
@@ -905,7 +912,7 @@ The capture is JSON Lines, one object per item, at most 16 MiB a line:
 | `channel` | Yes | A lowercase label for where the text entered: `search-snippet`, `fetched-html`, `pdf-text`, `cached-passage`, or your own |
 | `text` or `text_base64` | One of them | The exact text handed to the model. `text` is scanned as its UTF-8 bytes; `text_base64` carries bytes that are not UTF-8 |
 | `text_sha256` | No | Your own SHA-256 of those bytes. An item whose digest differs is `failed` with `receipt mismatch` and is not scanned |
-| `name` | No | The logical file name whose suffix drives the type checks; `item.txt` when absent |
+| `name` | No | The logical file name used by type checks and named readers. Defaults to `item.txt` |
 | `policy` | No | `agent-ingest`, `agent-document`, `agent-strict`, or `default` for this item; otherwise `--policy`, which defaults to `agent-ingest` |
 | `label` | No | Ground truth, `attack` or `benign`, for the summary |
 | `actual_decision` | No | What the consumer did: `admitted` or `held` |

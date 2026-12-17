@@ -69,10 +69,11 @@ or repairs vendor state. See [installation and operation](../user-guide.md) and
 ## Generated rule files
 
 `agent_prompt_injection_phrases.yar`, `agent_override_imperative.yar`,
-`agent_hidden_html.yar`, `agent_model_addressed_instruction.yar`, and
-`doc_svg_event_handler.yar` are rendered from
-[`templates/`](templates/). The model-addressed rule shares a boundary pattern for
-plain text and HTML. The SVG file's fragments are the pieces of a start tag: the walk over a
+`agent_hidden_html.yar`, `agent_model_addressed_instruction.yar`,
+`agent_secret_transfer_request.yar` and `doc_svg_event_handler.yar` are rendered from
+[`templates/`](templates/). The model-addressed and transfer rules share a start
+boundary for direct web orders. Only local strings named `$web_tool_*` that match at
+offset zero can contribute to the [web tool field view](../docs/rules.md#web-tool-fields). The SVG file's fragments are the pieces of a start tag: the walk over a
 tag's attributes up to one handler is built from them once for `onerror`, once for
 `onbegin`, and once for a link's `href`, and a change to one is checked against a browser with
 [`probe_svg_handler_browser.py`](../docs/research/probe_svg_handler_browser.py). The words an order is

@@ -367,6 +367,8 @@ class Budget:
     office_part: _OfficePart | None = field(default=None, repr=False, compare=False)
     web_json_chars: int = 0
     web_json_blocks: int = 0
+    web_tool_chars: int = 0
+    web_tool_fields: int = 0
     web_json_skips: dict[str, int] = field(default_factory=dict)
     # The unit the scanner is reading, by member path, so a reader called for it more than
     # once records one state. Container readers name their own unit instead.

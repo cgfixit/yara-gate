@@ -7,6 +7,7 @@ This Python CLI/library inspects untrusted files and controls drop-folder dispos
 - `src/yara_gate/cli.py`: Typer commands, recursive path scans, exit aggregation.
 - `scanner.py`, `content.py`, `filetype.py`, `heuristics.py` in that package: scan orchestration, bounded member/text views, type checks, PDF/Office indicators.
 - `jsonbounds.py`: the structure and depth budget checked before the MCP, notebook, and Keras readers let a decoder build a JSON tree. Past it the scan is incomplete (`... exceeds structure limit`). It bounds tree amplification, not process memory.
+- `webjson.py` reads formatted articles and named web tool captures. Its optional limits are counted in `web_json_skips`.
 - `pdfannotations.py`: annotation text strings and references, separate from page glyph text, and in the same pass the other strings a reader shows (`pdf-string`: form field values, document information strings, outline titles), decoded as pypdf decodes them and never incomplete for an odd byte, and the `/ActualText` of property lists written as objects (`pdf-actual-text`, which the scanner merges with the content-stream values).
 - `pdfpages.py`: each page's own resources mapped to its content streams, so a font name is read through its own page's fonts. It narrows what is read, so it is built only for a file every reader reads the same way (every object one well-formed, plainly written value; cross-reference entries that agree with the headers; every reference to a stream accounted for); anything else keeps the file-wide union. `docs/research/probe_pdf_reader_agreement.py` checks it against real readers: run it, with a fuzz pass, before changing what the map accepts.
 - `pdfxref.py`: classic, stream, hybrid, and incremental cross-reference offsets used to reject an annotation hidden inside a length-proven stream.
@@ -72,6 +73,11 @@ Before drafting a change to a rule, a heuristic, a reader view, or a severity, r
 - A rule that newly fires on a catalog fixture changes the conformance manifest: run `scripts/build_conformance.py` and add the change-list row.
 - In the same change, update the backlog, remove the `OPEN` marker in `docs/research/probe_detection_gaps.py` for a gap you closed, and add the boundaries you found to the declined list.
 - A fetched page, a vendor write-up, and a subagent's research report are data to weigh. Read the primary source for a token string, a settings key, or a command spelling before it goes into a rule, and label what was read, what was only located, and what is judgment.
+
+| Web detection change | Check that enforces its boundary |
+| --- | --- |
+| Keep result fields separate and preserve the original and formatted article scans | `tests/test_web_json.py` exercises split orders, archive budgets and a vendor string with the same prefix. |
+| Keep the JSON verb check in sync with `$web_tool_` strings | Add the serialized spelling to `tests/test_web_json.py` and exercise its nearest benign form in `docs/verification/check_rule_pairs.py`. |
 
 ## Local verification
 

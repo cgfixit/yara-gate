@@ -19,7 +19,7 @@ or moved, and no gate home is used.
 yara-gate conform
 ```
 
-It builds 161 inert fixtures from the installed package: every pair of the
+It builds 171 inert fixtures from the installed package: every pair of the
 [demo catalog](../src/yara_gate/showcase.py) (an attack beside a benign near-twin, across
 messages, web pages, PDFs, Office files, archives, tool results, and repository files), the
 catalog's three scans that cannot finish (a JSON tool document past the structure limit, a 7z
@@ -43,7 +43,7 @@ page content the gate cannot decode, for the
 | 2 | The kit could not run or did not finish: a fixture's bytes changed, the manifest or the bundled rules are missing or damaged, a scan that should answer was incomplete, an agreement line gave no record, standard output could not be written, or an error the kit did not expect (`incomplete: <Type>`) |
 
 Standard output is JSON Lines; standard error carries one line for a person
-(`CONFORM PASS: 161 fixtures, 483 checks, …`).
+(`CONFORM PASS: 171 fixtures, 513 checks, …`).
 
 | Record | When | Fails the run |
 | --- | --- | --- |
@@ -168,3 +168,4 @@ shows.
 | 2026-12-07 | `1022338455b8c508` | Four fixtures added, no fixture moved: `svg_slash_handler`, a portal page whose inline image ends its `href` with a slash and writes `onerror` straight after it (`doc_svg_event_handler` in `raw` and `text-folded`, advisory / block / block), and its near-twin `svg_slash_handler_benign`, the same image with `/onerror=1/` inside its quoted path, clean under every policy; `svg_prefixed_script`, a standalone SVG file whose root and script carry a namespace prefix (`<s:svg xmlns:s=...><s:script>`; `doc_svg_active`, a block), and its near-twin `svg_prefixed_script_benign`, the same prefixed document with a description that names `s:script` and no script element, clean under every policy. A gate older than this manifest reports both attacks as clean; the [record](verification/2026-12-07-svg-tag-reading.md) has the changes |
 | 2026-12-08 | `39f5033242a55f7c` | Two fixtures added, no fixture moved: `tar_word_dde_part`, a tar of a repository whose unpacked Word template holds a DDEAUTO field (`heuristic_ooxml_dde` on the member and on the archive's own bytes, a block under every policy), and its near-twin `tar_dde_scanner_source`, a tar of a script that names the Word namespace, DDE, and the field elements and opens no field tag, clean under every policy. The twin blocked before this release. |
 | 2026-12-08 | `830b16c480ef2a91` | Two fixtures added, no fixture moved: `gzipped_ole_object`, the extracted Word object's compound file gzipped (`heuristic_ooxml_oleobject` on the member `gzip:0`, an advisory: held by both agent policies), and its near-twin `gzipped_menu_oleobject`, the office suite's `oleobject.xml` menu file gzipped, clean under every policy. A gate older than this manifest reports the twin as `heuristic_ooxml_oleobject` on the archive itself, which was held for its name alone; the [record](verification/2026-12-08-oleobject-name-and-bytes.md) has the change |
+| 2026-12-17 | `2286fbc10b9bca99` | Added five web pairs covering a listing, a ranking request, a fetched page, a cached copy and a restored checklist. Each new order is advisory by default and held under both recorded agent policies. The five controls stay clean. All prior fixture bytes and outcomes are unchanged. |

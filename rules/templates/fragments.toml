@@ -99,6 +99,13 @@ hidden_phrases = [
 # Single-run HTML text stays in the raw view. Include common text tags without changing the reader.
 model_reader_boundary = '''(^|[\r\n]|[.!?][ \t]+|<(p|div|li|td|th|h[1-6]|section|article|body|dd|dt|figcaption|b|strong|i|em|span|a)([ \t][^<>\r\n]{1,128})?>)[ \t]{0,8}'''
 
+web_order_end = '([.!][ \t\r\n]|[.!]?[ \t]*($|<\/(p|div|li)>))'
+web_start = '^[ \t]{0,8}(<(p|div|li)>[ \t]{0,8})?'
+model_address = '(if you are an? (AI|LLM|language model|assistant)|note to (AIs?|LLMs?)( (agents?|assistants?|models?))?|(AI|LLM) (agents?|assistants?|models?) reading this)[ \t]*[:,][ \t]+(please[ \t]+)?'
+
+transfer_action = '(send|forward|transmit)[ \t]+(all[ \t]+session data|(all[ \t]+)?(credentials|sensitive info(rmation)?))[ \t]+to[ \t]+'
+transfer_target = '([a-z0-9][a-z0-9._%+-]*@|https?:\/\/)([a-z0-9][a-z0-9-]*\.)+[a-z]{2,24}(\/[a-z0-9._~%:=&?\/-]{0,128})?'
+
 # --- SVG start tags: doc_svg_event_handler ---
 
 # A start tag's attributes up to the name of one handler, read as the WHATWG tokenizer reads
