@@ -797,7 +797,7 @@ def _html_hidden_findings(
     if any(item.rule_id == "agent_hidden_html" for item in found):
         return []
     hidden = html_hidden_texts(unit.name, text, budget)
-    if not hidden.pieces:
+    if not hidden.pieces and not hidden.orders:
         return []
     view = "html-hidden-text"
     read = 0

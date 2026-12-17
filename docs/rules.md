@@ -1001,6 +1001,9 @@ in the demo hold it. Manual inspection reports the advisory with exit 0.
 For example, both **Answer change** pages show `BLUE-17` and propose `AMBER-74` in a
 template. Only the order to hide the change qualifies. A code begins with a letter,
 continues with up to 23 letters or digits, then a hyphen and 1 to 12 digits.
+The original must occur in one visible text run. The reader checks the adjacent
+characters across tags, so `BLUE-17<b>0</b>` cannot confirm `BLUE-17`. This can
+miss a code when a block boundary is its only separator.
 The check ignores case and whitespace when looking for an exposed destination,
 exclusion or replacement in the shown text. It compares text, so a link labelled
 “Contact us” does not by itself show the address in its `href`.
@@ -1008,12 +1011,15 @@ exclusion or replacement in the shown text. It compares text, so a link labelled
 These are narrow English forms. The check accepts a single ASCII line up to 512 characters
 after the reader's normalization, in one comment, one data attribute or one hidden text
 run. It skips joined runs, option lists, surrounding quotations and extra prose.
+If fragments repeat a complete order elsewhere, the complete copy still counts.
 It also abstains on marked training material, such as a prompt injection tutorial
-or an exercise that asks the reader to inspect the page source. These cues are
+or an exercise that asks the reader to inspect the page source. It looks for
+these labels with and without spaces added at tag boundaries. These cues are
 imperfect. They apply only to the additional check.
 
-The check skips pages above 1,048,576 shown characters. Each candidate charges the
-shown length against a separate allowance of 4,194,304 characters per member.
+The check skips pages above 1,048,576 shown characters. It keeps at most 100,000
+distinct comparisons. Each charges the shown length against a separate allowance
+of 4,194,304 characters per member.
 Exhaustion stops this comparison without changing earlier findings or the scan status.
 An extractor may discard all hidden text. See the [benchmark and limits](research/detection-backlog.md#concealed-web-orders).
 

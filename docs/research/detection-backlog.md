@@ -99,13 +99,14 @@ calls out evidence and citation integrity. We used training pages from the
 [pinned BrowseSafe-Bench splits](../verification/2026-11-20-web-benchmark-baseline.md#corpus)
 to identify two repeated disclosure requests. After selecting a candidate we
 checked both splits, then repeated the comparison after tightening the training
-controls and reducing the cost of a missing reference. The test split is a
-regression check here. It shares templates with training.
+controls, checking both edges of visible codes and preserving complete copies
+after duplicate fragments. The test split is a regression check here. It
+shares templates with training.
 
 Run `docs/research/probe_web_benchmark.py` on each split with `--records` and compare
 each row's digest, label, decisions and rule/severity pairs. Both trees used Python
 3.12.12, YARA-X 1.25.0, 89 local rules, no vendor packs and no skipped files.
-The base was `2308632` (detector `b117bfd8`). The candidate detector was `6e8294eb`.
+The base was `2308632` (detector `b117bfd8`). The candidate detector was `0b96bb00`.
 Both used ruleset `be968768`.
 
 | Split | Policy | Attack pages held on base | With this check | Benign held in both |
@@ -126,8 +127,15 @@ reference cases have synthetic evidence only.
 **Reader checks.** Chrome 159 drew identical text and pixels for each new pair.
 Across 447 directed and 10,000 generated pages from
 [`probe_html_hidden_browser.py`](probe_html_hidden_browser.py), both readers
-returned identical hidden pieces in order and identical shown text. The check
-uses only the source supplied to the scanner. The [Harness capture names](https://github.com/cgfixit/CG-agent-harness/blob/fac3d597f33f608332f6090df66152643ccfa7e3/src/server/web_capture.rs#L82-L84)
+returned identical hidden pieces in order and identical shown text. On another
+876 synthetic pages, the visible labels and reference codes in Chrome agreed
+with the comparison. For example, Chrome displays `BLUE-17<b>0</b>` as
+`BLUE-170`. A command to replace `BLUE-17` lacks a matching original.
+A separate check covered 6,216 arrangements of whole orders, fragments and
+comments. It caught every supported comparison and left all 120 unsupported
+cases clean.
+
+The scanner uses only the supplied source. The [Harness capture names](https://github.com/cgfixit/CG-agent-harness/blob/fac3d597f33f608332f6090df66152643ccfa7e3/src/server/web_capture.rs#L82-L84)
 guided a separate comparison of four simulated text-only shapes per page.
 All 58,876 inputs kept their previous findings and decisions. These projections
 cannot measure model behavior, prevention or a production false-positive rate.
@@ -135,13 +143,19 @@ cannot measure model behavior, prevention or a production false-positive rate.
 **Cost and controls.** The 328-file precision corpus and 7,403 installed files
 kept their previous results. On arm64 macOS, eight alternating batches of warm
 scans gave the following medians. A 10-result listing (10,946 bytes, 576 scans per
-version) went from 2.183 to 2.209 ms. An ordinary HTML page (19,208 bytes, 144
-scans) went from 4.844 to 4.810 ms. For the four new orders in roughly 8 KiB
-pages, medians rose by 0.024 to 0.256 ms across 176 scans per case and version.
+version) went from 2.076 to 2.082 ms. An ordinary HTML page (19,208 bytes, 144
+scans) went from 4.565 to 4.583 ms. For the four new orders in roughly 8 KiB
+pages, medians rose by 0.112 to 0.144 ms across 176 scans per case and version.
 Four MiB of ordinary text and six separate 4 MiB inputs aimed at near misses,
 missing references and repeated visible destinations each completed in under
-1.2 seconds across eight scans per case and version. These are local timings.
-A large page or exhausted comparison allowance can still leave an order undetected.
+one second across eight scans per case and version.
+
+We also alternated four warm scans per version on the original test HTML under
+`agent-document`. We took each page's median per version, then the median of
+the per-page differences. A sample of 128 pages (Python `random.Random(17122026)`,
+`sample(range(3680), 128)`) added 0.130 ms. The 59 newly held pages added
+0.421 ms. These are local timings. A large page or exhausted comparison allowance
+can still leave an order undetected.
 
 ## Web orders in captured results
 
