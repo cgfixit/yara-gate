@@ -30,6 +30,7 @@ const { methodNames, methodsOf, unfoldedView, viewName } = (() => {
     'markdown-text': 'one Markdown paragraph with its inline markup removed',
     'icalendar-text': 'one unfolded plain-text field of a calendar event',
     'vcard-text': 'one unfolded plain-text field of a contact card',
+    'web-tool-field': 'the start of one search result or passage field in web tool JSON',
     'json-feed-html': 'one formatted paragraph in a JSON Feed item',
     'oembed-html': 'one formatted paragraph in a rich or video oEmbed response',
     'activitystreams-html': 'one formatted paragraph in an ActivityStreams article or note',

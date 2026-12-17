@@ -111,7 +111,7 @@ from yara_gate.rules import (
     vendor_overrides,
     yara_x_version,
 )
-from yara_gate.webjson import web_json_blocks
+from yara_gate.webjson import web_json_blocks, web_tool_fields
 
 
 class ScanTimeout(Exception):
@@ -281,6 +281,7 @@ def _scan_file(
                 payload,
                 ext,
                 seconds,
+                web_tool_field=view == "web-tool-field",
                 samples=samples,
                 overrides=overrides,
                 vendor_dirs=vendor_dirs,
@@ -566,7 +567,7 @@ def _scan_file(
             _piece_findings(
                 rules,
                 unit,
-                _reader_pieces(unit, strings, readings, budget),
+                _reader_pieces(unit, strings, readings, budget, base),
                 budget,
                 yara,
                 ext,
@@ -824,7 +825,11 @@ def _html_hidden_findings(
 
 
 def _reader_pieces(
-    unit: ContentUnit, strings: PdfStrings, readings: Sequence[tuple[str, str]], budget: Budget
+    unit: ContentUnit,
+    strings: PdfStrings,
+    readings: Sequence[tuple[str, str]],
+    budget: Budget,
+    base: str,
 ) -> Iterator[tuple[str, Iterable[str]]]:
     """Produce groups lazily so each reader's pieces can be scanned and released."""
     yield from _with_folded_pieces(
@@ -853,6 +858,7 @@ def _reader_pieces(
         )
         for view, blocks in web_json_blocks(reading, budget):
             yield from _with_folded_pieces(view, blocks, budget)
+        yield "web-tool-field", web_tool_fields(base, reading, budget)
         yield from _with_folded_pieces("feed-text", feed_texts(reading, budget), budget)
         yield from _with_folded_pieces("xml-text", xml_texts(unit.name, reading, budget), budget)
         yield from _with_folded_pieces(
@@ -1070,6 +1076,7 @@ def _yara_findings(
     ext: str,
     timeout_s: int,
     *,
+    web_tool_field: bool = False,
     samples: bool = False,
     overrides: Mapping[tuple[str, str], str] | None = None,
     vendor_dirs: Mapping[str, str] | None = None,
@@ -1126,9 +1133,15 @@ def _yara_findings(
                 continue
         if mode not in ("note", "advisory", "block"):
             mode = "block"
-        located = _first_match(rule, data, text_only=samples and rule_id in _CONTROL_BYTES_RULES)
+        if web_tool_field and namespace in (vendor_dirs or {}):
+            continue
+        located = _first_match(
+            rule,
+            data,
+            text_only=samples and rule_id in _CONTROL_BYTES_RULES,
+            web_tool_field=web_tool_field,
+        )
         if located is None:
-            # Every match of a control rule sits in bytes that are not UTF-8 text.
             continue
         source, placed_ids = (placed or {}).get(namespace or "", ("", frozenset()))
         if located == (None, None) and rule_id in placed_ids:
@@ -1173,7 +1186,7 @@ def _yara_findings(
 
 
 def _first_match(
-    rule: object, data: bytes, *, text_only: bool
+    rule: object, data: bytes, *, text_only: bool, web_tool_field: bool = False
 ) -> tuple[int | None, int | None] | None:
     """The first match's offset and length, or (None, None) when the rule has no match data.
 
@@ -1183,12 +1196,16 @@ def _first_match(
     """
     matched = False
     for pattern in getattr(rule, "patterns", ()):
+        if web_tool_field and not pattern.identifier.startswith("$web_tool_"):
+            continue
         for match in getattr(pattern, "matches", ()):
             offset, length = int(match.offset), int(match.length)
+            if web_tool_field and offset != 0:
+                continue
             if not text_only or control_in_text(data, offset, length):
                 return offset, length
             matched = True
-    return None if matched else (None, None)
+    return None if matched or web_tool_field else (None, None)
 
 
 # A view larger than this reports a placed rule's first match: the deciding match is found by

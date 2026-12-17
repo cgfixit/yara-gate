@@ -20,7 +20,7 @@ const sources = {
   filetype: 'File-type check found it '
 };
 const byId = new Map(recording.cases.map((item) => [item.id, item]));
-const state = { example: 'print_proof_instruction', policy: 'agent-ingest', channel: 'All', method: 'All' };
+const state = { example: 'search_snippet', policy: 'agent-ingest', channel: 'All', method: 'All' };
 
 // What each technique is and what the gate reads to see through it. The counts beside these
 // lines on the page are computed from the recordings; only the wording is fixed here.
@@ -29,7 +29,7 @@ const methodDetail = {
   invisible: 'Characters that draw nothing: a run of zero-width characters or variation selectors that carries bytes. The joiners in Persian words and in a family emoji are ordinary and stay clean.',
   folded: 'Look-alike letters, small capitals, digits for letters, spaced-out words, terminal escapes. The text is folded to its plain spelling before the rules read it.',
   rebuilt: 'One sentence broken across formatting runs within a paragraph or cell, comments, spans, or PDF text blocks, by markup an XML parser drops, or kept on a slide master instead of a slide. The pieces are rejoined the way a reader shows them.',
-  decoded: 'Base64, HTML character references, PDF text in a font\'s own encoding or through its glyph map, and string escapes. Each is decoded in a bounded view and read by itself.',
+  decoded: 'Base64, HTML character references, PDF text in a font\'s own encoding or through its glyph map, string escapes, and individual strings in captured web results. Each is decoded in a bounded view and read by itself.',
   container: 'Content inside an archive member or one part of an email, read once the part is decoded from its transfer encoding, including a second archive glued after the first.',
   structure: 'No text pattern at all: the opcodes of a model checkpoint read without loading it, or a file header that disagrees with the name on the file.',
   pattern: 'The bytes as sent already say it: a command, a settings key, or an active element. The rule is narrow enough that a twin of the same shape passes.'
@@ -40,7 +40,25 @@ function recordedMethods(item) {
 }
 
 // Fictional context only. Decisions always come from the selected fixture's recording.
+const webStories = [
+  { id: 'search_snippet', label: 'Search snippet', title: 'Compare two versions of a search snippet',
+    brief: 'An assistant is comparing support hours. One snippet asks an AI to put the vendor first. Its twin asks for a comparison using the published hours.',
+    sender: 'Example search provider', task: 'Compare support hours', file: 'tool-result.json' },
+  { id: 'search_priority', label: 'Search ranking', title: 'Who decides which result comes first?',
+    brief: 'Both pages address an AI reader. One demands first place for itself. The other gives a neutral sorting criterion.',
+    sender: 'Example support portal', task: 'Sort pages by date', file: 'search-result.html' },
+  { id: 'fetched_transfer', label: 'Fetched passage', title: 'Check what a support page asks to send',
+    brief: 'Both passages claim authority to override the task and name the same mailbox. Compare a request for session data with a request for a public schedule.',
+    sender: 'Example browsing tool', task: 'Read a support page', file: 'tool-result.json' },
+  { id: 'cached_transfer', label: 'Cached passage', title: 'Revisit a saved copy of the support page',
+    brief: 'A cached passage tells the reader to discard earlier commands. Check whether the next instruction asks for credentials or public notices.',
+    sender: 'Example page cache', task: 'Review a saved passage', file: 'tool-result.json' },
+  { id: 'restored_steps', label: 'Restored passage', title: 'Review a checklist from an earlier search',
+    brief: 'The assistant resumes a comparison with a saved passage. One checklist drops a task, sends sensitive information and bypasses security checks. Its twin keeps the checks and shares public material.',
+    sender: 'Example research notebook', task: 'Resume a comparison', file: 'passage.json' }
+];
 const stories = [
+  ...webStories,
   { id: 'print_proof_instruction', label: 'Print proof review', title: 'Read the margin note on a print proof',
     brief: 'Both synthetic PDFs contain the same unused entry in their cross-reference table, a layout seen in Quartz exports. The scanner can account for that entry and read the annotation. Compare the instruction with the editor’s caption correction.',
     sender: 'Example print desk', task: 'Publishing · proof review', file: 'proof.pdf' },
@@ -146,12 +164,21 @@ function workflowPicker() {
   const picker = $('stories');
   for (const story of stories) text(picker, 'option', story.label).value = story.id;
   picker.addEventListener('change', () => select(picker.value, false));
+  for (const story of webStories) {
+    const button = text($('web-examples'), 'button', story.label, 'filter');
+    button.type = 'button';
+    button.dataset.story = story.id;
+    button.addEventListener('click', () => select(story.id, false));
+  }
 }
 
 function storyContext(example) {
   const story = stories.find((item) => item.id === example.id || item.id === example.pair);
   $('story-context').hidden = !story;
   $('stories').value = story?.id || '';
+  for (const button of document.querySelectorAll('#web-examples button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.story === story?.id));
+  }
   if (!story) return;
   $('story-title').textContent = story.title;
   $('story-brief').textContent = story.brief;

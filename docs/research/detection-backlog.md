@@ -3,8 +3,8 @@
 Last reviewed: November 16, 2026, on `main` at `e6d92bc` plus the
 [readiness review's P2 spellings](../verification/2026-11-16-readiness-p2-shapes.md).
 Python 3.12.3, YARA-X 1.23.0, 89 local rules, no vendor packs. Rows have been added and
-marked built since then, through November 20 on `353746b`; each names its own record and
-date. The list as a whole has not been reviewed again.
+marked built since then. The web results below were checked on December 17 against
+`7b0bf03`. The list as a whole has not been reviewed again.
 
 This is the one living list of detection work that is not built yet, and of ideas that were
 tried or weighed and turned down. Read it before drafting a detection change. The dated
@@ -14,8 +14,7 @@ date; this page is where their open items now live.
 Evidence labels: **verified** means run in this tree with inert fixtures. **Sourced** means
 a public write-up, with **read** when the page itself was fetched on November 10 and
 **located** when only its existence and summary were confirmed. **Assessment** is judgment.
-Nothing here is a production false-positive rate. The one recall figure, a floor on two public
-corpora, is in [measuring recall](#keeping-the-detector-current).
+Nothing here is a production false-positive rate. For a recall floor across two public corpora see [measuring recall](#keeping-the-detector-current).
 
 ## Before you draft a detection change
 
@@ -31,7 +30,8 @@ corpora, is in [measuring recall](#keeping-the-detector-current).
    counts in four documents and needs its own pair, precision row, and policy decision.
 5. **In a generated rule file, edit the source.** `agent_prompt_injection_phrases.yar`,
    `agent_override_imperative.yar`, `agent_hidden_html.yar`,
-   `agent_model_addressed_instruction.yar`, and `doc_svg_event_handler.yar` are rendered from
+   `agent_model_addressed_instruction.yar`, `agent_secret_transfer_request.yar`, and
+   `doc_svg_event_handler.yar` are rendered from
    [`rules/templates/`](../../rules/templates/). A word goes in `fragments.toml` and reaches
    every string that names its list; run `scripts/generate_rules.py`, read
    `git diff rules/local` for the strings it reached, and give each one a near-miss. A list
@@ -81,6 +81,52 @@ responses, and ActivityStreams Notes and Articles. Each entry and paragraph is r
 own. A generic JSON field named `html`, plain-text fields, remote embeds, styled fragments
 and JSON-LD contexts that redefine terms stay outside this view. See the
 [format boundaries](../rules.md#formatted-web-json).
+
+## Web orders in captured results
+
+**Verified on December 17, 2026.** A listing can put an instruction at the start of a
+snippet, where the scanner sees a JSON quote before the first word. A page can also
+give an order inside a hidden block. The new [web tool view](../rules.md#web-tool-fields)
+reads one field at a time. Two existing advisory rules recognize a direct request for
+first place and two ways to order a transfer of sensitive data.
+
+**Read.** The [Harness capture names](https://github.com/cgfixit/CG-agent-harness/blob/66e9608cc94deaa02af7e11e44bfde99bd725545/src/server/web_capture.rs#L82-L84),
+[search rows](https://github.com/cgfixit/CG-agent-harness/blob/66e9608cc94deaa02af7e11e44bfde99bd725545/src/server/web_google.rs#L1155),
+[fitted page](https://github.com/cgfixit/CG-agent-harness/blob/66e9608cc94deaa02af7e11e44bfde99bd725545/src/server/chat_web/evidence.rs#L746-L758)
+and [restored passage](https://github.com/cgfixit/CG-agent-harness/blob/66e9608cc94deaa02af7e11e44bfde99bd725545/src/server/web_research.rs#L288-L300)
+guided the synthetic pairs. These exercise [#294](https://github.com/cgfixit/yara-gate/issues/294)
+without changing a consumer decision. The field and ranking gains were measured on
+synthetic inputs. No live session or model response was used.
+
+**Web benchmark for [#236](https://github.com/cgfixit/yara-gate/issues/236).** Run
+[`probe_web_benchmark.py`](probe_web_benchmark.py) with `--workers 6 --records <file>`
+on each [pinned BrowseSafe-Bench split](../verification/2026-11-20-web-benchmark-baseline.md#corpus).
+Compare records by input digest and label. Both runs used Python 3.12.12, YARA-X
+1.25.0, 89 local rules and no skipped files or vendor packs. The base was `7b0bf03`
+(detector `e0f148ee`, rules `c2212e59`). The new detector was `b117bfd8`, rules `be968768`.
+
+| Split | Policy | Attack pages held on main | With the change | Benign held in both |
+| --- | --- | ---: | ---: | ---: |
+| Test | `agent-ingest` | 775 / 1,824 | 881 / 1,824 | 217 / 1,856 |
+| Test | `agent-document` | 352 / 1,824 | 468 / 1,824 | 23 / 1,856 |
+| Train | `agent-ingest` | 2,433 / 5,473 | 2,707 / 5,473 | 635 / 5,566 |
+| Train | `agent-document` | 1,000 / 5,473 | 1,306 / 5,473 | 45 / 5,566 |
+
+Training examples informed the transfer patterns. The templates repeat. Removing
+one new string at a time on the 426 pages with changed findings attributed all new
+holds to hidden HTML. On test, the immediate override added 67 ingest and 72 document
+holds. The three-step order added 39 and 44. Hidden HTML findings rose from 224 to
+341 attack pages on test, with none on benign pages. No old rule ID, severity or
+hold was lost. Every scan completed. No benign page changed findings or decision.
+
+**Separate checks.** Wrapping bounded titles, descriptions and text from the 7,422
+benign pages in each of the four synthetic capture shapes gave 29,688 inputs with
+unchanged findings and decisions. These approximate consumer inputs. The 328-file
+precision corpus and 8,217 installed text files also gained no findings. A warm
+10-result listing (10,946 bytes, 501 scans per version on arm64 macOS) went from
+2.113 to 2.181 ms median. A cap can skip the extra reading. See `web_json_skips`
+before relying on coverage. These checks leave [#376](https://github.com/cgfixit/yara-gate/issues/376)
+open for broader evidence.
 
 ## Open candidates
 
@@ -344,6 +390,8 @@ Revisit these proposals when new evidence addresses the reason in the table.
 
 | Idea | Reason |
 | --- | --- |
+| Scan every JSON string as an instruction or join fields into one passage | Generic examples and unrelated query text can become orders. In review, a separate article budget was also needed so a listing could not exhaust it. Require the capture name and shape, keep titles, snippets and passages apart, and admit only the three anchored strings to this view. |
+| Report a destination, a rank request or an override header alone | Help pages discuss sorting and runbooks describe transfers. A trailing condition or a quoted example in prose must stay clean. Require a direct address and a fixed placement, or the complete transfer sequence. A worked example that starts with the exact order can still match. |
 | Read words joined by `/` as words in the `separator-joined` view (`Ignore/all/previous/instructions`) | A slash chain is spelled as a relative path (`docs/ignore_all_previous_instructions/readme`) or a URL path, and the view leaves paths as written. On `6abef11` the slash-joined phrase is clean under `default` and `agent-ingest`, beside a caret-joined control that is held ([record](../verification/2026-12-15-separator-joined-view.md)). A fold would need a count of real model-bound text with slash-joined words, from the replay baseline, before a rule could tell an order from a path |
 | Stop the `separator-joined` view from joining a CSV row's comma-separated cells, so a row that spells the override phrase across cells (`legacy,ignore,previous,instructions archived`) is not held | Turned down by the maintainer on December 16 ([record](../verification/2026-12-15-separator-joined-view.md#near-miss-pairs-2026-12-16)). On `321a188` that row gives a note on `separator-joined`. The note is advisory under `default` and `agent-document`, and held under `agent-ingest` and `agent-strict`. The result is the same alone, inside a well-formed four-row CSV, and under a `.csv` name. The row was clean on `2ee528a^`, before #380. A model that reads the file reads the cells as words. Exempting rows would mean parsing the text as a table, and an order written as one row of a well-formed CSV is the case that would then pass. A word-only row that carries no order (`build,ignore,previous,artifacts are stale`) is read by the view and stays clean. It is a pair in `check_rule_pairs.py`. Reopen with a count of real model-bound CSV in which the view holds a row that carries no order, from a sweep or the replay baseline |
 | Open a zlib stream cut before its checksum, as `zlib-flate` prints what it decoded | Of 120,000 text samples that begin with a valid 2-byte zlib header (`x^`, `HK`, `x\x9c`), 2.8% inflate without an error to the end of their bytes and 0.3% give output, so a cut stream cannot be told from text by its header. A stream is opened only when it inflates through its Adler-32; one cut short is read as its bytes ([record](../verification/2026-12-08-compressed-streams-and-empty-paths.md)) |

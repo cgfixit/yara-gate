@@ -277,8 +277,10 @@ intended policy. Apply the new result to the replacement bytes only.
 
 Run `yara-gate demo` for the local scan workbench backed by the real scanner.
 Without a checkout, the [public recorded demo](https://cgfixit.github.io/yara-gate/)
-replays saved results for 160 inert examples, each of 78 attacks beside a benign
-near-twin that scans clean; it scans nothing and accepts no content ([how it is built and published](docs/pages-demo.md)).
+replays saved results for 170 inert examples. It pairs 83 attacks with 83 benign
+controls and shows four scans that could not finish. Choose **Search snippet** to compare
+a request for first place with an ordinary comparison of support hours. The public page
+accepts no content. See [how it is built and published](docs/pages-demo.md).
 
 ```bash
 uv run yara-gate demo --port 8765 --rules ~/Projects/yara-gate/rules
@@ -295,9 +297,10 @@ Open the printed `http://127.0.0.1:8765/` URL. Stop the server with Control-C. T
    the paste limit is 64 KiB. Pastes use the name `paste.txt`. Use the CLI/library
    with the original type/name for files, model inputs, and larger content.
    The list holds the catalog the public demo records, grouped by intake channel:
-   78 attacks paired with benign twins, including ranking directives found in RSS, PDF form
+   83 attacks paired with benign twins. For the [web tool examples](docs/rules.md#web-tool-fields),
+   select a built-in sample to keep the capture's filename. The other pairs include RSS, PDF form
    tooltips and dropdown labels, and UTF-32 text. The catalog also has three scans that
-   cannot finish: a 7z archive the scanner cannot open, a tool document past the JSON
+   cannot finish, including a 7z archive the scanner cannot open, a tool document past the JSON
    depth budget, and a Word part the field reader cannot read (incomplete under every policy). Other pairs include a PDF line in a
    plain font beside another font's map, a workbook written with the Open XML SDK's
    `x:` prefix, and an email whose quoted-printable body sits past 8 KiB of relay

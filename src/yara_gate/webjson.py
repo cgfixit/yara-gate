@@ -1,4 +1,4 @@
-"""Formatted article text in JSON Feed, oEmbed and ActivityStreams web responses."""
+"""Formatted web articles and individual fields of serialized web tool results."""
 
 import json
 import re
@@ -123,3 +123,111 @@ def web_json_blocks(text: str, budget: Budget) -> Iterator[tuple[str, Iterator[s
     if not isinstance(document, dict) or (view := _format(document)) is None:
         return
     yield view, _blocks(document, view, budget)
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("ambiguous web tool field")
+    return obj
+
+
+def _source_title(row: dict[str, object]) -> str | None:
+    url = row.get("url")
+    title = row.get("title")
+    if isinstance(url, str) and url.startswith(("https://", "http://")) and isinstance(title, str):
+        return title
+    return None
+
+
+def _tool_text(name: str, document: dict[str, object]) -> Iterator[str]:
+    rows = document.get("results")
+    if name == "tool-result.json" and isinstance(rows, list):
+        if not (
+            isinstance(document.get("query"), str)
+            and isinstance(document.get("provider"), str)
+            and 1 <= len(rows) <= 10
+        ):
+            return
+        for row in rows:
+            if (
+                isinstance(row, dict)
+                and (title := _source_title(row)) is not None
+                and type(row.get("rank")) is int
+                and row["rank"] > 0
+                and isinstance(row.get("snippet"), str)
+            ):
+                yield title
+                yield row["snippet"]
+        return
+
+    text = document.get("text")
+    title = _source_title(document)
+    if title is None or not isinstance(text, str):
+        return
+    chars = document.get("source_chars")
+    source_id = document.get("id")
+    heading = document.get("heading")
+    if (
+        name == "tool-result.json"
+        and type(chars) is int
+        and chars >= 0
+        and isinstance(document.get("cache_reused"), bool)
+    ):
+        yield title
+        yield text
+    elif (
+        name == "passage.json"
+        and isinstance(source_id, str)
+        and re.fullmatch(r"S[1-9][0-9]*", source_id)
+        and isinstance(heading, str)
+    ):
+        yield title
+        yield heading
+        yield text
+
+
+def web_tool_fields(name: str, text: str, budget: Budget) -> Iterator[str]:
+    """Yield one unjoined title, snippet, heading or passage at a time from a Harness capture."""
+    if name not in ("tool-result.json", "passage.json") or not _ROOT.match(text):
+        return
+    if '"url"' not in text or '"title"' not in text:
+        return
+    if name == "passage.json":
+        if '"heading"' not in text or '"id"' not in text or '"text"' not in text:
+            return
+    elif not (
+        ('"results"' in text and '"provider"' in text and '"snippet"' in text and '"query"' in text)
+        or ('"cache_reused"' in text and '"source_chars"' in text and '"text"' in text)
+    ):
+        return
+    if len(text) > MAX_WEB_JSON_CHARS - budget.web_tool_chars:
+        _skipped(budget, "tool_character_limit")
+        return
+    lower = text.lower()
+    if not any(cue in lower for cue in (r"\u", r"\t", "rank ", "forward ", "transmit ", "send ")):
+        return
+    budget.web_tool_chars += len(text)
+    try:
+        check_json_structure(text, budget.check)
+        document = json.loads(
+            text.removeprefix("\ufeff"),
+            object_pairs_hook=_unique_object,
+            parse_constant=_reject_nonfinite,
+        )
+    except JsonLimit:
+        _skipped(budget, "tool_structure_limit")
+        return
+    except (ValueError, RecursionError):
+        return
+    if not isinstance(document, dict):
+        return
+    for value in _tool_text(name, document):
+        budget.check()
+        if not value or _SURROGATE.search(value):
+            continue
+        if budget.web_tool_fields >= MAX_WEB_BLOCKS:
+            _skipped(budget, "tool_field_limit")
+            return
+        budget.web_tool_fields += 1
+        yield value
