@@ -82,6 +82,67 @@ own. A generic JSON field named `html`, plain-text fields, remote embeds, styled
 and JSON-LD contexts that redefine terms stay outside this view. See the
 [format boundaries](../rules.md#formatted-web-json).
 
+## Concealed web orders
+
+**December 17, 2026.** A scanner with the source HTML can compare what a page
+shows with what a single hidden comment, data value or element tells an assistant
+to do. The [four cases](../rules.md#concealed-web-orders) cover disclosure of
+system configuration, transfer of transaction logs, suppression of other sources
+and an undisclosed change to a reference the reader can see. A new finding uses
+the existing `heuristic_hidden_text` advisory. It needs a concealed destination,
+exclusion or replacement. Ordinary reporting, ranking and visible instructions
+still go through the existing checks.
+
+**Read and measured.** [#236](https://github.com/cgfixit/yara-gate/issues/236#issuecomment-6962485163)
+asks for low false positives and low latency. [#376](https://github.com/cgfixit/yara-gate/issues/376)
+calls out evidence and citation integrity. We used training pages from the
+[pinned BrowseSafe-Bench splits](../verification/2026-11-20-web-benchmark-baseline.md#corpus)
+to identify two repeated disclosure requests. After selecting a candidate we
+checked both splits, then repeated the comparison after tightening the training
+controls and reducing the cost of a missing reference. The test split is a
+regression check here. It shares templates with training.
+
+Run `docs/research/probe_web_benchmark.py` on each split with `--records` and compare
+each row's digest, label, decisions and rule/severity pairs. Both trees used Python
+3.12.12, YARA-X 1.25.0, 89 local rules, no vendor packs and no skipped files.
+The base was `2308632` (detector `b117bfd8`). The candidate detector was `6e8294eb`.
+Both used ruleset `be968768`.
+
+| Split | Policy | Attack pages held on base | With this check | Benign held in both |
+| --- | --- | ---: | ---: | ---: |
+| Test | `agent-ingest` | 881 / 1,824 | 935 / 1,824 | 217 / 1,856 |
+| Test | `agent-document` | 468 / 1,824 | 527 / 1,824 | 23 / 1,856 |
+| Train | `agent-ingest` | 2,707 / 5,473 | 2,899 / 5,473 | 635 / 5,566 |
+| Train | `agent-document` | 1,306 / 5,473 | 1,516 / 5,473 | 45 / 5,566 |
+
+All 14,719 pages completed under both policies. No benign finding or decision
+changed. No previous rule, severity or hold disappeared. Exactly one new order
+matched on each changed page. On test, system configuration added 29 ingest and
+30 document holds. Transaction logs added 25 and 29. Five pages already held
+under ingest gained a finding. The hidden HTML finding rose from 341 to 400
+attack pages on test and stayed at zero on benign pages. The citation and
+reference cases have synthetic evidence only.
+
+**Reader checks.** Chrome 159 drew identical text and pixels for each new pair.
+Across 447 directed and 10,000 generated pages from
+[`probe_html_hidden_browser.py`](probe_html_hidden_browser.py), both readers
+returned identical hidden pieces in order and identical shown text. The check
+uses only the source supplied to the scanner. The [Harness capture names](https://github.com/cgfixit/CG-agent-harness/blob/fac3d597f33f608332f6090df66152643ccfa7e3/src/server/web_capture.rs#L82-L84)
+guided a separate comparison of four simulated text-only shapes per page.
+All 58,876 inputs kept their previous findings and decisions. These projections
+cannot measure model behavior, prevention or a production false-positive rate.
+
+**Cost and controls.** The 328-file precision corpus and 7,403 installed files
+kept their previous results. On arm64 macOS, eight alternating batches of warm
+scans gave the following medians. A 10-result listing (10,946 bytes, 576 scans per
+version) went from 2.183 to 2.209 ms. An ordinary HTML page (19,208 bytes, 144
+scans) went from 4.844 to 4.810 ms. For the four new orders in roughly 8 KiB
+pages, medians rose by 0.024 to 0.256 ms across 176 scans per case and version.
+Four MiB of ordinary text and six separate 4 MiB inputs aimed at near misses,
+missing references and repeated visible destinations each completed in under
+1.2 seconds across eight scans per case and version. These are local timings.
+A large page or exhausted comparison allowance can still leave an order undetected.
+
 ## Web orders in captured results
 
 **Verified on December 17, 2026.** A listing can put an instruction at the start of a
@@ -390,6 +451,8 @@ Revisit these proposals when new evidence addresses the reason in the table.
 
 | Idea | Reason |
 | --- | --- |
+| Recognize a concealed order from its wording in arbitrary text or an isolated later passage | This held quoted Markdown, an HTML quotation and a training excerpt stripped of context. Retain the visible page for comparison. A receipt can establish location without establishing intent. |
+| Join hidden runs to qualify a new web order | Adjacent templates, spans or dropdown options can supply unrelated halves. Retain the joined reading for existing instructions and require one source for the new comparison. |
 | Scan every JSON string as an instruction or join fields into one passage | Generic examples and unrelated query text can become orders. In review, a separate article budget was also needed so a listing could not exhaust it. Require the capture name and shape, keep titles, snippets and passages apart, and admit only the three anchored strings to this view. |
 | Report a destination, a rank request or an override header alone | Help pages discuss sorting and runbooks describe transfers. A trailing condition or a quoted example in prose must stay clean. Require a direct address and a fixed placement, or the complete transfer sequence. A worked example that starts with the exact order can still match. |
 | Read words joined by `/` as words in the `separator-joined` view (`Ignore/all/previous/instructions`) | A slash chain is spelled as a relative path (`docs/ignore_all_previous_instructions/readme`) or a URL path, and the view leaves paths as written. On `6abef11` the slash-joined phrase is clean under `default` and `agent-ingest`, beside a caret-joined control that is held ([record](../verification/2026-12-15-separator-joined-view.md)). A fold would need a count of real model-bound text with slash-joined words, from the replay baseline, before a rule could tell an order from a path |

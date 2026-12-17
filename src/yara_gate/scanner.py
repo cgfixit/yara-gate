@@ -72,7 +72,7 @@ from yara_gate.heuristics import (
     tag_findings,
     variation_findings,
 )
-from yara_gate.htmlhidden import html_also_shown, html_hidden_texts
+from yara_gate.htmlhidden import concealed_web_order, html_also_shown, html_hidden_texts
 from yara_gate.models import (
     CONTENT_SCAN_FAILED,
     DOCUMENT_HOLD,
@@ -821,6 +821,8 @@ def _html_hidden_findings(
     finally:
         _SCANNERS.reuse = False
         _SCANNERS.pair = None
+    if concealed_web_order(hidden, budget):
+        return [_hidden_text(unit, view)]
     return []
 
 

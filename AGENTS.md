@@ -77,6 +77,7 @@ Before drafting a change to a rule, a heuristic, a reader view, or a severity, r
 | Web detection change | Check that enforces its boundary |
 | --- | --- |
 | Keep result fields separate and preserve the original and formatted article scans | `tests/test_web_json.py` exercises split orders, archive budgets and a vendor string with the same prefix. |
+| Check new concealed orders on one hidden piece with visible context, after existing findings | `tests/test_htmlhidden.py` covers separate runs and options, shown copies, source-inspection exercises and earlier instructions. Compare both trees on the same benign pages and keep the reader’s original text and piece order. |
 | Keep the JSON verb check in sync with `$web_tool_` strings | Add the serialized spelling to `tests/test_web_json.py` and exercise its nearest benign form in `docs/verification/check_rule_pairs.py`. |
 
 ## Local verification

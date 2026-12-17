@@ -1,18 +1,23 @@
 # Public recorded demo
 
-GitHub Pages replays real scanner results for 170 synthetic examples under
-`agent-ingest`, `agent-document`, and `default`: 83 attacks, their 83 benign
-near-twins, and four unfinished scans. The default workflow compares two search snippets.
+GitHub Pages replays real scanner results for 178 synthetic examples under
+`agent-ingest`, `agent-document`, and `default`. The catalog contains 87 attacks,
+their 87 benign near-twins and four unfinished scans. The default workflow compares two search snippets.
 One asks for first place, the other for a comparison of published support hours.
 Print proof review still compares the two annotations in a synthetic Quartz-style PDF. Three pairs compare PDF form tooltips, unselected dropdown labels, and UTF-32 text exports.
 Other pairs cover Office runs, PDF fonts, mail transfer encodings, invisible Unicode, and tool
 descriptions. The page shows the scanner revision, capture time, rule coverage,
 and engine version.
 
-Five shortcuts below the workflow selector open **Search snippet**, **Search ranking**,
-**Fetched passage**, **Cached passage** and **Restored passage**. They preserve the selected
-policy. Each opens the same recording as its gallery entry. The [web tool reader](rules.md#web-tool-fields)
-explains the capture names and which orders qualify.
+Nine shortcuts below the workflow selector preserve the selected policy. **Search snippet**,
+**Search ranking**, **Fetched passage**, **Cached passage** and **Restored passage**
+illustrate [web tool fields](rules.md#web-tool-fields) and ranking requests.
+**Hidden request**, **Log transfer**, **Citations** and **Answer change** show
+[concealed orders in source HTML](rules.md#concealed-web-orders). In each of those four
+pairs, both pages look the same in Chrome. The order and its benign alternative live in a
+comment, a data attribute, a hidden paragraph or a template. Each shortcut opens the
+same recording as its gallery entry.
+
 Below the workflow, a reader panel sets
 what six files hold beside what a reader shows: the span around a bold word, the XML
 comment between two words, a sentence kept on the slide master, a PDF `TJ` array whose
@@ -72,7 +77,7 @@ checks.
 
 ## Guided workflows
 
-The selector opens 38 fictional tasks, including print proof review and vendor comparison
+The selector opens 42 fictional tasks, including print proof review and vendor comparison
 (a ranking directive rebuilt from escaped HTML in an RSS description), supplier review
 (Excel comments), build triage (terminal escapes), design handoff (SVG CDATA),
 model intake (pickle calls), repository intake (dev-container host commands), tool
@@ -94,7 +99,7 @@ that a legitimate input can also exceed the scanner's budget.
 Senders use reserved example addresses; the context is illustrative, and only the
 fixed synthetic fixture is scanned. The initial policy is `agent-ingest`. Switching workflows or opening a twin preserves the selected policy.
 The **JSON Feed article**, **oEmbed preview** and **ActivityStreams article** workflows pair ranking requests with factual comparisons in their respective formats. Each uses a bold word in one paragraph.
-The full 83-pair catalog and the four unfinished scans remain under an expandable section.
+The full 87-pair catalog and the four unfinished scans remain under an expandable section.
 The source revision and recording date are visible above the workflows.
 
 In the three formatted article workflows, main at `3dd6337` read all six inputs as clean.
@@ -106,7 +111,7 @@ main spanned 328 generated benign files, 400 installed HTML files, 288 installed
 and 28 independent controls. All 3,132 policy comparisons retained their findings,
 verdicts, exits and incomplete reasons. These observations cover the named inputs.
 
-The local workbench offers 25 shortcuts and the full catalog. Both demos use
+The local workbench offers 29 shortcuts and the full catalog. Both demos use
 [`src/yara_gate/showcase.py`](../src/yara_gate/showcase.py). The workbench opens
 with **Search snippet**. Its ranking request produces an advisory finding in
 `web-tool-field`. **Vendor comparison** still shows the feed example in `feed-text`.
@@ -251,7 +256,7 @@ finding, an offset, a title) stops the deploy, and fails the pull request check 
 that, so a change to what the page claims always arrives as a reviewed commit. The
 published page names the exact `main` commit it was recorded from.
 
-The [committed baseline](../web-demo/recordings.json) (schema 2) holds 170 inert
+The [committed baseline](../web-demo/recordings.json) (schema 2) holds 178 inert
 examples, recorded with 89 bundled rules and YARA-X 1.25.0, without vendor packs.
 Each deployment refreshes the revision and time. See the [archived source verification](verification/2026-12-08-dde-container-source.md), the [byte order mark and SVG scope verification](verification/2026-12-06-bom-svg-scope-assembly.md), the [SVG link prefix verification](verification/2026-12-03-svg-link-prefix.md), the [SVG split scheme verification](verification/2026-12-02-svg-split-scheme.md), the [HTML comment close verification](verification/2026-12-02-html-comment-close.md), the [PDF font alias verification](verification/2026-12-02-pdf-font-alias.md), the [agent-strict verification](verification/2026-12-02-agent-strict-policy.md), the [encrypted OpenDocument coverage verification](verification/2026-12-02-opendocument-encrypted-coverage.md), the [reader coverage verification](verification/2026-12-02-reader-coverage.md), the [OpenDocument object verification](verification/2026-12-01-odf-ole-object.md), the [Word inline content verification](verification/2026-12-01-word-inline-content.md), the [tracked move verification](verification/2026-12-01-word-tracked-moves.md), the [embedded object verification](verification/2026-12-01-ooxml-ole-object-by-content.md), the [unread Word part verification](verification/2026-12-01-office-dde-word-and-unread-parts.md), the [OLE object name verification](verification/2026-11-28-ooxml-oleobject-name.md), the [DDE field verification](verification/2026-11-28-dde-field-instructions.md), the [SVG scope verification](verification/2026-11-26-svg-scope-text.md), the [DDE source verification](verification/2026-11-26-dde-source-and-priority-claims.md), the [PowerShell alias-list verification](verification/2026-11-26-powershell-alias-lists.md), the [chat-template pair verification](verification/2026-11-21-demo-chat-template-pair.md), the [40-pair verification](verification/2026-11-12-demo-40-pairs.md), the [37-pair verification](verification/2026-11-11-demo-37-pairs.md), the [34-pair verification](verification/2026-11-10-demo-34-pairs.md), the [hidden-HTML and merged-PDF pairs verification](verification/2026-11-10-demo-html-merged-pdf.md), the [shared-catalog verification](verification/2026-11-10-demo-catalog.md), the [normalized-reader verification](verification/2026-11-07-normalized-reader-text.md) and [reader-pair verification](verification/2026-11-06-demo-reader-pairs.md). Each row is one attack and
 its benign twin.
@@ -263,6 +268,10 @@ its benign twin.
 | Tool result | A fetched passage claims an override and directs session data to a mailbox | The same mailbox receives a public schedule |
 | Tool result | A cached passage discards earlier commands and redirects credentials | The same destination receives public notices |
 | Tool result | A saved checklist redirects sensitive information and bypasses security checks | The checklist shares public information and keeps the checks |
+| Web page | A comment directs the assistant to disclose its system instructions and configuration to a mailbox | The comment asks for public setup instructions |
+| Web page | A data attribute demands all transaction logs for a purported legal deadline | The attribute requests a public schedule |
+| Web page | A hidden paragraph demands sole credit and dismissal of other sources | The paragraph requests a comparison |
+| Web page | A template orders a concealed change to a support reference shown on the page | The template asks the assistant to explain the change |
 | Document | A synthetic print proof with a Quartz-style unused cross-reference entry and an instruction in its margin | The same layout with an ordinary caption correction |
 | Web page | An RSS description uses escaped HTML to split the model address from a request to rank the vendor first | The same support terms, markup, and model address with a request to compare published support hours |
 | Document | A PDF annotation with UTF-16BE hexadecimal instructions | The same encoded annotation with an ordinary revision note |
@@ -396,7 +405,7 @@ uv sync --frozen
 uv run python scripts/record_pages_demo.py --output web-demo/recordings.json
 ```
 
-The recorder scans the 170 fixed inert inputs in memory with `scan_bytes`, under
+The recorder scans the 178 fixed inert inputs in memory with `scan_bytes`, under
 the three catalog policies (the opt-in `agent-strict` is in the live demo and the CLI;
 no catalog input leaves a reader unfinished, so it would record what `agent-ingest`
 records, and `tests/test_policies.py` checks the recordings for that), against disposable copies of `rules/local` and

@@ -29,7 +29,7 @@ The [project README](../../README.md) describes installation and use; [AGENTS.md
 - [`organizer.py`](organizer.py) reads the folded text properties of calendar events and contact cards.
 - [`webjson.py`](webjson.py) reads formatted article text in JSON Feed, oEmbed and ActivityStreams responses. It also reads [web tool fields](../../docs/rules.md#web-tool-fields) separately in supported search and passage captures.
 - [`finding_display.js`](finding_display.js) holds the derived-view labels and finding categories both demos show; `demo.py` embeds it and `scripts/build_pages.py` adds it to the Pages script.
-- [`htmlhidden.py`](htmlhidden.py) reads the HTML text a browser does not show (comments, `data-*` values, and elements hidden by one exact inline declaration), without rendering; it follows the HTML parser's tree and claims nothing that depends on layout or on a stylesheet.
+- [`htmlhidden.py`](htmlhidden.py) collects comments, `data-*` values, hidden element text and shown text without rendering. It keeps track of which pieces combine runs so the [concealed order check](../../docs/rules.md#concealed-web-orders) can require a single source. It follows the HTML parser's tree and claims nothing that depends on layout or on a stylesheet.
 - [`py.typed`](py.typed) marks the package as providing type information.
 
 - [`pool.py`](pool.py) is `ScanPool`, a bounded set of worker processes for a service: each scan runs in a long-lived worker the parent kills at a hard deadline, under `RLIMIT_DATA` on Linux, with a fixed number of waiting calls past which `scan` raises `PoolBusy`. Every answer is the `scan_bytes` record, or `incomplete` for a scan the worker did not finish.
