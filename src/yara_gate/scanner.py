@@ -63,6 +63,7 @@ from yara_gate.filetype import (
 )
 from yara_gate.heuristics import (
     CONTROL_BYTES_RULES,
+    MAX_JOINER_FINDINGS,
     base64_run_signals,
     control_conjunction,
     control_in_text,
@@ -242,6 +243,7 @@ def _scan_file(
     budget = Budget(started + timeout_s)
     digest = UNKNOWN_SHA256
     findings: list[Finding] = []
+    typography: list[Finding] = []
     fingerprint: str | None = None
     engine_version: str | None = None
     skip_count = 0
@@ -301,8 +303,24 @@ def _scan_file(
         if reason is None and cap.full:
             # A string's list was full on the final scan: a match past it was never read.
             reason = MATCH_CAP_REASON
+        # A joiner that looks like typography can still corroborate another finding.
+        # Keep the full evidence on any other signal, an unfinished scan, or a full
+        # list (a stray joiner could follow the last reported one).
+        coverage = budget.coverage()
+        only_typography = (
+            reason is None
+            and not skip_count
+            and 0 < len(typography) < MAX_JOINER_FINDINGS
+            and len(findings) == len(typography)
+            and all(item is noted for item, noted in zip(findings, typography, strict=True))
+            and not budget.web_json_skips
+            and not coverage_gap(coverage)
+        )
         result = result_from_findings(
-            sha256=digest, path=str(file_path), findings=findings, incomplete_reason=reason
+            sha256=digest,
+            path=str(file_path),
+            findings=[] if only_typography else findings,
+            incomplete_reason=reason,
         )
         result.ruleset_sha256 = fingerprint
         result.engine_version = engine_version
@@ -314,7 +332,7 @@ def _scan_file(
         result.units_scanned = units
         result.views_scanned = dict(sorted(views.items()))
         result.web_json_skips = dict(budget.web_json_skips)
-        result.coverage = budget.coverage()
+        result.coverage = coverage
         result.pdf_content_unread = dict(sorted(unread.items()))
         result.match_rescan_limit = cap.rescan_limit
         result.unguarded_rule_files = len(guard.unguarded) if guard is not None else 0
@@ -456,7 +474,7 @@ def _scan_file(
             for text, view in readings:
                 budget.check()
                 for finding in [
-                    *joiner_findings(text, budget.check),
+                    *joiner_findings(text, budget.check, typography=typography),
                     *tag_findings(text),
                     *variation_findings(text),
                 ]:
@@ -493,7 +511,11 @@ def _scan_file(
                     view_findings.extend(_encoded_phrase_findings(derived, view_findings))
                 if view == "html-unescaped":
                     # An entity such as &zwnj; hides a joiner that the raw check cannot see.
-                    view_findings.extend(joiner_findings(derived.decode("utf-8"), budget.check))
+                    view_findings.extend(
+                        joiner_findings(
+                            derived.decode("utf-8"), budget.check, typography=typography
+                        )
+                    )
                 if view in {"html-unescaped", "json-unescaped"}:
                     # &#xE0049; or \udb40\udc49 spells a tag character the raw bytes do not hold,
                     # and an escaped run of variation selectors is hidden the same way.
