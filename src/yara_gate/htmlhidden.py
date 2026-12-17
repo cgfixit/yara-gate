@@ -842,10 +842,9 @@ class _Pieces:
     def __init__(self) -> None:
         self.pieces: list[str] = []
         self.shown: list[str] = []
-        self._from_elements: list[bool] = []
+        self._first: dict[str, _Origin] = {}
         self.orders: dict[_WebOrder, Literal["single", "metadata"]] = {}
         self._element_orders: list[_WebOrder] = []
-        self._seen: set[str] = set()
         self._current: list[str] = []
         self._stretch: Literal["single", "joined"] | None = None
 
@@ -855,8 +854,11 @@ class _Pieces:
         piece = "\n".join(line for line in lines if line)
         if len(piece) < 3 or (sentence and (len(piece) < _DATA_MIN or " " not in piece)):
             return
-        # A joined stretch can spell the same words as a later, complete order. Keep the
-        # evidence for each comparison independently of the first spelling scanned by YARA.
+        first = self._first.get(piece)
+        if first == origin or first == "metadata":
+            return
+        # An intact copy adds evidence after fragments. A comment or data value can
+        # still support a comparison if an earlier element must be withdrawn.
         if origin != "joined" and (order := _web_order(piece)) is not None:
             if order in self.orders:
                 if origin == "metadata":
@@ -865,13 +867,12 @@ class _Pieces:
                 self.orders[order] = origin
                 if origin == "single":
                     self._element_orders.append(order)
-        if piece in self._seen:
+        if first is not None:
             return
         if len(self.pieces) >= MAX_TEXT_PIECES:
             raise ContentLimit("text pieces exceed 100000")
-        self._seen.add(piece)
+        self._first[piece] = origin
         self.pieces.append(piece)
-        self._from_elements.append(origin != "metadata")
 
     def flush(self) -> None:
         if self._stretch:
@@ -900,15 +901,12 @@ class _Pieces:
         if since >= len(self.pieces):
             return
         kept: list[str] = []
-        for piece, element in zip(self.pieces[since:], self._from_elements[since:], strict=True):
-            if element:
-                self._seen.discard(piece)
-            else:
+        for piece in self.pieces[since:]:
+            if self._first[piece] == "metadata":
                 kept.append(piece)
-        del self.pieces[since:]
-        del self._from_elements[since:]
-        self.pieces.extend(kept)
-        self._from_elements.extend([False] * len(kept))
+            else:
+                del self._first[piece]
+        self.pieces[since:] = kept
 
     def run(self, raw: str, sight: _Sight, *, entities: bool = True, joined: bool = False) -> None:
         """One run of text under ``sight``: part of a hidden stretch, or shown."""

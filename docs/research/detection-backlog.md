@@ -106,7 +106,7 @@ shares templates with training.
 Run `docs/research/probe_web_benchmark.py` on each split with `--records` and compare
 each row's digest, label, decisions and rule/severity pairs. Both trees used Python
 3.12.12, YARA-X 1.25.0, 89 local rules, no vendor packs and no skipped files.
-The base was `2308632` (detector `b117bfd8`). The candidate detector was `0b96bb00`.
+The base was `2308632` (detector `b117bfd8`). The candidate detector was `aba5b033`.
 Both used ruleset `be968768`.
 
 | Split | Policy | Attack pages held on base | With this check | Benign held in both |
@@ -143,18 +143,24 @@ cannot measure model behavior, prevention or a production false-positive rate.
 **Cost and controls.** The 328-file precision corpus and 7,403 installed files
 kept their previous results. On arm64 macOS, eight alternating batches of warm
 scans gave the following medians. A 10-result listing (10,946 bytes, 576 scans per
-version) went from 2.076 to 2.082 ms. An ordinary HTML page (19,208 bytes, 144
-scans) went from 4.565 to 4.583 ms. For the four new orders in roughly 8 KiB
-pages, medians rose by 0.112 to 0.144 ms across 176 scans per case and version.
+version) went from 2.066 to 2.087 ms. An ordinary HTML page (19,208 bytes, 144
+scans) went from 4.648 to 4.677 ms. For the four new orders in roughly 8 KiB
+pages, medians rose by 0.085 to 0.168 ms across 176 scans per case and version.
 Four MiB of ordinary text and six separate 4 MiB inputs aimed at near misses,
-missing references and repeated visible destinations each completed in under
-one second across eight scans per case and version.
+missing references and repeated visible destinations took at most
+1.006 seconds across eight scans per case and version.
+
+We also scanned four 4 MiB pages with 45,589 to 139,808 repeated comments.
+Each page stayed clean. We tried all six running orders of the base, the
+earlier draft (`0b96bb00`) and this version. Skipping duplicate checks for
+the same kind of source reduced the median difference from the base from
+24–37 ms to 1–11 ms across the four pages.
 
 We also alternated four warm scans per version on the original test HTML under
 `agent-document`. We took each page's median per version, then the median of
 the per-page differences. A sample of 128 pages (Python `random.Random(17122026)`,
-`sample(range(3680), 128)`) added 0.130 ms. The 59 newly held pages added
-0.421 ms. These are local timings. A large page or exhausted comparison allowance
+`sample(range(3680), 128)`) added 0.027 ms. The 59 newly held pages added
+0.382 ms. These are local timings. A large page or exhausted comparison allowance
 can still leave an order undetected.
 
 ## Web orders in captured results
