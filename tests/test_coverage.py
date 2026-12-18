@@ -170,3 +170,15 @@ def test_a_gap_records_and_decides_nothing(rules_copy: Path) -> None:
             None,
             [],
         )
+
+
+def test_joiner_note_survives_another_members_coverage_gap(rules_copy: Path) -> None:
+    corrupt = _pdf(b"/Filter/FlateDecode", _FLATE[:6] + b"\xff\xff\xff" + _FLATE[9:])
+    data = _zip(("page.txt", "\U0001f408\u200d\u2b1b".encode()), ("other.pdf", corrupt))
+    result = scan_bytes(data, name="pages.zip", rules_dir=rules_copy, policy="agent-ingest")
+    assert result.coverage["pdf-stream"] == {"parse_failed": 1}
+    assert result.incomplete_reason is None
+    assert result.verdict == "block"
+    assert [(f.rule_id, f.member_path) for f in result.findings] == [
+        ("heuristic_invisible_joiner", ["zip:0"])
+    ]

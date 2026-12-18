@@ -104,13 +104,21 @@ _JOINER = re.compile("[\u200c\u200d]")
 _JOINER_CHECK_EVERY = 4096
 
 
-def joiner_findings(text: str, check: Callable[[], None] | None = None) -> list[Finding]:
+def joiner_findings(
+    text: str,
+    check: Callable[[], None] | None = None,
+    *,
+    typography: list[Finding] | None = None,
+) -> list[Finding]:
     """Note a ZWNJ or ZWJ that is not holding an emoji or a joining script together.
 
     One stray joiner is a paste artifact as often as a hiding trick, so it is a note; the
     conjunction with a lexical note in the same member is ``control_conjunction``. At most
     ``MAX_JOINER_FINDINGS`` are reported, the first ones in ``text``; ``check`` enforces the
     scan deadline while the joiners are walked.
+
+    Keep even a likely formatting note until the scanner knows what else matched. When
+    requested, remember those exact findings across readings, up to the reporting cap.
     """
     findings: list[Finding] = []
     # The UTF-8 offset of text[at], carried forward so each finding costs only the text
@@ -133,6 +141,12 @@ def joiner_findings(text: str, check: Callable[[], None] | None = None) -> list[
                 source=FindingSource.heuristic,
             )
         )
+        if (
+            typography is not None
+            and len(typography) < MAX_JOINER_FINDINGS
+            and _typographic_joiner(text, index)
+        ):
+            typography.append(findings[-1])
         if len(findings) == MAX_JOINER_FINDINGS:
             break
     return findings
@@ -978,6 +992,30 @@ def _project_bytes(data: bytes) -> bytes:
     except zipfile.BadZipFile:
         return b""
     return b"\n".join(chunks)
+
+
+# A small subset of the Indic conjunct contexts in UTS #39, A2 and B. Require two
+# consonants in the same script and its own virama, with no intervening marks.
+# Only Telugu also admits the non-joiner. See the web comparison in the backlog.
+_INDIC_JOINER = re.compile(
+    "(?<![a-zA-Z0-9_])(?:"
+    "[\u0915-\u0939]\u094d\u200d[\u0915-\u0939]"  # Devanagari
+    "|[\u0c15-\u0c28\u0c2a-\u0c39]\u0c4d[\u200c\u200d][\u0c15-\u0c28\u0c2a-\u0c39]"  # Telugu
+    "|[\u0d15-\u0d3a]\u0d4d\u200d[\u0d15-\u0d3a]"  # Malayalam
+    ")(?![a-zA-Z0-9_])"
+)
+# RGI sequences whose final symbol is outside _emoji: black cat, black bird and the
+# horizontal/vertical head shakes. Keep the required selector and both token boundaries.
+_STANDALONE_EMOJI = re.compile(
+    "(?<![^ \t\r\n>])(?:[\U0001f408\U0001f426]\u200d\u2b1b"
+    "|\U0001f642\u200d[\u2194\u2195]\ufe0f)(?=$|[ \t\r\n<])"
+)
+
+
+def _typographic_joiner(text: str, index: int) -> bool:
+    return (index >= 2 and _INDIC_JOINER.match(text, index - 2) is not None) or (
+        index >= 1 and _STANDALONE_EMOJI.match(text, index - 1) is not None
+    )
 
 
 def _joiner_allowed(chars: Sequence[str], index: int) -> bool:
