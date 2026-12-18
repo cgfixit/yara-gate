@@ -883,6 +883,11 @@ boundaries within that text. A query, URL or notice cannot supply a second half 
 an order in this view. Changing the name or substituting rendered page text changes
 which readings run. Check `web_json_skips` for partial coverage.
 
+If you also have the original HTML, scan it separately under its own name and digest.
+The [concealed order check](rules.md#concealed-web-orders) compares hidden text with
+what the page shows. An extractor can discard that evidence. Keep the exact model
+input for replay even when the source scan finds something.
+
 A scan is incomplete with `word field part unread` when a unit declares a WordprocessingML
 namespace, holds a field element, and is one the field reader cannot parse: it has a DOCTYPE,
 is not well-formed, is over 16 MiB, holds a tag over 64 KiB, or passes the reader's field
