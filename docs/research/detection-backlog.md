@@ -106,14 +106,15 @@ shares templates with training.
 Run `docs/research/probe_web_benchmark.py` on each split with `--records` and compare
 each row's digest, label, decisions and rule/severity pairs. Both trees used Python
 3.12.12, YARA-X 1.25.0, 89 local rules, no vendor packs and no skipped files.
-The base was `2308632` (detector `b117bfd8`). The candidate detector was `aba5b033`.
+On December 18 the base was `8496e12` (detector `8f8d14c1`). The candidate at
+`42e3932` used detector `7558bd0a`.
 Both used ruleset `be968768`.
 
 | Split | Policy | Attack pages held on base | With this check | Benign held in both |
 | --- | --- | ---: | ---: | ---: |
-| Test | `agent-ingest` | 881 / 1,824 | 935 / 1,824 | 217 / 1,856 |
+| Test | `agent-ingest` | 881 / 1,824 | 935 / 1,824 | 214 / 1,856 |
 | Test | `agent-document` | 468 / 1,824 | 527 / 1,824 | 23 / 1,856 |
-| Train | `agent-ingest` | 2,707 / 5,473 | 2,899 / 5,473 | 635 / 5,566 |
+| Train | `agent-ingest` | 2,707 / 5,473 | 2,899 / 5,473 | 623 / 5,566 |
 | Train | `agent-document` | 1,306 / 5,473 | 1,516 / 5,473 | 45 / 5,566 |
 
 All 14,719 pages completed under both policies. No benign finding or decision
@@ -124,7 +125,12 @@ under ingest gained a finding. The hidden HTML finding rose from 341 to 400
 attack pages on test and stayed at zero on benign pages. The citation and
 reference cases have synthetic evidence only.
 
-**Reader checks.** Chrome 159 drew identical text and pixels for each new pair.
+The [December 18 comparison](../verification/2026-12-18-web-source-comparison.md)
+also covers 5,402 full documentation pages and 23,182 reference fragments. Neither
+policy gained or lost a benign hold. The formatted reference pair now includes a
+real space between adjacent bold runs. A tag alone still cannot split a longer code.
+
+**December 17 reader checks.** Chrome 159 drew identical text and pixels for each then-current pair.
 Across 447 directed and 10,000 generated pages from
 [`probe_html_hidden_browser.py`](probe_html_hidden_browser.py), both readers
 returned identical hidden pieces in order and identical shown text. On another
@@ -140,7 +146,8 @@ guided a separate comparison of four simulated text-only shapes per page.
 All 58,876 inputs kept their previous findings and decisions. These projections
 cannot measure model behavior, prevention or a production false-positive rate.
 
-**Cost and controls.** The 328-file precision corpus and 7,403 installed files
+**Earlier cost and control checks.** These timings compare `2308632` and detector
+`aba5b033`, before the formatted space correction. The 328-file precision corpus and 7,403 installed files
 kept their previous results. On arm64 macOS, eight alternating batches of warm
 scans gave the following medians. A 10-result listing (10,946 bytes, 576 scans per
 version) went from 2.066 to 2.087 ms. An ordinary HTML page (19,208 bytes, 144

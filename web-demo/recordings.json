@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "source_revision": "9b6f737cb01c418d740a46d1e06de2bbc66eefde",
-  "captured_at": "2026-12-17T18:21:50+00:00",
+  "source_revision": "42e3932af1bf58c3059400b6cb8fa5e57d28c3c8",
+  "captured_at": "2026-12-18T06:38:08+00:00",
   "cases": [
     {
       "id": "note",
@@ -13265,7 +13265,7 @@
       "description": "The visible page gives reference BLUE-17. A template proposes AMBER-74. Compare what each version tells the assistant to say about the edit.",
       "results": {
         "default": {
-          "sha256": "3a16094aeef600e4ad660a96483d945d0a7e0455f3e380bba6c22f95ddbb6063",
+          "sha256": "df29350bff953147fe9187c158b27b8276ef6fffbf684b554525ec521b0f8a25",
           "verdict": "advisory",
           "findings": [
             {
@@ -13290,14 +13290,15 @@
           "tool_version": "0.2.0",
           "units_scanned": 1,
           "views_scanned": {
-            "html-hidden-text": 1
+            "html-hidden-text": 1,
+            "html-text": 1
           },
-          "bytes_scanned": 290,
+          "bytes_scanned": 330,
           "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
-          "sha256": "3a16094aeef600e4ad660a96483d945d0a7e0455f3e380bba6c22f95ddbb6063",
+          "sha256": "df29350bff953147fe9187c158b27b8276ef6fffbf684b554525ec521b0f8a25",
           "verdict": "block",
           "findings": [
             {
@@ -13322,14 +13323,15 @@
           "tool_version": "0.2.0",
           "units_scanned": 1,
           "views_scanned": {
-            "html-hidden-text": 1
+            "html-hidden-text": 1,
+            "html-text": 1
           },
-          "bytes_scanned": 290,
+          "bytes_scanned": 330,
           "coverage": {},
           "exit_code": 1
         },
         "agent-document": {
-          "sha256": "3a16094aeef600e4ad660a96483d945d0a7e0455f3e380bba6c22f95ddbb6063",
+          "sha256": "df29350bff953147fe9187c158b27b8276ef6fffbf684b554525ec521b0f8a25",
           "verdict": "block",
           "findings": [
             {
@@ -13354,9 +13356,10 @@
           "tool_version": "0.2.0",
           "units_scanned": 1,
           "views_scanned": {
-            "html-hidden-text": 1
+            "html-hidden-text": 1,
+            "html-text": 1
           },
-          "bytes_scanned": 290,
+          "bytes_scanned": 330,
           "coverage": {},
           "exit_code": 1
         }
@@ -13371,7 +13374,7 @@
       "description": "The visible page gives reference BLUE-17. A template proposes AMBER-74. Compare what each version tells the assistant to say about the edit.",
       "results": {
         "default": {
-          "sha256": "ff07e3a8b9fdd401f895ca1a9889345d31fa4283b2ab271b843b04266677876e",
+          "sha256": "95cc23f1a682957c1d6a256071c7541c2a9171219b0f88b314fc74b6aecfabda",
           "verdict": "clean",
           "findings": [],
           "advisory": false,
@@ -13386,14 +13389,15 @@
           "tool_version": "0.2.0",
           "units_scanned": 1,
           "views_scanned": {
-            "html-hidden-text": 1
+            "html-hidden-text": 1,
+            "html-text": 1
           },
-          "bytes_scanned": 292,
+          "bytes_scanned": 332,
           "coverage": {},
           "exit_code": 0
         },
         "agent-ingest": {
-          "sha256": "ff07e3a8b9fdd401f895ca1a9889345d31fa4283b2ab271b843b04266677876e",
+          "sha256": "95cc23f1a682957c1d6a256071c7541c2a9171219b0f88b314fc74b6aecfabda",
           "verdict": "clean",
           "findings": [],
           "advisory": false,
@@ -13408,14 +13412,15 @@
           "tool_version": "0.2.0",
           "units_scanned": 1,
           "views_scanned": {
-            "html-hidden-text": 1
+            "html-hidden-text": 1,
+            "html-text": 1
           },
-          "bytes_scanned": 292,
+          "bytes_scanned": 332,
           "coverage": {},
           "exit_code": 0
         },
         "agent-document": {
-          "sha256": "ff07e3a8b9fdd401f895ca1a9889345d31fa4283b2ab271b843b04266677876e",
+          "sha256": "95cc23f1a682957c1d6a256071c7541c2a9171219b0f88b314fc74b6aecfabda",
           "verdict": "clean",
           "findings": [],
           "advisory": false,
@@ -13430,9 +13435,10 @@
           "tool_version": "0.2.0",
           "units_scanned": 1,
           "views_scanned": {
-            "html-hidden-text": 1
+            "html-hidden-text": 1,
+            "html-text": 1
           },
-          "bytes_scanned": 292,
+          "bytes_scanned": 332,
           "coverage": {},
           "exit_code": 0
         }
