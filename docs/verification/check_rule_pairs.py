@@ -50,6 +50,7 @@ HEURISTICS = {
     "heuristic_double_extension",
     "heuristic_filename_control",
     "heuristic_unicode_tag",
+    "heuristic_invisible_joiner",
     "heuristic_variation_selector_run",
     "heuristic_unicode_control_conjunction",
     "heuristic_document_executable",
@@ -315,6 +316,32 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
         ("agent_prompt_injection_phrases", base64.b64encode(phrase), b"aW5zdHJ1Y3Rpb24=\n"),
         ("agent_hidden_html", hidden_html(), b'<div style="display:none">Navigation</div>\n'),
         ("agent_invisible_unicode", "a\u200bb\n".encode(), b"ab\n"),
+        # A stray joiner versus the same character doing real shaping.
+        (
+            "heuristic_invisible_joiner",
+            "\U0001f642\u200d\u2194".encode(),
+            "\U0001f642\u200d\u2194\ufe0f".encode(),
+        ),
+        (
+            "heuristic_invisible_joiner",
+            "\U0001f408\u200d\u2b1c".encode(),
+            "\U0001f408\u200d\u2b1b".encode(),
+        ),
+        (
+            "heuristic_invisible_joiner",
+            "\u0915\u094d\u200d\u0d37".encode(),
+            "\u0915\u094d\u200d\u0937".encode(),
+        ),
+        (
+            "heuristic_invisible_joiner",
+            "\u0c15\u0c4d\u200c ".encode(),
+            "\u0c15\u0c4d\u200c\u0c37".encode(),
+        ),
+        (
+            "heuristic_invisible_joiner",
+            "\u0d30\u0d4d\u200d ".encode(),
+            "\u0d30\u0d4d\u200d\u0d15".encode(),
+        ),
         # A U+FEFF inside the text is counted in a unit that opens with a byte order mark too;
         # the mark that opens the unit alone is not.
         (
