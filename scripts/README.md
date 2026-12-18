@@ -14,8 +14,9 @@ Run these from the repository root.
 
 - [`check_harness_replay.py`](check_harness_replay.py) reconciles the frozen task
   manifest and capture receipts with both policy outputs from each of three
-  runs. Add `--score` to report item and task rates and timed replay percentiles
-  after reconciliation. See the [protocol and file formats](../docs/research/shadow-evaluation-protocol.md#checking-the-harness-replay).
+  runs. The default checks listings and fresh fetches. Use `--protocol v2` when
+  the run also includes cached or restored passages. Add `--score` to report
+  rates and latency after reconciliation, including per-channel results in v2. See the [protocol and file formats](../docs/research/shadow-evaluation-protocol.md#checking-the-harness-replay).
 
 ## Demo build and deployment
 

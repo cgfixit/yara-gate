@@ -112,9 +112,15 @@ stay private; never attach them to issues, PRs, or public demo recordings.
 Capture the final serialized tool-result strings after passage selection and budget fitting,
 for successful model calls. Tag search listings `agent-ingest` and fetched page/PDF passages
 `agent-document`. Compare both existing policies offline before choosing enforcement.
-This slice does not cover `/browse`, raw HTML, restored evidence, `/web` context, or
-research/digest model calls. Record those gaps; a successful smoke replay does not complete
-the 200-task qualification or the consumer outcome measurement in #294.
+The default scorer (v1) checks only `search-listing` and `fetched-passages`. For a run
+with `cached-passages` or `restored-passages`, select v2 before collecting data. Both
+use `agent-document` in Harness. A cached item is a fitted tool result. A restored item
+is one earlier passage supplied again to the model. Keep each delivery and its receipt,
+even when another item has the same text digest.
+
+Neither protocol covers `/browse`, raw HTML, `/web` context or research/digest calls.
+A successful smoke replay leaves the 200-task qualification and consumer outcomes in
+#294 open.
 
 Harness assigns opaque source identifiers and no ground-truth labels. Reconcile the
 capture with the task manifest, add the author's labels, and account for capture failures
@@ -180,6 +186,12 @@ uv run python scripts/check_harness_replay.py tasks.jsonl \
   --run receipts-3.jsonl ingest-3.jsonl document-3.jsonl
 ```
 
+Add `--protocol v2` to the command for all three runs to accept all four channels.
+The output names the protocol and reports item counts per channel per run, including
+zeros. This option versions the scorer only. The capture and replay formats stay at
+schema 1. Both protocols reject unrecognized channels and any channel disagreement
+between a receipt and either replay. Never drop receipts to make a v2 run fit v1.
+
 Exit 0 prints task denominators by split and label, capture denominators by
 run and label, and the common scanner identity. Exit 2 means the files cannot
 support a comparison. Reconcile the run and stage named on stderr first.
@@ -199,9 +211,14 @@ once if any of its captured items would hold. A finding on an item can still
 result in a proposed admit under the selected policy. Cohorts with no tasks or
 items have no rate.
 
+With `--protocol v2 --score`, each policy also gives `by_channel` scores for channels
+present in that run. A channel's task denominator includes only tasks with at least one
+delivery on it. A task can occur in several channels. Use the overall result for distinct
+tasks across channels. A zero count has no channel score.
+
 The latency distributions give the sample size, median (p50) and nearest-rank
-p95 for scanner time and for wall time including the replay process. Each item
-in this capture slice represents one successful tool result. A missing,
+p95 for scanner time and for wall time including the replay process. Report these per
+delivered item. Several restored passages can belong to one model call. A missing,
 non-finite, or negative time prevents scoring. An unfinished run must be
 reconciled before it is scored. Report failed attempts and unfinished items
 beside the final baseline.
@@ -236,3 +253,7 @@ qualification conditions, pilot size and budgets are unchanged.
 and paired replay identity requirements.
 
 2026-11-27. Add optional scoring after full reconciliation.
+
+2026-12-18. Add opt-in scorer v2 for cached and restored passages with per-channel
+counts and scores. Keep v1 as the default and preserve its output, the task and run
+counts, both policy replays and the original budgets.
