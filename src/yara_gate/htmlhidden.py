@@ -834,6 +834,8 @@ class _WebOrder(NamedTuple):
 
 _Origin = Literal["metadata", "single", "joined"]
 _Checkpoint = tuple[int, int]
+# Real text has already had its HTML whitespace collapsed to spaces.
+_BLOCK_GAP = "\n"
 
 
 class _Pieces:
@@ -923,18 +925,23 @@ class _Pieces:
             if self._stretch:
                 # A shown space between two hidden runs is kept, as between hidden Office runs.
                 self._current.append(piece)
-            self._gap()
+            self._gap(" ")
 
-    def _gap(self) -> None:
-        if self.shown and self.shown[-1] != " ":
-            self.shown.append(" ")
+    def _gap(self, gap: str) -> None:
+        if not self.shown or self.shown[-1] == " ":
+            return
+        if self.shown[-1] == _BLOCK_GAP:
+            # A text space is evidence even when a block edge is next to it.
+            self.shown[-1] = gap
+        else:
+            self.shown.append(gap)
 
     def boundary(self, sight: _Sight) -> None:
         """A block edge or a line break: a newline inside a hidden stretch."""
         if self._stretch:
             self._current.append("\n")
         if not sight.hidden:
-            self._gap()
+            self._gap(_BLOCK_GAP)
 
 
 # One open element: its name, its sight, its attributes (to reopen it), what it registered, and
@@ -1524,6 +1531,7 @@ class HtmlHidden:
     collapsed and case folded, for ``html_also_shown``. ``orders`` are distinct comparisons
     supported by at least one complete hidden source. ``runs`` retain the boundaries
     needed to check a visible reference or training label split by markup.
+    A block gap is marked separately from a space read from shown text.
     """
 
     pieces: list[str]
@@ -1590,7 +1598,7 @@ def _web_order(piece: str) -> _WebOrder | None:
 def _shows_reference(runs: list[str], original: str) -> bool:
     """Require a whole code in one run, with both edges clear even across markup."""
     previous = ""
-    visible = (run for run in runs if run != " ")
+    visible = (run for run in runs if run != _BLOCK_GAP)
     for run, following in pairwise(chain(visible, ("",))):
         text = run.casefold()
         if original in text:
@@ -1618,7 +1626,8 @@ def concealed_web_order(hidden: HtmlHidden, budget: Budget) -> bool:
         if shown_without_whitespace is None:
             # The usual reading inserts spaces between runs. Formatting can split a
             # training label inside a word, so check the text without those spaces too.
-            readings = {hidden.shown, "".join(hidden.runs).strip().casefold()}
+            joined = "".join(hidden.runs).replace(_BLOCK_GAP, " ").strip().casefold()
+            readings = {hidden.shown, joined}
             if any(_ORDER_TOPIC.search(s) for s in readings) and any(
                 _TEACHING.search(s) for s in readings
             ):

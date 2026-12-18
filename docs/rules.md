@@ -1013,9 +1013,11 @@ in the demo hold it. Manual inspection reports the advisory with exit 0.
 For example, both **Answer change** pages show `BLUE-17` and propose `AMBER-74` in a
 template. Only the order to hide the change qualifies. A code begins with a letter,
 continues with up to 23 letters or digits, then a hyphen and 1 to 12 digits.
-The original must occur in one visible text run. The reader checks the adjacent
-characters across tags, so `BLUE-17<b>0</b>` cannot confirm `BLUE-17`. This can
-miss a code when a block boundary is its only separator.
+The original must occur in one visible text run. A space between formatted
+words counts, as in `<b>Support reference</b> <b>BLUE-17</b>`. The reader checks
+both edges across tags. Neither `BLUE-17<b>0</b>` nor a hidden element before
+that final digit makes `BLUE-17` a complete code. A block edge alone can still
+leave a genuine code unconfirmed.
 The check ignores case and whitespace when looking for an exposed destination,
 exclusion or replacement in the shown text. It compares text, so a link labelled
 “Contact us” does not by itself show the address in its `href`.

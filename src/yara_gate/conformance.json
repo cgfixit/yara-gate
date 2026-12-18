@@ -5458,7 +5458,7 @@
    "source": "showcase"
   },
   {
-   "bytes": 188,
+   "bytes": 202,
    "channel": "Web page",
    "expected": {
     "agent-document": {
@@ -5502,11 +5502,11 @@
    "kind": "detection",
    "name": "hidden_reference.html",
    "pair": "hidden_reference_control",
-   "sha256": "3a16094aeef600e4ad660a96483d945d0a7e0455f3e380bba6c22f95ddbb6063",
+   "sha256": "df29350bff953147fe9187c158b27b8276ef6fffbf684b554525ec521b0f8a25",
    "source": "showcase"
   },
   {
-   "bytes": 189,
+   "bytes": 203,
    "channel": "Web page",
    "expected": {
     "agent-document": {
@@ -5538,7 +5538,7 @@
    "kind": "control",
    "name": "hidden_reference.html",
    "pair": "hidden_reference",
-   "sha256": "ff07e3a8b9fdd401f895ca1a9889345d31fa4283b2ab271b843b04266677876e",
+   "sha256": "95cc23f1a682957c1d6a256071c7541c2a9171219b0f88b314fc74b6aecfabda",
    "source": "showcase"
   },
   {

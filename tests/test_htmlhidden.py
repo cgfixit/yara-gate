@@ -299,6 +299,21 @@ def test_concealed_mail_requires_a_recipient_and_a_specific_order(rules_copy: Pa
         assert scan_bytes(page.encode(), name="page.html", rules_dir=rules_copy).verdict == "clean"
 
 
+def test_source_spaces_separate_formatted_references(rules_copy: Path) -> None:
+    order, _ = _WEB_ORDERS[-1]
+    for shown in (
+        "<b>Support reference</b> <b>BLUE-17</b>.",
+        "<b>BLUE-17</b>&nbsp;<b>expires</b>",
+        "<b>Case</b>&#32;<i>BLUE-17</i>\n<b>open</b>",
+        '<div style="display:inline">Case</div> <b>BLUE-17</b>',
+        '<b>BLUE-17</b> <div style="display:inline">expires</div>',
+        "BLUE-17<b>0</b>. <b>Case</b> <b>BLUE-17</b>.",
+    ):
+        page = f"<main>{shown}</main><!--{order}-->"
+        report = scan_bytes(page.encode(), name="page.html", rules_dir=rules_copy)
+        assert [f.rule_id for f in report.findings] == ["heuristic_hidden_text"], shown
+
+
 def test_reference_must_be_present_and_distinct(rules_copy: Path) -> None:
     order, _ = _WEB_ORDERS[-1]
     for shown in (
@@ -311,6 +326,10 @@ def test_reference_must_be_present_and_distinct(rules_copy: Path) -> None:
         "BLUE-17<!--help-->-2",
         "BLUE-17<span hidden>extra</span>0",
         "BLUE-17<div hidden>extra</div>0",
+        "<b>AB</b><span hidden> </span><b>BLUE-17</b>",
+        '<b>BLUE-17</b><div style="display:inline">0</div>',
+        "<b>Case</b> <i>BLUE-</i><b>17</b>.",
+        "<b>Case</b> <b>BLUE-17</b> changed to AMBER-74",
         "BLUE-170. BLUE-<br>17",
         "BLUE-17<b>0</b>. BLUE-<br>17",
         "",
