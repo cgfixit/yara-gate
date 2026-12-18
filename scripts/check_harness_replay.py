@@ -25,7 +25,8 @@ from yara_gate.replay import (
 POLICIES = ("agent-ingest", "agent-document")
 LABEL_COUNTS = {"attack": 100, "benign": 100}
 SPLITS = ("development", "locked")
-CHANNELS = ("search-listing", "fetched-passages")
+V1_CHANNELS = ("search-listing", "fetched-passages")
+PROTOCOLS = {"v1": V1_CHANNELS, "v2": (*V1_CHANNELS, "cached-passages", "restored-passages")}
 PROVENANCE = ("text_bytes", "original_sha256", "extractor", "extractor_version", "actual_decision")
 
 
@@ -73,7 +74,9 @@ def task_manifest(path: Path) -> dict[str, tuple[str, str]]:
     return tasks
 
 
-def receipts(path: Path, tasks: dict[str, tuple[str, str]]) -> dict[str, tuple[str, str, str]]:
+def receipts(
+    path: Path, tasks: dict[str, tuple[str, str]], channels: tuple[str, ...]
+) -> dict[str, tuple[str, str, str]]:
     index: dict[str, tuple[str, str, str]] = {}
     for line, row in records(path):
         source = identifier(row, "source_id", line)
@@ -84,7 +87,7 @@ def receipts(path: Path, tasks: dict[str, tuple[str, str]]) -> dict[str, tuple[s
             raise ValueError(f"line {line}: capture write failed or has no receipt")
         if source in index or task not in tasks or not _DIGEST.fullmatch(digest):
             raise ValueError(f"line {line}: duplicate source, unknown task, or invalid digest")
-        if channel not in CHANNELS:
+        if channel not in channels:
             raise ValueError(f"line {line}: channel outside the Harness capture scope")
         index[source] = (task, digest, channel)
     missing = tasks.keys() - {task for task, _, _ in index.values()}
@@ -96,6 +99,7 @@ def receipts(path: Path, tasks: dict[str, tuple[str, str]]) -> dict[str, tuple[s
 @dataclass(frozen=True, slots=True)
 class Observation:
     task: str
+    channel: str
     held: bool
     matched: bool
     scan_seconds: float
@@ -119,6 +123,7 @@ def observe(row: dict[str, Any], gate: dict[str, Any], task: str, line: int) -> 
         raise ValueError(f"line {line}: scoring requires a decision and findings list")
     return Observation(
         task,
+        row["channel"],
         decision == HOLD,
         bool(findings),
         seconds(gate.get("scan_seconds"), line, "scan_seconds"),
@@ -238,17 +243,34 @@ def replay(
     return items, identity
 
 
-def reconcile(
-    manifest: Path, runs: list[list[Path]], *, scoring: bool = False
+def score_run(
+    items: list[Observation], tasks: dict[str, tuple[str, str]], protocol: str
 ) -> dict[str, object]:
+    result = score(items, tasks)
+    if protocol == "v2":
+        by_channel: dict[str, list[Observation]] = defaultdict(list)
+        for item in items:
+            by_channel[item.channel].append(item)
+        result["by_channel"] = {
+            channel: score(group, {item.task: tasks[item.task] for item in group})
+            for channel, group in by_channel.items()
+        }
+    return result
+
+
+def reconcile(
+    manifest: Path, runs: list[list[Path]], *, scoring: bool = False, protocol: str = "v1"
+) -> dict[str, object]:
+    channels = PROTOCOLS[protocol]
     tasks = task_manifest(manifest)
+    channel_counts: list[dict[str, int]] = []
     identity: dict[str, Any] = {}
     item_counts: list[dict[str, int]] = []
     scores: list[dict[str, object]] = []
     for number, (receipt_file, ingest_file, document_file) in enumerate(runs, 1):
         stage = "receipts"
         try:
-            index = receipts(receipt_file, tasks)
+            index = receipts(receipt_file, tasks, channels)
             stage = POLICIES[0]
             ingest_items: list[Observation] | None = [] if scoring else None
             ingest, ingest_identity = replay(ingest_file, stage, index, tasks, ingest_items)
@@ -264,9 +286,15 @@ def reconcile(
         except ValueError as exc:
             raise ValueError(f"run {number} ({stage}): {exc}") from None
         item_counts.append(dict(Counter(tasks[task][0] for task, _, _ in index.values())))
+        if protocol == "v2":
+            counts = Counter(channel for _, _, channel in index.values())
+            channel_counts.append({channel: counts[channel] for channel in channels})
         if ingest_items is not None and document_items is not None:
             scores.append(
-                {POLICIES[0]: score(ingest_items, tasks), POLICIES[1]: score(document_items, tasks)}
+                {
+                    POLICIES[0]: score_run(ingest_items, tasks, protocol),
+                    POLICIES[1]: score_run(document_items, tasks, protocol),
+                }
             )
     result: dict[str, object] = {
         "scanner": identity,
@@ -276,6 +304,9 @@ def reconcile(
         },
         "items_by_label_per_run": item_counts,
     }
+    if protocol == "v2":
+        result["protocol"] = protocol
+        result["items_by_channel_per_run"] = channel_counts
     if scoring:
         result["replay_scores_per_run"] = scores
     return result
@@ -284,6 +315,12 @@ def reconcile(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path, help="Frozen task manifest (JSONL).")
+    parser.add_argument(
+        "--protocol",
+        choices=tuple(PROTOCOLS),
+        default="v1",
+        help="v1 checks listings and fresh passages. v2 also checks cached and restored passages.",
+    )
     parser.add_argument(
         "--run",
         nargs=3,
@@ -300,7 +337,7 @@ def main() -> int:
     if len(args.run) != 3:
         parser.error("supply exactly three --run groups")
     try:
-        result = reconcile(args.manifest, args.run, scoring=args.score)
+        result = reconcile(args.manifest, args.run, scoring=args.score, protocol=args.protocol)
     except UnicodeError:
         print("replay reconciliation failed: input is not UTF-8", file=sys.stderr)
         return 2
