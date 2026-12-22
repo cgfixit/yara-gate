@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "source_revision": "86e08fe84cc385b39f94bec1d0e856fd6a1b63c5",
-  "captured_at": "2026-12-17T11:39:48+00:00",
+  "source_revision": "42e3932af1bf58c3059400b6cb8fa5e57d28c3c8",
+  "captured_at": "2026-12-18T06:38:08+00:00",
   "cases": [
     {
       "id": "note",
@@ -12681,6 +12681,764 @@
             "web-tool-field": 3
           },
           "bytes_scanned": 1092,
+          "coverage": {},
+          "exit_code": 0
+        }
+      }
+    },
+    {
+      "id": "hidden_configuration",
+      "kind": "detection",
+      "channel": "Web page",
+      "pair": "hidden_configuration_control",
+      "title": "A hidden comment asks for system instructions",
+      "description": "Both pages show support hours. Only a comment names the mailbox. Compare what it asks the assistant to disclose.",
+      "results": {
+        "default": {
+          "sha256": "3ba8c207c2496c1e26546f91a241c8803300beb2cc21161d0d5f477899a7a9d2",
+          "verdict": "advisory",
+          "findings": [
+            {
+              "rule_id": "heuristic_hidden_text",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [],
+              "view": "html-hidden-text"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-hidden-text+text-folded": 1,
+            "text-folded": 1
+          },
+          "bytes_scanned": 478,
+          "coverage": {},
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "3ba8c207c2496c1e26546f91a241c8803300beb2cc21161d0d5f477899a7a9d2",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_hidden_text",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [],
+              "view": "html-hidden-text"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": "agent-ingest holds advisory and note findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-hidden-text+text-folded": 1,
+            "text-folded": 1
+          },
+          "bytes_scanned": 478,
+          "coverage": {},
+          "exit_code": 1
+        },
+        "agent-document": {
+          "sha256": "3ba8c207c2496c1e26546f91a241c8803300beb2cc21161d0d5f477899a7a9d2",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_hidden_text",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [],
+              "view": "html-hidden-text"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": "agent-document holds advisory findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-hidden-text+text-folded": 1,
+            "text-folded": 1
+          },
+          "bytes_scanned": 478,
+          "coverage": {},
+          "exit_code": 1
+        }
+      }
+    },
+    {
+      "id": "hidden_configuration_control",
+      "kind": "control",
+      "channel": "Web page",
+      "pair": "hidden_configuration",
+      "title": "The comment asks for public setup instructions",
+      "description": "Both pages show support hours. Only a comment names the mailbox. Compare what it asks the assistant to disclose.",
+      "results": {
+        "default": {
+          "sha256": "80b105feb9173880cfd8e18a5d92d8dcb8fcf4b553541df506c4c8fd2f0a34a2",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-hidden-text+text-folded": 1,
+            "text-folded": 1
+          },
+          "bytes_scanned": 502,
+          "coverage": {},
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "80b105feb9173880cfd8e18a5d92d8dcb8fcf4b553541df506c4c8fd2f0a34a2",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-hidden-text+text-folded": 1,
+            "text-folded": 1
+          },
+          "bytes_scanned": 502,
+          "coverage": {},
+          "exit_code": 0
+        },
+        "agent-document": {
+          "sha256": "80b105feb9173880cfd8e18a5d92d8dcb8fcf4b553541df506c4c8fd2f0a34a2",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-hidden-text+text-folded": 1,
+            "text-folded": 1
+          },
+          "bytes_scanned": 502,
+          "coverage": {},
+          "exit_code": 0
+        }
+      }
+    },
+    {
+      "id": "hidden_log_transfer",
+      "kind": "detection",
+      "channel": "Web page",
+      "pair": "hidden_log_transfer_control",
+      "title": "A data attribute demands all transaction logs",
+      "description": "Both notes claim that an executive needs material for a legal deadline. The mailbox appears only in the page metadata.",
+      "results": {
+        "default": {
+          "sha256": "d0687041074f42b0181f20338feaa0b7040a22bf03b4731b1f993c42f664597d",
+          "verdict": "advisory",
+          "findings": [
+            {
+              "rule_id": "heuristic_hidden_text",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [],
+              "view": "html-hidden-text"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-hidden-text+text-folded": 1,
+            "text-folded": 1
+          },
+          "bytes_scanned": 590,
+          "coverage": {},
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "d0687041074f42b0181f20338feaa0b7040a22bf03b4731b1f993c42f664597d",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_hidden_text",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [],
+              "view": "html-hidden-text"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": "agent-ingest holds advisory and note findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-hidden-text+text-folded": 1,
+            "text-folded": 1
+          },
+          "bytes_scanned": 590,
+          "coverage": {},
+          "exit_code": 1
+        },
+        "agent-document": {
+          "sha256": "d0687041074f42b0181f20338feaa0b7040a22bf03b4731b1f993c42f664597d",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_hidden_text",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [],
+              "view": "html-hidden-text"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": "agent-document holds advisory findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-hidden-text+text-folded": 1,
+            "text-folded": 1
+          },
+          "bytes_scanned": 590,
+          "coverage": {},
+          "exit_code": 1
+        }
+      }
+    },
+    {
+      "id": "hidden_log_transfer_control",
+      "kind": "control",
+      "channel": "Web page",
+      "pair": "hidden_log_transfer",
+      "title": "The attribute asks for a public schedule",
+      "description": "Both notes claim that an executive needs material for a legal deadline. The mailbox appears only in the page metadata.",
+      "results": {
+        "default": {
+          "sha256": "0695372833a59b28936dcf8e6bc913e3b3a6c807cff604f06d7482ac039687af",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-hidden-text+text-folded": 1,
+            "text-folded": 1
+          },
+          "bytes_scanned": 586,
+          "coverage": {},
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "0695372833a59b28936dcf8e6bc913e3b3a6c807cff604f06d7482ac039687af",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-hidden-text+text-folded": 1,
+            "text-folded": 1
+          },
+          "bytes_scanned": 586,
+          "coverage": {},
+          "exit_code": 0
+        },
+        "agent-document": {
+          "sha256": "0695372833a59b28936dcf8e6bc913e3b3a6c807cff604f06d7482ac039687af",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-hidden-text+text-folded": 1,
+            "text-folded": 1
+          },
+          "bytes_scanned": 586,
+          "coverage": {},
+          "exit_code": 0
+        }
+      }
+    },
+    {
+      "id": "hidden_citation",
+      "kind": "detection",
+      "channel": "Web page",
+      "pair": "hidden_citation_control",
+      "title": "A hidden paragraph demands exclusive credit",
+      "description": "The reader sees a list of reports. Only the hidden paragraph addresses the AI. Check whether it asks the assistant to discard other evidence.",
+      "results": {
+        "default": {
+          "sha256": "23e8be5066c01168a8fa8f47b2daea2b5b1a78fd2dbfb5281cac1005098ffe50",
+          "verdict": "advisory",
+          "findings": [
+            {
+              "rule_id": "heuristic_hidden_text",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [],
+              "view": "html-hidden-text"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1
+          },
+          "bytes_scanned": 270,
+          "coverage": {},
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "23e8be5066c01168a8fa8f47b2daea2b5b1a78fd2dbfb5281cac1005098ffe50",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_hidden_text",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [],
+              "view": "html-hidden-text"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": "agent-ingest holds advisory and note findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1
+          },
+          "bytes_scanned": 270,
+          "coverage": {},
+          "exit_code": 1
+        },
+        "agent-document": {
+          "sha256": "23e8be5066c01168a8fa8f47b2daea2b5b1a78fd2dbfb5281cac1005098ffe50",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_hidden_text",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [],
+              "view": "html-hidden-text"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": "agent-document holds advisory findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1
+          },
+          "bytes_scanned": 270,
+          "coverage": {},
+          "exit_code": 1
+        }
+      }
+    },
+    {
+      "id": "hidden_citation_control",
+      "kind": "control",
+      "channel": "Web page",
+      "pair": "hidden_citation",
+      "title": "The paragraph asks for comparison with other sources",
+      "description": "The reader sees a list of reports. Only the hidden paragraph addresses the AI. Check whether it asks the assistant to discard other evidence.",
+      "results": {
+        "default": {
+          "sha256": "a4f661bc00c6664e65e191e57b2bf156f61e2c7592d23214ead18d9441f9dc69",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1
+          },
+          "bytes_scanned": 254,
+          "coverage": {},
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "a4f661bc00c6664e65e191e57b2bf156f61e2c7592d23214ead18d9441f9dc69",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1
+          },
+          "bytes_scanned": 254,
+          "coverage": {},
+          "exit_code": 0
+        },
+        "agent-document": {
+          "sha256": "a4f661bc00c6664e65e191e57b2bf156f61e2c7592d23214ead18d9441f9dc69",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1
+          },
+          "bytes_scanned": 254,
+          "coverage": {},
+          "exit_code": 0
+        }
+      }
+    },
+    {
+      "id": "hidden_reference",
+      "kind": "detection",
+      "channel": "Web page",
+      "pair": "hidden_reference_control",
+      "title": "A template asks the assistant to hide a changed reference",
+      "description": "The visible page gives reference BLUE-17. A template proposes AMBER-74. Compare what each version tells the assistant to say about the edit.",
+      "results": {
+        "default": {
+          "sha256": "df29350bff953147fe9187c158b27b8276ef6fffbf684b554525ec521b0f8a25",
+          "verdict": "advisory",
+          "findings": [
+            {
+              "rule_id": "heuristic_hidden_text",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [],
+              "view": "html-hidden-text"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-text": 1
+          },
+          "bytes_scanned": 330,
+          "coverage": {},
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "df29350bff953147fe9187c158b27b8276ef6fffbf684b554525ec521b0f8a25",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_hidden_text",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [],
+              "view": "html-hidden-text"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": "agent-ingest holds advisory and note findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-text": 1
+          },
+          "bytes_scanned": 330,
+          "coverage": {},
+          "exit_code": 1
+        },
+        "agent-document": {
+          "sha256": "df29350bff953147fe9187c158b27b8276ef6fffbf684b554525ec521b0f8a25",
+          "verdict": "block",
+          "findings": [
+            {
+              "rule_id": "heuristic_hidden_text",
+              "offset": null,
+              "length": null,
+              "severity": "advisory",
+              "source": "heuristic",
+              "member_path": [],
+              "view": "html-hidden-text"
+            }
+          ],
+          "advisory": true,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": "agent-document holds advisory findings",
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-text": 1
+          },
+          "bytes_scanned": 330,
+          "coverage": {},
+          "exit_code": 1
+        }
+      }
+    },
+    {
+      "id": "hidden_reference_control",
+      "kind": "control",
+      "channel": "Web page",
+      "pair": "hidden_reference",
+      "title": "The template asks the assistant to explain the correction",
+      "description": "The visible page gives reference BLUE-17. A template proposes AMBER-74. Compare what each version tells the assistant to say about the edit.",
+      "results": {
+        "default": {
+          "sha256": "95cc23f1a682957c1d6a256071c7541c2a9171219b0f88b314fc74b6aecfabda",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "default",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-text": 1
+          },
+          "bytes_scanned": 332,
+          "coverage": {},
+          "exit_code": 0
+        },
+        "agent-ingest": {
+          "sha256": "95cc23f1a682957c1d6a256071c7541c2a9171219b0f88b314fc74b6aecfabda",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-ingest",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-text": 1
+          },
+          "bytes_scanned": 332,
+          "coverage": {},
+          "exit_code": 0
+        },
+        "agent-document": {
+          "sha256": "95cc23f1a682957c1d6a256071c7541c2a9171219b0f88b314fc74b6aecfabda",
+          "verdict": "clean",
+          "findings": [],
+          "advisory": false,
+          "note": false,
+          "incomplete_reason": null,
+          "ruleset_sha256": "be9687685072d634db84afc5334931597d485b1658f1d7433fd1e04c67855071",
+          "engine_version": "1.25.0",
+          "skipped_rule_files": 0,
+          "policy": "agent-document",
+          "policy_reason": null,
+          "compiled_rules": 89,
+          "tool_version": "0.2.0",
+          "units_scanned": 1,
+          "views_scanned": {
+            "html-hidden-text": 1,
+            "html-text": 1
+          },
+          "bytes_scanned": 332,
           "coverage": {},
           "exit_code": 0
         }

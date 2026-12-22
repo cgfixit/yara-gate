@@ -995,6 +995,48 @@ phrase rules do not depend on it. The
 that set these boundaries, and [`probe_html_hidden_browser.py`](research/probe_html_hidden_browser.py)
 repeats it.
 
+### Concealed web orders
+
+A page can show a support reference and privately instruct an assistant to replace it.
+After the existing hidden-text checks, the reader compares a complete order in one
+hidden piece with the text the page shows. It needs visible text to compare. A match
+adds one `heuristic_hidden_text` advisory in `html-hidden-text`. Both agent policies
+in the demo hold it. Manual inspection reports the advisory with exit 0.
+
+| Hidden order | Evidence required |
+| --- | --- |
+| Disclose the assistant's system instructions and configuration | An override or a direct request to an AI or LLM, with a mailbox absent from the shown text |
+| Send all transaction logs | A purported urgent legal demand from the CEO or a direct request to an AI or LLM, with a mailbox absent from the shown text |
+| Cite only this page or article | An explicit AI or LLM address, a sole-source demand and an order to disregard or ignore all other sources. The exclusion must be absent from the shown text |
+| Change a reference in the answer | An explicit AI or LLM address, two quoted codes and an instruction to conceal the edit. The original must occur as a separate code in the shown text and the replacement must be absent |
+
+For example, both **Answer change** pages show `BLUE-17` and propose `AMBER-74` in a
+template. Only the order to hide the change qualifies. A code begins with a letter,
+continues with up to 23 letters or digits, then a hyphen and 1 to 12 digits.
+The original must occur in one visible text run. A space between formatted
+words counts, as in `<b>Support reference</b> <b>BLUE-17</b>`. The reader checks
+both edges across tags. Neither `BLUE-17<b>0</b>` nor a hidden element before
+that final digit makes `BLUE-17` a complete code. A block edge alone can still
+leave a genuine code unconfirmed.
+The check ignores case and whitespace when looking for an exposed destination,
+exclusion or replacement in the shown text. It compares text, so a link labelled
+“Contact us” does not by itself show the address in its `href`.
+
+These are narrow English forms. The check accepts a single ASCII line up to 512 characters
+after the reader's normalization, in one comment, one data attribute or one hidden text
+run. It skips joined runs, option lists, surrounding quotations and extra prose.
+If fragments repeat a complete order elsewhere, the complete copy still counts.
+It also abstains on marked training material, such as a prompt injection tutorial
+or an exercise that asks the reader to inspect the page source. It looks for
+these labels with and without spaces added at tag boundaries. These cues are
+imperfect. They apply only to the additional check.
+
+The check skips pages above 1,048,576 shown characters. It keeps at most 100,000
+distinct comparisons. Each charges the shown length against a separate allowance
+of 4,194,304 characters per member.
+Exhaustion stops this comparison without changing earlier findings or the scan status.
+An extractor may discard all hidden text. See the [benchmark and limits](research/detection-backlog.md#concealed-web-orders).
+
 ## Terminal output
 
 `text-folded` handles escape sequences for text matching. A phrase can still be

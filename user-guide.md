@@ -277,10 +277,12 @@ intended policy. Apply the new result to the replacement bytes only.
 
 Run `yara-gate demo` for the local scan workbench backed by the real scanner.
 Without a checkout, the [public recorded demo](https://cgfixit.github.io/yara-gate/)
-replays saved results for 170 inert examples. It pairs 83 attacks with 83 benign
+replays saved results for 178 inert examples. It pairs 87 attacks with 87 benign
 controls and shows four scans that could not finish. Choose **Search snippet** to compare
-a request for first place with an ordinary comparison of support hours. The public page
-accepts no content. See [how it is built and published](docs/pages-demo.md).
+a request for first place with an ordinary comparison of support hours. In **Answer change**,
+both pages display `BLUE-17`. Only one hidden template tells the assistant to conceal
+an edit. The [hidden HTML check](docs/rules.md#concealed-web-orders) needs the original page
+markup. The public page accepts no content. See [how it is built and published](docs/pages-demo.md).
 
 ```bash
 uv run yara-gate demo --port 8765 --rules ~/Projects/yara-gate/rules
@@ -297,7 +299,7 @@ Open the printed `http://127.0.0.1:8765/` URL. Stop the server with Control-C. T
    the paste limit is 64 KiB. Pastes use the name `paste.txt`. Use the CLI/library
    with the original type/name for files, model inputs, and larger content.
    The list holds the catalog the public demo records, grouped by intake channel:
-   83 attacks paired with benign twins. For the [web tool examples](docs/rules.md#web-tool-fields),
+   87 attacks paired with benign twins. For the [web tool examples](docs/rules.md#web-tool-fields),
    select a built-in sample to keep the capture's filename. The other pairs include RSS, PDF form
    tooltips and dropdown labels, and UTF-32 text. The catalog also has three scans that
    cannot finish, including a 7z archive the scanner cannot open, a tool document past the JSON
