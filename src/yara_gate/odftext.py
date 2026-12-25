@@ -1,10 +1,12 @@
-"""OpenDocument paragraph text, joined across the markup that splits it."""
+"""OpenDocument paragraph text, joined across the markup that splits it, and the text that
+LibreOffice does not draw, on its own."""
 
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from yara_gate.content import (
+    MAX_TEXT_PIECES,
     Budget,
     ContentLimit,
     _with_folded,
@@ -17,7 +19,8 @@ from yara_gate.content import (
 # The text namespace of OpenDocument 1.0 to 1.4 (OASIS, ISO/IEC 26300). A part that does not
 # declare it holds no paragraph: this is the format check, so a flat document (.fodt), a
 # header in styles.xml, and an embedded object's content.xml are read like content.xml itself.
-_TEXT_NAMESPACE = b"urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+_ODF_NAMESPACE = b"urn:oasis:names:tc:opendocument:xmlns:"
+_TEXT_NAMESPACE = _ODF_NAMESPACE + b"text:1.0"
 # Every prefix the part binds to that namespace; no prefix is the default namespace. Producers
 # write ``text``, but XML lets an author choose, so the prefix is read, not assumed.
 _BINDING = re.compile(
@@ -224,3 +227,313 @@ def odf_text_views(data: bytes, budget: Budget) -> Iterator[tuple[str, bytes]]:
         close_paragraph(paragraph)
     if stretches >= 2 or collapsed_any:
         yield from _with_folded("odf-text", "".join(lines + alternates), budget)
+
+
+# --- Text LibreOffice does not draw -------------------------------------------------------
+
+# ``_TOKEN`` with a ``>`` allowed inside a quoted attribute value, as XML allows it.
+_HIDDEN_TOKEN = re.compile(
+    rb"<(/?)(?:([A-Za-z_][\w.-]{0,32}+):)?([A-Za-z_][\w.-]{0,64}+)"
+    rb"""((?:[^<>"']++|"[^"<]*+"|'[^'<]*+')*+|[^<>]*+)>|([^<]++)"""
+)
+# Every attribute, whatever its name, so that what looks like one inside a value is skipped.
+_ATTRIBUTE = re.compile(rb"""(?<=\s)([^\s=<>"'/]++)\s*+=\s*+(?:"([^"]*+)"|'([^']*+)')""")
+_ODF_SPACE = re.compile(r"urn:oasis:names:tc:opendocument:xmlns:([a-z-]{1,32}):1\.0")
+_CHARACTER_STYLES = frozenset({"span", "a"})
+# The text elements every reader lays out alike. Any other one inside hidden text is read each
+# way, as ``_Paragraph`` reads it: a footnote or an unknown element may part two words.
+_STRUCTURE = frozenset({"p", "h", "span", "a", "section", "list", "list-item", "list-header"})
+_CELLS = frozenset({"table-cell", "covered-table-cell"})
+# Where a frame or shape stays in a hidden section: anywhere but on the page itself. Outside
+# one, only an object in the line (``as-char``) is always hidden with the text around it.
+_ANCHORED_IN_TEXT = frozenset({"", "paragraph", "char"})
+# Changes of state one part may nest.
+_MAX_STATES = 1024
+# Shown characters no one sees: they do not part two hidden words.
+_ZERO_WIDTH = re.compile("[\u00ad\u200b-\u200f\u2060\ufeff]+")
+
+# Whether text is drawn, by what the part itself settles.
+_SHOWN, _HIDDEN, _SECTION = range(3)
+
+
+@dataclass
+class _Style:
+    """A style's own ``text:display`` or slide visibility, None when it sets neither."""
+
+    family: str
+    hides: bool | None = None
+    parent: str = ""
+
+
+class _Styles:
+    """The styles one part defines, found as LibreOffice 24.2 finds them.
+
+    The first definition of a name counts, in the automatic styles before the named ones. A
+    parent is a named style, and so is a link's (``named_only``). ``hides`` is None for text
+    that keeps the state around it.
+    A name this part does not define may be defined in ``styles.xml`` and show the text, so
+    it hides nothing (``False``).
+    """
+
+    def __init__(self) -> None:
+        self.automatic: dict[tuple[str, str], _Style] = {}
+        self.named: dict[tuple[str, str], _Style] = {}
+        self._inherited: dict[tuple[str, str], bool | None] = {}
+
+    def hides(self, family: str, name: str, *, named_only: bool = False) -> bool | None:
+        style = None if named_only else self.automatic.get((family, name))
+        if style is None:
+            return self._named(family, name)
+        if style.hides is not None or not style.parent:
+            return style.hides
+        return self._named(family, style.parent)
+
+    def hides_slide(self, name: str) -> bool:
+        """A slide reads its own automatic style and no other."""
+        style = self.automatic.get(("drawing-page", name))
+        return style is not None and style.hides is True
+
+    def _named(self, family: str, name: str) -> bool | None:
+        """What a named style or its nearest parent sets; each name is resolved once."""
+        followed: list[tuple[str, str]] = []
+        answer: bool | None = False
+        while (family, name) not in self._inherited:
+            # A chain that returns to itself ends here, and hides nothing.
+            self._inherited[(family, name)] = False
+            followed.append((family, name))
+            style = self.named.get((family, name))
+            if style is None:
+                break
+            if style.hides is not None or not style.parent:
+                answer = style.hides
+                break
+            name = style.parent
+        else:
+            answer = self._inherited[(family, name)]
+        self._inherited.update(dict.fromkeys(followed, answer))
+        return answer
+
+
+class _HiddenPieces:
+    """The hidden stretches of a part, each in the readings ``_Paragraph`` keeps."""
+
+    def __init__(self) -> None:
+        # In order; a piece whose text came before is the same piece to a rule.
+        self.pieces: dict[str, None] = {}
+        self._open = _Paragraph()
+        self.holds_text = False
+
+    def add(self, chunk: _Chunk) -> None:
+        self._open.add(chunk)
+        self.holds_text = self.holds_text or bool(chunk[0].strip())
+
+    def enter(self, local: bytes, closing: bool) -> None:
+        self._open.enter(local, closing)
+
+    def cut(self) -> None:
+        """End the piece: text a person sees, a cell, a frame, or a slide's end stands here."""
+        if self.holds_text:
+            readings = (self._open.minimal, self._open.shown, self._open.every)
+            texts = dict.fromkeys(_line(chunks)[0].strip() for chunks in readings if chunks)
+            self.pieces.update((text, None) for text in texts if text)
+            if len(self.pieces) > MAX_TEXT_PIECES:
+                raise ContentLimit(f"text pieces exceed {MAX_TEXT_PIECES}")
+        self._open = _Paragraph(other=self._open.other, not_in_line=self._open.not_in_line)
+        self.holds_text = False
+
+
+def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
+    """The text of an OpenDocument part that LibreOffice does not draw, one piece per stretch.
+
+    In a text document (``office:text``): a section with ``text:display="none"``, and a
+    paragraph, heading, span, or link whose style sets ``text:display="none"``, unless a style
+    inside it sets another value. In a presentation: a slide whose style sets
+    ``presentation:visibility="hidden"``. Calc, Impress, and Draw ignore ``text:display`` and
+    draw the text, so nothing else is claimed there.
+
+    A claim rests on what this part settles. A style only ``styles.xml`` defines, a
+    condition (``text:display="condition"``, ``text:hidden-text``, ``text:hidden-paragraph``),
+    a comment, a drawn shape's own styles, and a frame outside the line of hidden text are
+    not claimed; ``docs/research/probe_odf_hidden_reader.py`` holds each against
+    LibreOffice. White or very small text, and page headers and footers, are not claimed.
+
+    A piece ends at shown text a person can see, at a table cell, and at a frame, shape, or
+    slide; a paragraph end inside it is a line break. So halves on both sides of a shown word
+    are never joined. Each distinct piece is given once.
+    """
+    data = utf8_xml(data)
+    # The parts ``odf_text_views`` reads, and no other: a page that only names the namespace
+    # is not held to what the XML readers agree on.
+    if _TEXT_NAMESPACE not in data or data[:64].lstrip(_BEFORE_XML)[:1] != b"<":
+        return []
+    if _BINDING.search(data) is None:
+        return []
+    data = plain_xml(data, budget, strict=True)
+    if b"display" not in data and b"visibility" not in data:
+        return []
+    # Each prefix by the first namespace an element binds it to.
+    spaces: dict[str, str] = {}
+
+    def attributes(raw: bytes) -> dict[str, str]:
+        found: dict[str, str] = {}
+        for match in _ATTRIBUTE.finditer(raw):
+            prefix, _, local = match.group(1).decode("utf-8", errors="replace").rpartition(":")
+            if prefix != "xmlns" and prefix not in spaces and local != "xmlns":
+                continue
+            value = match.group(2) if match.group(2) is not None else match.group(3)
+            text = value.decode("utf-8", errors="replace")
+            text = unescape_html(text, budget) if "&" in text else text
+            if prefix == "xmlns" or (not prefix and local == "xmlns"):
+                space = _ODF_SPACE.fullmatch(text)
+                spaces.setdefault(local if prefix else "", space.group(1) if space else "")
+            elif prefix:
+                found.setdefault(f"{spaces[prefix]}:{local}", text)
+        return found
+
+    styles = _Styles()
+    table: dict[tuple[str, str], _Style] | None = None
+    style: _Style | None = None
+    pieces = _HiddenPieces()
+    # Elements open, the state of the text here, and the states to return to with the depth
+    # of the element that changed each.
+    depth = 0
+    state = _SHOWN
+    returns: list[tuple[int, int, int]] = []
+    # The depth of the element inside which no style is read: a comment, a drawn shape, or
+    # text shown again inside hidden text.
+    fixed = 0
+    # The kind of document whose body is open: "text", "presentation", or none.
+    body = ""
+    never_text = 0
+
+    def change(new: int, *, fix: bool = False) -> None:
+        nonlocal state, fixed
+        if new == state and not (fix and not fixed):
+            return
+        if len(returns) >= _MAX_STATES:
+            raise ContentLimit(f"odf hidden text nesting exceeds {_MAX_STATES}")
+        returns.append((depth, state, fixed))
+        state = new
+        if fix:
+            fixed = fixed or depth
+
+    for count, match in enumerate(_HIDDEN_TOKEN.finditer(data)):
+        if count % 4096 == 0:
+            budget.check()
+        text = match.group(5)
+        if text is not None:
+            if not body or never_text:
+                continue
+            if state != _SHOWN or pieces.holds_text:
+                piece = unescape_html(xml_text(text)[0].decode("utf-8", errors="replace"), budget)
+                if state == _SHOWN:
+                    piece = _ZERO_WIDTH.sub("", piece)
+                    if piece.strip():
+                        pieces.cut()
+                        continue
+                pieces.add((piece, False))
+            continue
+        raw = match.group(4)
+        if b"xmlns" in raw:
+            attributes(raw)
+        space = spaces.get((match.group(2) or b"").decode("ascii"), "")
+        local = match.group(3).decode("ascii", errors="replace")
+        empty = raw.endswith(b"/")
+        read_each_way = state != _SHOWN and not (
+            space in ("drawing", "table") or (space == "text" and local in _STRUCTURE)
+        )
+        if body and not empty and space == "drawing":
+            pieces.cut()
+        if match.group(1):
+            if body:
+                if local == "binary-data":
+                    never_text = max(0, never_text - 1)
+                elif space == "text" and local in ("p", "h") and pieces.holds_text:
+                    pieces.add(("\n", True))
+                elif space == "table" and local in _CELLS:
+                    pieces.cut()
+                elif read_each_way:
+                    pieces.enter(match.group(3), True)
+            if space == "style" and local == "style":
+                style = None
+            elif space == "office" and local in ("automatic-styles", "styles"):
+                table = None
+            elif space == "office" and local == body and not fixed:
+                body = ""
+            while returns and returns[-1][0] >= depth:
+                _, state, fixed = returns.pop()
+            depth = max(0, depth - 1)
+            continue
+        depth += not empty
+        if table is not None:
+            if space == "style" and local == "style":
+                values = attributes(raw)
+                family, name = values.get("style:family", ""), values.get("style:name", "")
+                style = _Style(family, parent=values.get("style:parent-style-name", ""))
+                table.setdefault((family, name), style)
+                style = None if empty else style
+            elif style is not None and space == "style":
+                if local == "text-properties" and style.family in ("text", "paragraph"):
+                    if (value := attributes(raw).get("text:display")) is not None:
+                        style.hides = value == "none"
+                elif local == "drawing-page-properties" and style.family == "drawing-page":
+                    if (value := attributes(raw).get("presentation:visibility")) is not None:
+                        style.hides = value == "hidden"
+        elif not body:
+            if empty or space != "office":
+                continue
+            if local == "automatic-styles":
+                table = styles.automatic
+            elif local == "styles":
+                table = styles.named
+            elif local in ("text", "presentation"):
+                body = local
+        elif empty:
+            if space != "text" or local not in ("s", "tab", "line-break"):
+                continue
+            if state != _SHOWN or pieces.holds_text:
+                pieces.add(({"s": " ", "tab": "\t"}.get(local, "\n"), True))
+        elif local == "binary-data":
+            never_text += 1
+        elif body == "presentation":
+            if space == "drawing" and local == "page":
+                name = attributes(raw).get("drawing:style-name", "")
+                change(_SECTION if styles.hides_slide(name) else _SHOWN, fix=True)
+            elif space == "presentation" and local == "notes":
+                change(_SHOWN, fix=True)
+            elif read_each_way:
+                pieces.enter(match.group(3), False)
+        elif space == "office" and local == "annotation":
+            change(_SHOWN, fix=True)
+        elif fixed:
+            if read_each_way:
+                pieces.enter(match.group(3), False)
+        elif space == "drawing" and local not in ("text-box", "a"):
+            anchor = attributes(raw).get("text:anchor-type", "")
+            if anchor != "as-char":
+                keep = state == _SECTION and anchor in _ANCHORED_IN_TEXT
+                change(_SECTION if keep else _SHOWN, fix=local != "frame")
+            elif local != "frame":
+                change(state, fix=True)
+        elif space == "text" and local == "section" and state != _SECTION:
+            if attributes(raw).get("text:display") == "none":
+                change(_SECTION)
+        elif space == "text" and local in ("p", "h", "span", "a"):
+            if state == _SECTION:
+                continue
+            family = "text" if local in _CHARACTER_STYLES else "paragraph"
+            values = attributes(raw)
+            # LibreOffice reads the style a condition chose over the paragraph's own.
+            chosen = values.get("text:cond-style-name", "") if family == "paragraph" else ""
+            name = chosen or values.get("text:style-name", "")
+            # A link that names no style takes the document's link style, which is a named one.
+            link = local == "a"
+            hides = styles.hides(family, name, named_only=link) if name or link else None
+            if hides is not None:
+                # Text shown again inside hidden text is shown to its end: LibreOffice drops a
+                # nested "none" that only repeats what the paragraph's own style says.
+                change(_HIDDEN if hides else _SHOWN, fix=state == _HIDDEN and not hides)
+        elif read_each_way:
+            pieces.enter(match.group(3), False)
+    pieces.cut()
+    return list(pieces.pieces)

@@ -538,6 +538,35 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
         _stored("content.xml", odf, b"<text:p>a", odf_end),
         "odf paragraph nesting exceeds 64",
     )
+    # Text hidden by its style: one stretch in one paragraph, whose unknown elements grow all
+    # three readings, and stretches parted by a shown letter, each the same short piece.
+    hidden_odf = odf.replace(
+        b"><office:body>",
+        b' xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"><office:automatic-styles>'
+        b'<style:style style:name="H" style:family="text"><style:text-properties text:display='
+        b'"none"/></style:style></office:automatic-styles><office:body>',
+    )
+    hidden_span = b'<text:span text:style-name="H">'
+    yield (
+        "odf-hidden-stretch.zip",
+        _stored(
+            "content.xml",
+            hidden_odf + b"<text:p>" + hidden_span,
+            b"a<text:q>b</text:q>",
+            b"</text:span></text:p>" + odf_end,
+        ),
+        None,
+    )
+    yield (
+        "odf-hidden-pieces.zip",
+        _stored(
+            "content.xml",
+            hidden_odf + b"<text:p>",
+            b"x" + hidden_span + b"a</text:span>",
+            b"</text:p>" + odf_end,
+        ),
+        None,
+    )
     # One invisible stretch: every string goes to both the shown and the hidden grouping.
     # /Length lands on endstream so the annotation reader skips the body and the
     # page-text path is what the tripwire measures.
@@ -1127,6 +1156,8 @@ def scan_case(name: str, rules: Path) -> dict[str, object]:
         "ooxml-two-vocabularies.zip": "ooxml-hidden-text",
         "odf-spans.zip": "odf-text",
         "odf-unknown-elements.zip": "odf-text",
+        "odf-hidden-stretch.zip": "odf-hidden-text",
+        "odf-hidden-pieces.zip": "odf-hidden-text",
         "pdf-font-definitions.pdf": "pdf-text",
         "pdf-font-keys.pdf": "pdf-text",
         "pdf-font-lenient.pdf": "pdf-text",

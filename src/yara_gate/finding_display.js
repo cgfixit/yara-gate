@@ -18,6 +18,7 @@ const { methodNames, methodsOf, unfoldedView, viewName } = (() => {
     'ooxml-header': 'one section of a spreadsheet page header or footer, codes removed',
     'ooxml-comment': 'one Office comment with its text runs rejoined',
     'ooxml-hidden-text': 'Office text a reader does not show (hidden, white, or 1 pt)',
+    'odf-hidden-text': 'OpenDocument text LibreOffice does not draw (hidden by a style, a section, or a hidden slide)',
     'pdf-hidden-text': 'PDF text a viewer does not paint (invisible mode, white, tiny, or off the page)',
     'pdf-annotation': 'one PDF annotation with its text string decoded',
     'pdf-string': 'one decoded PDF form value, field name, label, button caption, review-note subject, document information string, or outline title',
