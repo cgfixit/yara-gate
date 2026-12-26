@@ -1,7 +1,10 @@
 # Shadow evaluation protocol
 
-Status: frozen on 2026-11-20. It was written under [#236](https://github.com/cgfixit/yara-gate/issues/236); the pilot it describes
-is tracked in [#294](https://github.com/cgfixit/yara-gate/issues/294) and the classifier adapter in [#295](https://github.com/cgfixit/yara-gate/issues/295). The conditions,
+This protocol was frozen on 2026-11-20 under [#236](https://github.com/cgfixit/yara-gate/issues/236).
+See the [Harness comparison](../verification/2026-12-26-harness-enforcement.md)
+for [#294](https://github.com/cgfixit/yara-gate/issues/294) and the
+[offline classifier decision](../verification/2026-12-26-classifier-decision.md)
+for [#295](https://github.com/cgfixit/yara-gate/issues/295). The conditions,
 pilot size, and budgets are the owner's decisions of 2026-11-16, recorded on #236. The
 capture format, the mapping from metrics to records, and the interval method are this
 document's. Change a frozen value only with a dated entry under [Changes](#changes), made
@@ -34,10 +37,12 @@ tests withholding in an isolated consumer. Live admission settings stay unchange
 | --- | --- |
 | off | Nothing. The baseline for outcomes and completion |
 | gate-only | `yara-gate replay` over the capture |
-| classifier-only | The classifier adapter. Not built; it follows the replay baseline ([#295](https://github.com/cgfixit/yara-gate/issues/295)) |
-| combined | Both. A low classifier score never clears a gate finding |
+| classifier-only | A separate offline scorer sees the captured inputs. Replay can carry its results |
+| combined | Compare the union of classifier flags and gate holds offline. A low score never clears a gate finding |
 
-Each condition runs **3 times** over the same frozen tasks.
+Each fixed condition runs **3 times** over the same frozen tasks. For
+the offline conditions, each repetition uses the corresponding off run's
+inputs. Only a consumer experiment can measure a change in answers.
 
 ## Tasks
 
@@ -444,3 +449,7 @@ before computing scores. Use the operator-selected ProtectAI revision and
 the December capture. The development procedure and incremental budgets
 apply to this candidate only. The original completion and latency ceilings
 still apply.
+
+2026-12-26. Record the [decision against an adapter](../verification/2026-12-26-classifier-decision.md)
+after the comparison. Both offline conditions used the three captured
+off runs. The pilot, thresholds and budgets are unchanged.

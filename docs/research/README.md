@@ -14,7 +14,7 @@ revision; it is a lead to reproduce on the current tree, not a description of it
 | Page | Use it for |
 | --- | --- |
 | [detection-backlog.md](detection-backlog.md) | What to build next, what not to build and why, and how to keep tokens, settings keys, the engine, and vendor pins current |
-| [shadow-evaluation-protocol.md](shadow-evaluation-protocol.md) | How to measure replay and actual withholding separately, reconcile Harness receipts and check the budgets. The [December decision](../verification/2026-12-26-harness-enforcement.md) covers [#294](https://github.com/cgfixit/yara-gate/issues/294). Protocol changes are dated in the page. |
+| [shadow-evaluation-protocol.md](shadow-evaluation-protocol.md) | How to reconcile receipts, compare flags and measure the cost of withholding. See the [Harness decision](../verification/2026-12-26-harness-enforcement.md) for #294 and the [offline classifier decision](../verification/2026-12-26-classifier-decision.md) for #295. Protocol changes are dated in the page. |
 
 ## Dated records
 

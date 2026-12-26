@@ -161,6 +161,11 @@ To measure how often a hold costs a useful answer, compare the same tasks with
 and without withholding. The [Harness study](docs/verification/2026-12-26-harness-enforcement.md)
 counts lost answers separately from proposed holds and shows how to check the receipts.
 
+If a capture includes a `classifier` object, replay copies it into the output.
+It never runs a model or uses a score to clear a hold. The
+[offline comparison](docs/verification/2026-12-26-classifier-decision.md) explains why the
+tested classifier stayed out of the package.
+
 ## 5. Read a report
 
 Start with the current held queue:
