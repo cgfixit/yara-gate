@@ -648,6 +648,12 @@ README next to a changelog. Scan the bytes the model will read. A scan of the sa
 joined some other way says nothing about the prompt, and a clean result is not evidence
 that no instruction spans a join.
 
+Keep a private map from each occurrence to its source and UTF-8 byte range.
+Two identical strings can occupy different positions. For a listing, preserve the
+serialized rows. For separate tool messages, check the delimiter the provider
+actually renders. The [Harness comparison](verification/2026-12-26-harness-enforcement.md)
+measures both boundaries against the original per-item decisions.
+
 One assembled scan cost 2.6 ms for 4 KB in four items, 9.9 ms for 32 KB, 34 ms for
 128 KB, and 146 ms for 512 KB (medians of nine warm scans of benign prose on a
 four-core Linux container; [record](verification/2026-12-06-bom-svg-scope-assembly.md)).
@@ -983,6 +989,14 @@ For evaluation, pass `--require-complete` to require a nonempty capture with eve
 counts listed above. Items can still specify different policies. A run that fails this
 check exits 2 and prints the item, failed, truncated, and identity counts on stderr.
 Stdout keeps the same JSON Lines envelopes and summary for diagnosis.
+
+For a [paired Harness comparison](research/shadow-evaluation-protocol.md#checking-the-harness-replay),
+set the policy on **each line** of the two private copies. A line's policy takes
+precedence over the command default. Use `--protocol v2` on the reconciliation
+script when the capture includes cached or restored passages. With `--score` the
+script checks each proposed decision against the recorded scan. If a decision
+disagrees, recover the original inputs and replay them. Editing the decision by
+hand would leave the rest of the evidence in doubt.
 
 Like any scan, a replay can fill the compiled-rule cache under the user cache directory.
 An envelope describes a capture. Admission uses a fresh `scan` or `scan_bytes` record for

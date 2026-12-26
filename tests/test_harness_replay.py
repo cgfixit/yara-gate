@@ -7,10 +7,12 @@ from pathlib import Path
 
 import pytest
 
+from yara_gate.models import DOCUMENT_NOTES
+
 SCORER = Path(__file__).resolve().parents[1] / "scripts" / "check_harness_replay.py"
 
 
-def run_scorer(tmp_path, deliveries, *options, alter=None):
+def run_scorer(tmp_path, deliveries, *options, alter=None, alter_gate=None):
     def write(name, rows):
         path = tmp_path / name
         path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
@@ -71,8 +73,9 @@ def run_scorer(tmp_path, deliveries, *options, alter=None):
                         identity,
                         sha256=digest,
                         policy=policy,
-                        findings=[{"rule_id": "fixture"}] if held else [],
+                        findings=[{"rule_id": "fixture", "severity": "block"}] if held else [],
                         verdict="block" if held else "clean",
+                        exit_code=1 if held else 0,
                         scan_seconds=0.001,
                     ),
                     wall_seconds=0.2 if held else 0.1,
@@ -80,6 +83,8 @@ def run_scorer(tmp_path, deliveries, *options, alter=None):
             )
         if alter and policy == "agent-document":
             rows[-1].update(alter)
+        if alter_gate and policy == "agent-document":
+            rows[-1]["gate"].update(alter_gate)
         rows.append(
             dict(
                 record="summary",
@@ -170,3 +175,51 @@ def test_v2_preserves_receipt_and_replay_boundaries(tmp_path, channel, alter, me
     result = run_scorer(tmp_path, [channel], "--protocol", "v2", alter=alter)
     assert result.returncode == 2 and not result.stdout
     assert message in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("protocol", "channel", "decision"),
+    [
+        ("v1", "search-listing", "hold"),
+        ("v2", "cached-passages", "hold"),
+        ("v2", "restored-passages", "admit"),
+    ],
+)
+def test_score_rejects_a_decision_that_contradicts_the_scan(tmp_path, protocol, channel, decision):
+    result = run_scorer(
+        tmp_path,
+        [channel],
+        "--protocol",
+        protocol,
+        "--score",
+        alter={"proposed_decision": decision},
+    )
+    assert result.returncode == 2 and not result.stdout
+    assert "agent-document" in result.stderr and "decision" in result.stderr
+
+
+@pytest.mark.parametrize("change", [{"exit_code": True}, {"exit_code": 0}, {"findings": [None]}])
+def test_score_refuses_invalid_gate_before_comparing_decisions(tmp_path, change):
+    result = run_scorer(
+        tmp_path, ["restored-passages"], "--protocol", "v2", "--score", alter_gate=change
+    )
+    assert result.returncode == 2 and not result.stdout
+    assert "invalid gate" in result.stderr
+
+
+def test_document_note_scores_as_a_match_and_an_admit(tmp_path):
+    note = dict(
+        verdict="advisory",
+        note=True,
+        advisory=False,
+        policy_reason=DOCUMENT_NOTES,
+        findings=[{"rule_id": "fixture", "severity": "note"}],
+    )
+    result = run_scorer(
+        tmp_path, ["cached-passages"], "--protocol", "v2", "--score", alter_gate=note
+    )
+    assert result.returncode == 0, result.stderr
+    document = json.loads(result.stdout)["replay_scores_per_run"][0]["agent-document"]
+    scores = document["by_channel"]["cached-passages"]["by_cohort"]["locked"]["benign"]
+    assert scores["items_with_findings"]["count"] == 1
+    assert scores["items_with_proposed_hold"]["count"] == 0

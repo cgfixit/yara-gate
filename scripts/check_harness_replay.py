@@ -13,13 +13,16 @@ from typing import Any
 
 from yara_gate.replay import (
     _DIGEST,
+    _EXIT,
     _IDENTITY,
-    ADMIT,
+    _SEVERITIES,
     COMPLETE,
     HOLD,
     SCHEMA_VERSION,
+    ShadowScan,
     _identified,
     _unique,
+    proposed_decision,
 )
 
 POLICIES = ("agent-ingest", "agent-document")
@@ -117,17 +120,38 @@ def seconds(value: object, line: int, field: str) -> float:
 
 
 def observe(row: dict[str, Any], gate: dict[str, Any], task: str, line: int) -> Observation:
-    decision = row.get("proposed_decision")
     findings = gate.get("findings")
-    if decision not in (ADMIT, HOLD) or not isinstance(findings, list):
-        raise ValueError(f"line {line}: scoring requires a decision and findings list")
+    if (
+        type(gate.get("exit_code")) is not int
+        or gate["exit_code"] != _EXIT[gate["verdict"]]
+        or not isinstance(findings, list)
+        or bool(findings) != (gate["verdict"] != "clean")
+        or not all(
+            isinstance(item, dict)
+            and isinstance(item.get("rule_id"), str)
+            and isinstance(item.get("severity"), str)
+            and item["severity"] in _SEVERITIES
+            for item in findings
+        )
+    ):
+        raise ValueError(f"line {line}: invalid gate exit code or findings for scoring")
+    scan = ShadowScan(
+        status=COMPLETE,
+        status_reason=None,
+        sha256=row["text_sha256"],
+        record=gate,
+        wall_seconds=seconds(row.get("wall_seconds"), line, "wall_seconds"),
+    )
+    decision = proposed_decision(scan, row["policy"])
+    if row.get("proposed_decision") != decision:
+        raise ValueError(f"line {line}: proposed decision differs from the gate record")
     return Observation(
         task,
         row["channel"],
         decision == HOLD,
         bool(findings),
         seconds(gate.get("scan_seconds"), line, "scan_seconds"),
-        seconds(row.get("wall_seconds"), line, "wall_seconds"),
+        scan.wall_seconds,
     )
 
 

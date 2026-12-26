@@ -16,7 +16,10 @@ Run these from the repository root.
   manifest and capture receipts with both policy outputs from each of three
   runs. The default checks listings and fresh fetches. Use `--protocol v2` when
   the run also includes cached or restored passages. Add `--score` to report
-  rates and latency after reconciliation, including per-channel results in v2. See the [protocol and file formats](../docs/research/shadow-evaluation-protocol.md#checking-the-harness-replay).
+  rates and latency after reconciliation, including per-channel results in v2.
+  Scoring rechecks each proposed decision against the recorded scan and policy.
+  A disagreement exits 2 before any rates are printed. See the
+  [protocol and file formats](../docs/research/shadow-evaluation-protocol.md#checking-the-harness-replay).
 
 ## Demo build and deployment
 
