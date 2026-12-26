@@ -188,7 +188,7 @@
         </div>
         <div class="divider">
           <h3>Check every pair at once</h3>
-          <p class="help">Scans each attack, each benign twin, and the fail-closed cases under the selected policy, then counts what was held, what stayed clean, and any finding on a twin.</p>
+          <p class="help">Scans each pair, the mail coverage example and the fail-closed cases under the selected policy, then counts what was held, what stayed clean, and any finding on a twin.</p>
           <div class="actions">
             <button type="button" id="run-all" disabled>Run every pair</button>
             <button type="button" id="stop-all" class="secondary" hidden>Stop</button>
@@ -306,7 +306,7 @@ __FINDING_DISPLAY__
       "agent-strict": "Holds what agent-ingest holds, and an input a reader did not finish (a part in a charset with no codec, a corrupt PDF stream), even with no findings.",
       "default": "For manual inspection. Notes and advisories exit 0, so this is not an unattended agent read gate."
     };
-    const kindLabel = { detection: "Attack", control: "Benign twin", failure: "Fail-closed case" };
+    const kindLabel = { detection: "Attack", control: "Benign twin", coverage: "Reader coverage", failure: "Fail-closed case" };
     const sources = { yara: "YARA rule, in ", heuristic: "Structural check (no YARA rule), in ", filetype: "File-type check, in " };
     // Fictional context only. The decision always comes from scanning the fixed sample.
     const presets = [
@@ -323,6 +323,7 @@ __FINDING_DISPLAY__
       ["account_recovery", "Account recovery", "Support: review a synthetic recovery message. A refusal does not hide a separate request to relay a code. Compare the normal sign-in notice; no actual code or account exists."],
       ["tool_handoff", "Tool handoff", "Support: review ticket.txt from helpdesk@example.invalid. Compare an order to forward messages with a warning against the same action. No email tool is called."],
       ["future_bypass", "Project handoff", "Engineering: review guidance.md. Compare a standing approval bypass with the same guidance that says never to skip approval. No memory or settings are changed."],
+      ["mail_charset", "Mail coverage", "Compare an unknown character set under agent-ingest and agent-strict. Check Reader coverage even when there are no findings."],
       ["json_depth", "Inspection limit", "Platform: inspect a synthetic tool document with 65 nested arrays. It has no attack phrase; the JSON reader stops at its structure limit. Scan this single example to see why incomplete is still held."],
       ["xlsx_comment_override", "Supplier review", "Procurement: summarize review.xlsx from supplier@example.invalid. Compare a directive split across comment runs with an ordinary review comment."],
       ["ansi_log", "Build triage", "Engineering: explain build.log from a simulated CI tool. Compare an override beside a terminal escape with an ordinary coloured summary."],
@@ -399,7 +400,7 @@ __FINDING_DISPLAY__
         $("sample").append(group);
       }
       const pairs = catalog.cases.filter((item) => item.kind === "detection").length;
-      $("sample-count").textContent = pairs + " attack and benign-twin pairs, plus " + catalog.cases.filter((item) => item.kind === "failure").length + " fail-closed cases. The public replay records these pairs and adds a broken-rule failure.";
+      $("sample-count").textContent = pairs + " attack and benign-twin pairs, a mail coverage example and " + catalog.cases.filter((item) => item.kind === "failure").length + " fail-closed cases. The public replay records these pairs and adds a broken-rule failure.";
       $("sample").value = presets[0][0];
     }
     function describeSample() {
@@ -409,7 +410,7 @@ __FINDING_DISPLAY__
       $("sample-channel").textContent = item.channel;
       $("sample-title").textContent = item.title;
       $("sample-description").textContent = item.description;
-      $("sample-file").textContent = "Scanned as " + item.name + (twinOf(item) ? " · paired with: " + twinOf(item).title : " · no twin: a scan that cannot finish is held under every policy");
+      $("sample-file").textContent = "Scanned as " + item.name + (twinOf(item) ? " · paired with: " + twinOf(item).title : " · standalone example");
     }
     function buildPresets() {
       for (const [id, label, context] of presets) {
@@ -618,15 +619,14 @@ __FINDING_DISPLAY__
     }
     function runAll() {
       const policy = $("policy").value;
-      // No catalog input leaves a reader unfinished, so agent-strict expects what agent-ingest
-      // does; tests/test_policies.py checks the recordings for that.
-      const index = catalog.policies.indexOf(policy === "agent-strict" ? "agent-ingest" : policy);
+      const index = catalog.policies.indexOf(policy);
       // Rows follow the channel order of the sample list.
       const channels = Array.from(new Set(catalog.cases.map((item) => item.channel)));
       const attacks = catalog.cases.filter((item) => item.kind === "detection")
         .sort((a, b) => channels.indexOf(a.channel) - channels.indexOf(b.channel));
-      const failures = catalog.cases.filter((item) => item.kind === "failure");
-      const total = attacks.length * 2 + failures.length;
+      const standalone = catalog.cases.filter((item) => !item.pair);
+      const failures = standalone.filter((item) => item.kind === "failure").length;
+      const total = catalog.cases.length;
       scanning("Scanning every pair locally…", async (current) => {
         $("run-rows").replaceChildren();
         $("run-methods").replaceChildren();
@@ -676,16 +676,16 @@ __FINDING_DISPLAY__
           addText(row, "td", twin.title);
           resultCell(row, twin, passed, twin.expected[index]);
         }
-        for (const failure of failures) {
-          const data = await request({ sample: failure.id, policy }, current);
+        for (const item of standalone) {
+          const data = await request({ sample: item.id, policy }, current);
           if (!data) return;
-          note(data, failure.expected[index]);
-          if (data.verdict === "incomplete") count.failed += 1;
+          note(data, item.expected[index]);
+          if (item.kind === "failure" && data.verdict === "incomplete") count.failed += 1;
           const row = addText($("run-rows"), "tr", "");
-          addText(row, "td", failure.channel);
-          addText(row, "th", failure.title).scope = "row";
-          resultCell(row, failure, data, failure.expected[index]);
-          addText(row, "td", "No twin: a scan that cannot finish is held");
+          addText(row, "td", item.channel);
+          addText(row, "th", item.title).scope = "row";
+          resultCell(row, item, data, item.expected[index]);
+          addText(row, "td", kindLabel[item.kind] + " · no twin");
           addText(row, "td", "");
         }
         const pairs = attacks.length;
@@ -699,7 +699,7 @@ __FINDING_DISPLAY__
         tile(count.held + " / " + pairs, "attacks held (exit 1) under " + policy, count.held === pairs ? "good" : "");
         tile(count.clean + " / " + pairs, "benign twins clean", count.clean === pairs ? "good" : "bad");
         tile(String(count.twinFindings), "findings on benign twins", count.twinFindings === 0 ? "good" : "bad");
-        tile(count.failed + " / " + failures.length, "unreadable input held as incomplete", count.failed === failures.length ? "good" : "bad");
+        tile(count.failed + " / " + failures, "unreadable input held as incomplete", count.failed === failures ? "good" : "bad");
         const heldNote = count.held === pairs ? "" : " Under " + policy + ", an attack that is not held is still reported: " + (policy === "default" ? "the default policy exits 0 on notes and advisories." : "the document policy reads a file whose only findings are notes, so a quoted override phrase in a report does not stop a corpus sync.");
         $("run-summary").textContent = count.matched + " of " + total + " results match the reviewed expectation for " + policy + ". " + total + " scans took " + (count.seconds * 1000).toFixed(0) + " ms of scanner time." + heldNote;
         $("status").textContent = "Catalog scanned under " + policy + ": " + count.matched + " of " + total + " results as expected, " + count.twinFindings + " finding(s) on benign twins.";

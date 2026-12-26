@@ -29,7 +29,7 @@ from typing import Any
 
 from yara_gate.models import exit_code
 from yara_gate.scanner import scan_bytes
-from yara_gate.showcase import CASES, POLICIES
+from yara_gate.showcase import CASES, DEMO_POLICIES
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -78,7 +78,7 @@ def curated(result: Any) -> dict[str, Any]:
 # may refresh them; any other difference is a changed public outcome that needs a reviewed commit.
 PROVENANCE = frozenset({"source_revision", "captured_at"})
 RESULT_PROVENANCE = frozenset(
-    {"ruleset_sha256", "compiled_rules", "engine_version", "tool_version"}
+    {"detector_sha256", "ruleset_sha256", "compiled_rules", "engine_version", "tool_version"}
 )
 
 
@@ -126,7 +126,7 @@ def record() -> dict[str, Any]:
         roots = {flag: rules_copy(Path(tmp), broken=flag) for flag in (False, True)}
         for case in CASES:
             results = {}
-            for policy, verdict in zip(POLICIES, case.expected, strict=True):
+            for policy, verdict in zip(DEMO_POLICIES, case.demo_expected, strict=True):
                 result = scan_bytes(
                     case.payload, name=case.name, rules_dir=roots[case.broken], policy=policy
                 )
@@ -152,7 +152,7 @@ def record() -> dict[str, Any]:
                 }
             )
     data = {
-        "schema": 2,
+        "schema": 3,
         "source_revision": revision,
         "captured_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "cases": cases,
@@ -190,7 +190,7 @@ if __name__ == "__main__":
     output.write_text(json.dumps(recording, indent=2) + "\n", encoding="utf-8")
     rules = {c["results"]["default"]["compiled_rules"] for c in recording["cases"]} - {0}
     print(
-        f"Recorded {len(recording['cases'])} scenarios x {len(POLICIES)} policies "
+        f"Recorded {len(recording['cases'])} scenarios x {len(DEMO_POLICIES)} policies "
         f"at {recording['source_revision'][:12]} ({', '.join(map(str, sorted(rules)))} rules) "
         f"into {output}"
     )

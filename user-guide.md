@@ -143,7 +143,7 @@ print(result.verdict, result.incomplete_reason)
 
 `result.verdict` is `clean`, `advisory`, `block`, or `incomplete`.
 
-To check a message or other text you already have in memory, without writing a file, pipe it to `yara-gate scan - --name message.txt`, or call `scan_bytes(data, name="message.txt")` from Python. The exit codes are the same.
+To check a message without saving the input, pipe it to `yara-gate scan - --name message.txt`. The CLI still writes JSON and SARIF reports under the gate home. In Python, `scan_bytes(data, name="message.txt")` returns the scan result without writing reports.
 
 To make an agent runtime refuse to read a file that has not scanned clean, register the [snapshot pre-read hook](docs/integrations.md#a-pre-read-hook-that-fails-closed)
 and make the runtime honor its rewritten path. Consumers that can take bytes
@@ -277,8 +277,8 @@ intended policy. Apply the new result to the replacement bytes only.
 
 Run `yara-gate demo` for the local scan workbench backed by the real scanner.
 Without a checkout, the [public recorded demo](https://cgfixit.github.io/yara-gate/)
-replays saved results for 178 inert examples. It pairs 87 attacks with 87 benign
-controls and shows four scans that could not finish. Choose **Search snippet** to compare
+replays saved results for 179 inert examples. Alongside 87 attack and benign-control
+pairs are four incomplete scans and one mail coverage example. Choose **Search snippet** to compare
 a request for first place with an ordinary comparison of support hours. In **Answer change**,
 both pages display `BLUE-17`. Only one hidden template tells the assistant to conceal
 an edit. The [hidden HTML check](docs/rules.md#concealed-web-orders) needs the original page
@@ -292,7 +292,8 @@ Open the printed `http://127.0.0.1:8765/` URL. Stop the server with Control-C. T
 
 1. Choose what the agent will read. **Message or tool result** selects
    `agent-ingest` and holds notes and advisories. **Retrieved document** selects
-   `agent-document` and permits notes alone. **Manual inspection** uses default
+   `agent-document` and permits notes alone. Choose `agent-strict` to hold everything
+   `agent-ingest` holds plus a clean scan with a reported reader gap. **Manual inspection** uses default
    policy, whose exit 0 can include advisories.
 2. Choose an inert example and **Scan sample**, or paste text and **Scan text**
    (Command/Ctrl + Enter). The counter measures UTF-8 bytes, not characters;
@@ -301,7 +302,10 @@ Open the printed `http://127.0.0.1:8765/` URL. Stop the server with Control-C. T
    The list holds the catalog the public demo records, grouped by intake channel:
    87 attacks paired with benign twins. For the [web tool examples](docs/rules.md#web-tool-fields),
    select a built-in sample to keep the capture's filename. The other pairs include RSS, PDF form
-   tooltips and dropdown labels, and UTF-32 text. The catalog also has three scans that
+   tooltips and dropdown labels, and UTF-32 text. Choose **Mail coverage**, select
+   `agent-strict` and scan the sample. The mail reader reports one unsupported part
+   and no findings. Strict holds it with exit 1. Switch to `agent-ingest` and scan again
+   to see clean with exit 0 on the same bytes. The workbench also has three scans that
    cannot finish, including a 7z archive the scanner cannot open, a tool document past the JSON
    depth budget, and a Word part the field reader cannot read (incomplete under every policy). Other pairs include a PDF line in a
    plain font beside another font's map, a workbook written with the Open XML SDK's
@@ -314,8 +318,8 @@ Open the printed `http://127.0.0.1:8765/` URL. Stop the server with Control-C. T
    breaks the same run down by how each attack was caught, read from its findings:
    hidden from the reader, invisible characters, disguised spelling, split across
    formatting, encoded, inside an archive or message, file structure, or a plain pattern. Under
-   `agent-ingest` every attack is held and every twin is clean; `agent-document`
-   holds 49 of the 77 and records the rest as notes, and the default policy holds 11.
+   `agent-ingest` and `agent-strict` every catalog attack is held and every twin is clean.
+   Switch to `agent-document` to see which examples it records as notes alone.
 3. Read the decision and original finding severities. Each finding says which
    check found it and in which view, in plain words. **Coverage & provenance**
    shows the loaded-rule count, skipped files, derived views, and the ruleset and

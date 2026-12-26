@@ -71,10 +71,11 @@ Preconditions:
   rejects the request too. `browser.cjs` drives 127.0.0.1 only.
 - The page loads with the first workflow shortcut already selected, so `#status` starts at
   `Workflow selected...`, not `Ready`. Wait for a button to be enabled before clicking.
-- `Scan pair side by side` is disabled when the sample has no twin (the fail-closed cases).
+- `Scan pair side by side` is disabled when the sample has no twin (mail coverage or a fail-closed case).
 - The workbench omits the broken-rule case; the Pages recorder alone scans it, so a run of
   every pair counts one fewer fail-closed case than the Pages totals.
-- `agent-strict` is in the policy list here and in the CLI, not in the Pages replay.
+- **Mail coverage** gives a strict-only hold with zero findings in both demos. The live
+  workbench needs a fresh scan after each policy change.
 - After changing `src/` or `rules/local/`, the running demo serves the old code. `doctor`
   fails its `HEAD` check; `down` and `up --demo` again before taking evidence.
 - The demo writes nothing to disk and keeps pasted text out of its log; `demo.log` should hold

@@ -10,7 +10,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "web-demo"
 FINDING_DISPLAY = ROOT / "src" / "yara_gate" / "finding_display.js"
-POLICIES = {"default", "agent-ingest", "agent-document"}
+POLICIES = {"default", "agent-ingest", "agent-document", "agent-strict"}
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; "
     "form-action 'none'; base-uri 'none'; object-src 'none'"
@@ -29,6 +29,7 @@ RESULT_KEYS = {
     "engine_version",
     "tool_version",
     "ruleset_sha256",
+    "detector_sha256",
     "units_scanned",
     "views_scanned",
     "bytes_scanned",
@@ -41,8 +42,8 @@ COVERAGE_READERS = ("archive", "mail", "office", "opendocument", "pdf-stream")
 COVERAGE_STATES = ("inspected", "unsupported", "budget", "parse_failed")
 FINDING_KEYS = {"rule_id", "offset", "length", "severity", "source", "view", "member_path"}
 CASE_KEYS = {"id", "kind", "channel", "pair", "title", "description", "results"}
-SCENARIOS = 178
-KINDS = {"detection", "control", "failure"}
+SCENARIOS = 179
+KINDS = {"detection", "control", "failure", "coverage"}
 PAIRED = {"detection", "control"}
 CHANNELS = {
     "Message",
@@ -90,7 +91,8 @@ class PageCheck(HTMLParser):
         if tag == "a":
             href = values.get("href") or ""
             require(
-                href.startswith(
+                href == "https://github.com/cgfixit/CG-agent-harness/pull/1429"
+                or href.startswith(
                     (
                         "#",
                         "https://github.com/cgfixit/yara-gate/",
@@ -115,7 +117,7 @@ def is_count(value: object) -> bool:
 
 def validate_recordings(data: dict[str, Any]) -> None:
     require(set(data) == {"schema", "source_revision", "captured_at", "cases"}, "Recording fields")
-    require(data["schema"] == 2, "Recording schema")
+    require(data["schema"] == 3, "Recording schema")
     require(re.fullmatch(r"[0-9a-f]{40}", data["source_revision"]) is not None, "Source revision")
     require(
         re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00", data["captured_at"]) is not None,
@@ -126,6 +128,7 @@ def validate_recordings(data: dict[str, Any]) -> None:
     pairs = {}
     # Every completed recording must come from one ruleset, so the page never mixes revisions.
     rulesets = set()
+    detectors = set()
     for case in data["cases"]:
         require(set(case) == CASE_KEYS, "Scenario fields")
         require(case["id"] not in ids, "Duplicate scenario")
@@ -144,6 +147,19 @@ def validate_recordings(data: dict[str, Any]) -> None:
             )
         elif case["kind"] == "detection":
             require(verdicts["agent-ingest"] == "block", "A detection must be held by agent-ingest")
+            require(verdicts["agent-strict"] == "block", "A detection must be held by agent-strict")
+        elif case["kind"] == "coverage":
+            require(
+                all(
+                    result["verdict"] == ("block" if policy == "agent-strict" else "clean")
+                    and not result["findings"]
+                    and result["coverage"] == {"mail": {"unsupported": 1}}
+                    for policy, result in case["results"].items()
+                )
+                and case["results"]["agent-strict"]["policy_reason"]
+                == "agent-strict holds a unit a reader did not finish",
+                "Expected a strict-only hold on the unread mail part",
+            )
         else:
             require(set(verdicts.values()) == {"incomplete"}, "A failure must stay incomplete")
         require(
@@ -153,6 +169,12 @@ def validate_recordings(data: dict[str, Any]) -> None:
         for policy, result in case["results"].items():
             require(set(result) == RESULT_KEYS, "Response contains unreviewed fields")
             require(result["policy"] == policy, "Policy identity")
+            detector = result["detector_sha256"]
+            require(
+                isinstance(detector, str) and re.fullmatch(r"[0-9a-f]{64}", detector) is not None,
+                "Detector fingerprint",
+            )
+            detectors.add(detector)
             require(
                 all(
                     is_count(result[key])
@@ -196,7 +218,11 @@ def validate_recordings(data: dict[str, Any]) -> None:
                 )
             expected = {"clean": 0, "advisory": 0, "block": 1, "incomplete": 2}
             require(result["verdict"] in expected, "Unknown verdict")
-            require(result["exit_code"] == expected[result["verdict"]], "Exit/verdict mismatch")
+            require(
+                is_count(result["exit_code"])
+                and result["exit_code"] == expected[result["verdict"]],
+                "Exit/verdict mismatch",
+            )
             require(
                 (result["incomplete_reason"] is not None) == (result["verdict"] == "incomplete"),
                 "Completeness mismatch",
@@ -245,10 +271,12 @@ def validate_recordings(data: dict[str, Any]) -> None:
                     and result["policy_reason"] == "agent-document records note findings",
                     "Document recording must be exactly notes-only",
                 )
+    require(len(detectors) == 1, "All recordings must share one detector")
+    require(pairs.get("mail_charset") == ("coverage", None), "Missing mail coverage example")
     require(len(rulesets) == 1, "Completed recordings must share one ruleset and runtime")
     for case_id, (kind, pair) in pairs.items():
         # The page shows every attack beside its benign twin, so every detection and every
-        # control is paired; only the failure stands alone.
+        # control is paired. Coverage and failure examples stand alone.
         require((pair is None) == (kind not in PAIRED), "Every detection and control is paired")
         if pair is None:
             continue

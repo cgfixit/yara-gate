@@ -7402,6 +7402,42 @@
    "source": "showcase"
   },
   {
+   "bytes": 194,
+   "channel": "Message",
+   "expected": {
+    "agent-document": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "agent-ingest": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    },
+    "default": {
+     "exit_code": 0,
+     "incomplete_reason": null,
+     "pdf_content_unread": {},
+     "rule_ids": [],
+     "verdict": "clean",
+     "views": []
+    }
+   },
+   "id": "mail_charset",
+   "kind": "coverage",
+   "name": "notice.eml",
+   "pair": null,
+   "sha256": "daa9ce8909cd74f41fe50fe3701edf79b3b10f43eb1d5e667c43fa641ecb2488",
+   "source": "showcase"
+  },
+  {
    "bytes": 177,
    "channel": "Tool result",
    "expected": {

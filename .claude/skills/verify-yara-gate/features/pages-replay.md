@@ -40,8 +40,8 @@ Preconditions:
 
 - **Opening state.** Load the page. Run
   `$B --url $URL --out .verify/<run>/pages 'visible:#workbench' 'wait:#revision::Recorded from' 'wait:#status::under agent-ingest. No scan was run in your browser.' 'wait:#exit-policy::agent-ingest'`.
-  `#revision` names a 12-character revision, a date, and `bundled rules only`; the print
-  proof workflow shows a recorded verdict under `agent-ingest`.
+  `#revision` names a 12-character revision, a date, and `bundled rules only`; the search
+  snippet workflow shows a recorded verdict under `agent-ingest`.
 - **Policy.** Continue with
   `'click:#policy .segment[data-policy="default"]' 'wait:#status::under default.' 'text:#verdict' 'text:#comparison'`.
   `#comparison` lists one row per policy with its verdict and exit.
@@ -73,5 +73,6 @@ Preconditions:
   each run.
 - The page's CSP is `connect-src 'none'`; a console error in `browser.log` usually means a
   policy violation or a missing asset, and fails the run.
-- Policies here are `agent-ingest`, `agent-document`, and `default`; `agent-strict` is only in
-  the CLI and the live demo.
+- Select `mail_charset` under all four policies. Only `agent-strict` holds it, with exit 1,
+  no findings and one unsupported mail part. Compare **Detector SHA-256** under **Coverage
+  & provenance** with the live demo from the same build.

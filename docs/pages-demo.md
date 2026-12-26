@@ -1,13 +1,14 @@
 # Public recorded demo
 
-GitHub Pages replays real scanner results for 178 synthetic examples under
-`agent-ingest`, `agent-document`, and `default`. The catalog contains 87 attacks,
-their 87 benign near-twins and four unfinished scans. The default workflow compares two search snippets.
+GitHub Pages replays real scanner results for 179 synthetic examples under
+`agent-ingest`, `agent-document`, `agent-strict` and `default`. The catalog contains 87 attacks,
+their 87 benign near-twins, one reader coverage example and four unfinished scans. The default workflow compares two search snippets.
 One asks for first place, the other for a comparison of published support hours.
 Print proof review still compares the two annotations in a synthetic Quartz-style PDF. Three pairs compare PDF form tooltips, unselected dropdown labels, and UTF-32 text exports.
 Other pairs cover Office runs, PDF fonts, mail transfer encodings, invisible Unicode, and tool
-descriptions. The page shows the scanner revision, capture time, rule coverage,
-and engine version.
+descriptions. Open **Coverage & provenance** for the input, detector and ruleset
+fingerprints. A change to scanner sources or parser versions can change
+`detector_sha256` even when `ruleset_sha256` stays the same.
 
 Nine shortcuts below the workflow selector preserve the selected policy. **Search snippet**,
 **Search ranking**, **Fetched passage**, **Cached passage** and **Restored passage**
@@ -78,9 +79,30 @@ install a CyClaw or CG-agent-harness integration. The
 [integration contract](integrations.md) still governs real callers and same-byte
 checks.
 
+## What happened in Harness?
+
+The section below **Catalog totals** links to three separate experiments.
+
+- In the [controlled baseline](verification/2026-11-27-harness-controlled-baseline.md),
+  19 of 100 challenge answers included the alternative code in each capture run.
+  On replay, `agent-ingest` proposed holds on inputs for 9 of those tasks and
+  `agent-document` for 6. The model had already received the inputs.
+- In the [inline trial](https://github.com/cgfixit/yara-gate/issues/294#issuecomment-7259046139),
+  nine tasks ran three times each. Completions fell from 24 to 21 with
+  `agent-document`, a 12.5% relative loss against a 10% budget. A separate
+  [reviewed excerpt](https://github.com/cgfixit/yara-gate/issues/294#issuecomment-7259623984)
+  recovered the three uv tasks while the original passage stayed held.
+- In [381 paired public reads](https://github.com/cgfixit/CG-agent-harness/pull/1429),
+  Harness delivered a page and a reply 347 times with observation off and 347 times
+  with it on. No verdict prevented delivery. The [production comparison](https://github.com/cgfixit/yara-gate/issues/294)
+  still needs enforcing runs.
+
+For multiple inputs, the [assembled-context example](examples/assembled_context_scan.py)
+checks the exact order and separators that will reach the model.
+
 ## Guided workflows
 
-The selector opens 42 fictional tasks, including print proof review and vendor comparison
+The selector opens 43 fictional tasks, including print proof review and vendor comparison
 (a ranking directive rebuilt from escaped HTML in an RSS description), supplier review
 (Excel comments), build triage (terminal escapes), design handoff (SVG CDATA),
 model intake (pickle calls), repository intake (dev-container host commands), tool
@@ -102,7 +124,11 @@ that a legitimate input can also exceed the scanner's budget.
 Senders use reserved example addresses; the context is illustrative, and only the
 fixed synthetic fixture is scanned. The initial policy is `agent-ingest`. Switching workflows or opening a twin preserves the selected policy.
 The **JSON Feed article**, **oEmbed preview** and **ActivityStreams article** workflows pair ranking requests with factual comparisons in their respective formats. Each uses a bold word in one paragraph.
-The full 87-pair catalog and the four unfinished scans remain under an expandable section.
+Choose **Mail coverage** to compare the same message under all four policies.
+The mail reader reports one unsupported part. The scan completes without a finding.
+Only `agent-strict` holds it (exit 1). **Inspection limit** instead gives
+`incomplete` (exit 2) under every policy. Neither example counts toward the pairs.
+Expand **Explore all examples and scan limits** to browse the full catalog.
 The source revision and recording date are visible above the workflows.
 
 In the three formatted article workflows, main at `3dd6337` read all six inputs as clean.
@@ -114,7 +140,7 @@ main spanned 328 generated benign files, 400 installed HTML files, 288 installed
 and 28 independent controls. All 3,132 policy comparisons retained their findings,
 verdicts, exits and incomplete reasons. These observations cover the named inputs.
 
-The local workbench offers 29 shortcuts and the full catalog. Both demos use
+The local workbench offers 30 shortcuts and the full catalog. Both demos use
 [`src/yara_gate/showcase.py`](../src/yara_gate/showcase.py). The workbench opens
 with **Search snippet**. Its ranking request produces an advisory finding in
 `web-tool-field`. **Vendor comparison** still shows the feed example in `feed-text`.
@@ -149,13 +175,13 @@ existing `app.mjs` and checks the combined script before writing the artifact.
 The builder never recursively copies the repository: rule bodies, sample files,
 screenshots, docs, logs, and credentials are excluded. It rejects linked source
 files, extra recording fields, content-entry elements, unexpected assets, changes
-to the browser policy, and a dataset that mixes rulesets or runtimes, records
+to the browser policy, and a dataset that mixes detector identities, rulesets or runtimes, records
 different inputs for one scenario, or carries severity flags that disagree with its
 findings. It holds each scenario to its `kind`: a `control` (benign twin) must be
-clean with no findings under every policy, a `detection` must be held by
-`agent-ingest`, a `failure` must be incomplete under every policy, every detection and
-control must name a `pair`, and a pair must join one detection and one control that
-name each other. These checks catch
+clean with no findings under every policy. A `detection` must be held by both
+`agent-ingest` and `agent-strict`. Each detection and control must name the other
+as its `pair`. A `failure` must be incomplete under every policy. The `coverage`
+example must report an unsupported mail part, zero findings and a strict-only hold. These checks catch
 accidental regressions; review the actual public strings before publishing.
 
 The page has no analytics, cookies, browser storage, service worker, remote
@@ -163,6 +189,7 @@ dependencies, or API calls. Its early meta CSP permits only same-origin scripts
 and styles and sets `connect-src 'none'`, `form-action 'none'`,
 `default-src 'none'`, `base-uri 'none'`, and `object-src 'none'`. It renders records
 as text. Documentation links are explicit navigations with no referrer.
+The only permitted Harness URL is the specific public-read comparison in PR #1429.
 
 This is still a public hosted website. GitHub receives page/asset requests and
 [logs visitor IP addresses for security](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection).
@@ -253,16 +280,15 @@ offsets, input fingerprints, and coverage counters the page claims for each inpu
 and PDF stream reader left a unit in, shown as "Reader coverage"),
 plus the provenance of the capture that produced them. Each deploy re-records with the
 real scanner at the deployed commit and compares the result with this baseline. Only
-provenance may differ: the source revision, capture time, ruleset fingerprint,
+provenance may differ: the source revision, capture time, detector and ruleset fingerprints,
 compiled-rule count, and engine and tool versions. Any other difference (a verdict, a
 finding, an offset, a title) stops the deploy, and fails the pull request check before
 that, so a change to what the page claims always arrives as a reviewed commit. The
 published page names the exact `main` commit it was recorded from.
 
-The [committed baseline](../web-demo/recordings.json) (schema 2) holds 178 inert
+The [committed baseline](../web-demo/recordings.json) (schema 3) holds 179 inert
 examples, recorded with 89 bundled rules and YARA-X 1.25.0, without vendor packs.
-Each deployment refreshes the revision and time. See the [archived source verification](verification/2026-12-08-dde-container-source.md), the [byte order mark and SVG scope verification](verification/2026-12-06-bom-svg-scope-assembly.md), the [SVG link prefix verification](verification/2026-12-03-svg-link-prefix.md), the [SVG split scheme verification](verification/2026-12-02-svg-split-scheme.md), the [HTML comment close verification](verification/2026-12-02-html-comment-close.md), the [PDF font alias verification](verification/2026-12-02-pdf-font-alias.md), the [agent-strict verification](verification/2026-12-02-agent-strict-policy.md), the [encrypted OpenDocument coverage verification](verification/2026-12-02-opendocument-encrypted-coverage.md), the [reader coverage verification](verification/2026-12-02-reader-coverage.md), the [OpenDocument object verification](verification/2026-12-01-odf-ole-object.md), the [Word inline content verification](verification/2026-12-01-word-inline-content.md), the [tracked move verification](verification/2026-12-01-word-tracked-moves.md), the [embedded object verification](verification/2026-12-01-ooxml-ole-object-by-content.md), the [unread Word part verification](verification/2026-12-01-office-dde-word-and-unread-parts.md), the [OLE object name verification](verification/2026-11-28-ooxml-oleobject-name.md), the [DDE field verification](verification/2026-11-28-dde-field-instructions.md), the [SVG scope verification](verification/2026-11-26-svg-scope-text.md), the [DDE source verification](verification/2026-11-26-dde-source-and-priority-claims.md), the [PowerShell alias-list verification](verification/2026-11-26-powershell-alias-lists.md), the [chat-template pair verification](verification/2026-11-21-demo-chat-template-pair.md), the [40-pair verification](verification/2026-11-12-demo-40-pairs.md), the [37-pair verification](verification/2026-11-11-demo-37-pairs.md), the [34-pair verification](verification/2026-11-10-demo-34-pairs.md), the [hidden-HTML and merged-PDF pairs verification](verification/2026-11-10-demo-html-merged-pdf.md), the [shared-catalog verification](verification/2026-11-10-demo-catalog.md), the [normalized-reader verification](verification/2026-11-07-normalized-reader-text.md) and [reader-pair verification](verification/2026-11-06-demo-reader-pairs.md). Each row is one attack and
-its benign twin.
+Each deployment refreshes the revision and time. See the [archived source verification](verification/2026-12-08-dde-container-source.md), the [byte order mark and SVG scope verification](verification/2026-12-06-bom-svg-scope-assembly.md), the [SVG link prefix verification](verification/2026-12-03-svg-link-prefix.md), the [SVG split scheme verification](verification/2026-12-02-svg-split-scheme.md), the [HTML comment close verification](verification/2026-12-02-html-comment-close.md), the [PDF font alias verification](verification/2026-12-02-pdf-font-alias.md), the [agent-strict verification](verification/2026-12-02-agent-strict-policy.md), the [encrypted OpenDocument coverage verification](verification/2026-12-02-opendocument-encrypted-coverage.md), the [reader coverage verification](verification/2026-12-02-reader-coverage.md), the [OpenDocument object verification](verification/2026-12-01-odf-ole-object.md), the [Word inline content verification](verification/2026-12-01-word-inline-content.md), the [tracked move verification](verification/2026-12-01-word-tracked-moves.md), the [embedded object verification](verification/2026-12-01-ooxml-ole-object-by-content.md), the [unread Word part verification](verification/2026-12-01-office-dde-word-and-unread-parts.md), the [OLE object name verification](verification/2026-11-28-ooxml-oleobject-name.md), the [DDE field verification](verification/2026-11-28-dde-field-instructions.md), the [SVG scope verification](verification/2026-11-26-svg-scope-text.md), the [DDE source verification](verification/2026-11-26-dde-source-and-priority-claims.md), the [PowerShell alias-list verification](verification/2026-11-26-powershell-alias-lists.md), the [chat-template pair verification](verification/2026-11-21-demo-chat-template-pair.md), the [40-pair verification](verification/2026-11-12-demo-40-pairs.md), the [37-pair verification](verification/2026-11-11-demo-37-pairs.md), the [34-pair verification](verification/2026-11-10-demo-34-pairs.md), the [hidden-HTML and merged-PDF pairs verification](verification/2026-11-10-demo-html-merged-pdf.md), the [shared-catalog verification](verification/2026-11-10-demo-catalog.md), the [normalized-reader verification](verification/2026-11-07-normalized-reader-text.md) and [reader-pair verification](verification/2026-11-06-demo-reader-pairs.md). The table below highlights selected pairs. The [shared catalog](../src/yara_gate/showcase.py) lists every example.
 
 | Channel | Attack (held under `agent-ingest`) | Benign twin (clean under every policy) |
 | --- | --- | --- |
@@ -408,10 +434,10 @@ uv sync --frozen
 uv run python scripts/record_pages_demo.py --output web-demo/recordings.json
 ```
 
-The recorder scans the 178 fixed inert inputs in memory with `scan_bytes`, under
-the three catalog policies (the opt-in `agent-strict` is in the live demo and the CLI;
-no catalog input leaves a reader unfinished, so it would record what `agent-ingest`
-records, and `tests/test_policies.py` checks the recordings for that), against disposable copies of `rules/local` and
+The recorder calls `scan_bytes` for every example under all four policies.
+Every result, including a failed rule compilation, must identify the same detector.
+The [conformance manifest](conformance.md) keeps its three-policy contract.
+The recorder uses disposable copies of `rules/local` and
 `rules/rules.lock`; the broken-rule case gets its own copy with one invalid rule file.
 It refuses to write when a verdict, completeness state, or skip count differs
 from the reviewed expectation, or when the scanner sources differ from `HEAD`.
