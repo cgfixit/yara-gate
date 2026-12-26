@@ -170,6 +170,24 @@ def _text(body: str, automatic: str = "", named: str = "") -> str:
     return document("text", _TOP + body, automatic, named)
 
 
+# "O" sets "none" over a named parent that shows; "BY" and "NY" have one that sets nothing.
+_OVER = (
+    _HIDE_P + _HIDE + style("B", "text", _BOLD) + style("B", "paragraph", _BOLD)
+    + style("O", "text", _NONE, "X") + style("BY", "text", _BOLD, "Y")
+    + style("NY", "text", _NONE, "Y")
+)  # fmt: skip
+_NAMED_NONE = style("C", "text", _NONE)
+_OVER_NAMED = style("X", "text", _TRUE) + style("Y", "text") + style("N", "paragraph", _NONE)
+
+
+def _over(inner: str, paragraph: str = "HP", around: str = "") -> str:
+    """The text in a span styled "O", with other text of the paragraph on both sides."""
+    whole = span(inner, "O")
+    return _text(
+        par(f"a {span(whole, around) if around else whole} b", paragraph), _OVER, _OVER_NAMED
+    )
+
+
 _TEXT = f"{_URN}text:1.0"
 _OTHER = "urn:example:other"
 
@@ -236,7 +254,49 @@ DIRECTED: dict[str, str] = {
     "prefix rebound on an earlier element": _text(
         par(_bound(span("a"), "xlink", _TEXT) + _bound("<text:s/>", "text", _OTHER)
             + span(_M, "H")), _HIDE),
+    "span that hides over a shown parent, in a hidden paragraph": _over(_M),
+    "the same, beside a drawn span in it": _over(span("a", "BY") + _M),
+    "styled span in a span that hides over a shown parent, in a shown paragraph": _over(
+        "a" + span(_M, "BY"), ""),
+    "the same, in a paragraph a named style hides": _over("a" + span(_M, "BY"), "N"),
+    "two spans, one with text of its own, in a paragraph of nothing else": _text(
+        par(span("a" + span(_M, "BY"), "H")), _OVER, _OVER_NAMED),
+    "two styled spans side by side in a hidden span, first": _text(
+        par(span(span(_M, "BY") + span("a", "B"), "C")), _OVER, _OVER_NAMED + _NAMED_NONE),
+    "two styled spans side by side in a hidden span, second": _text(
+        par(span(span("a", "BY") + span(_M, "BY"), "C")), _OVER, _OVER_NAMED + _NAMED_NONE),
+    "two spans on the same text, with a hidden style in the inner": _text(
+        par(span(span(_M, "H"), "NY")), _OVER, _OVER_NAMED),
+    "two spans on the same text, with text beside them": _text(
+        par(span(span(_M, "BY"), "C") + " b"), _OVER, _OVER_NAMED + _NAMED_NONE),
+    "bold span in a link whose named style hides": _text(
+        par(f"a {link('b ' + span(_M, 'B'), 'C')} c"), _OVER, _NAMED_NONE),
     # Drawn, so no claim.
+    "two spans that are the whole paragraph, outer hidden by a named style": _text(
+        par(span(span(_M, "BY"), "C")), _OVER, _OVER_NAMED + _NAMED_NONE),
+    "the same, outer hidden by its own style": _text(
+        par(span(span(_M, "B"), "NY")), _OVER, _OVER_NAMED),
+    "the same, with white space beside them": _text(
+        par(" &#32; " + span(span(_M, "BY"), "C")),
+        _OVER, _OVER_NAMED + _NAMED_NONE),
+    "styled link in a link whose named style hides": _text(
+        par(f"a {link('b ' + link(_M, 'Y'), 'C')} c"), _OVER, _OVER_NAMED + _NAMED_NONE),
+    "span a named style hides in a link that shows": _text(
+        par(f"a {link(span(_M, 'C'), 'X')} c"), _OVER, _OVER_NAMED + _NAMED_NONE),
+    "link that hides in a span that shows": _text(
+        par(f"a {span(link(_M, 'C'), 'S')} c"), _OVER + _SHOW, _NAMED_NONE),
+    "styled span in a span that hides over a shown parent, in a hidden paragraph": _over(
+        "a" + span(_M, "BY")),
+    "the same, in a paragraph whose condition chose the hidden style": _over(
+        "a" + span(_M, "BY"), 'B" text:cond-style-name="HP'),
+    "the same, with a hidden span around both": _over("a" + span(_M, "BY"), around="H"),
+    "the same, where the inner span hides over its parent too": _over("a" + span(_M, "NY")),
+    "the same, with the named style and the formatting on two spans": _over(
+        "a" + span(span(_M, "B"), "Y")),
+    "the same, where both spans are the whole paragraph": _text(
+        par(span(span(_M, "B"), "O"), "HP"), _OVER, _OVER_NAMED),
+    "the same, in a hidden span that is the whole of a shown paragraph": _text(
+        par(span(span("a" + span(_M, "BY"), "O") + " b", "H")), _OVER, _OVER_NAMED),
     "style property whose prefix is rebound": _text(
         par(span(_M, "H")), style("H", "text", _bound(_NONE, "text", _OTHER))),
     "span whose prefix is rebound": _text(par(_bound(span(_M, "H"), "text", _OTHER)), _HIDE),
@@ -306,6 +366,8 @@ DIRECTED: dict[str, str] = {
         par(span(span(span(_M, "H"), "S"), "H")), _HIDE + _SHOW),
     "hidden span in a shown span in a hidden paragraph": _text(
         par(span(span(_M, "H"), "S"), "HP"), _HIDE_P + _HIDE + _SHOW),
+    "bold span in a span that hides over a shown parent, in a hidden paragraph": _over(
+        "a" + span(_M, "B")),
     "comment": _text(par(f"a{comment(par(_M))}", "HP"), _HIDE_P),
     "hidden paragraph in a page header": _text("", _HIDE_P).replace(
         'style:page-layout-name="PM"/>', 'style:page-layout-name="PM"><style:header>'
@@ -323,6 +385,9 @@ KNOWN_OPEN: dict[str, str] = {
     "character-anchored box in a hidden paragraph": "drawn in some positions",
     "hidden span in a shown span in a hidden span": "drawn where it repeats an outer value",
     "hidden span in a shown span in a hidden paragraph": "drawn where it repeats an outer value",
+    "bold span in a span that hides over a shown parent, in a hidden paragraph": (
+        "drawn where it takes a named style, or where both spans are the whole paragraph"
+    ),
     "comment": "drawn beside the page on screen, never in a PDF export",
     "hidden paragraph in a page header": "styles.xml does not say which application draws it",
     "text namespace of another version": "odf-text reads 1.0 only, too",
@@ -378,11 +443,30 @@ class _Writer:
             parts.append(self.mark())
         return " ".join(parts)
 
+    def chain(self) -> str:
+        """Spans and links directly in one another, most with no text of their own.
+
+        ``inline`` puts text on both sides of every element and no link in a link, and
+        LibreOffice treats spans that cover the same text differently.
+        """
+        text = self.mark()
+        for _ in range(self.random.randint(2, 4)):
+            wrap = self.random.choice((span, span, span, link))
+            text = wrap(text, self.name("text"))
+            if self.random.randrange(6) == 0:
+                text = span(self.mark(), self.name("text")) + text
+            if self.random.randrange(6) == 0:
+                text = f"{self.mark()} {text}"
+            if self.random.randrange(6) == 0:
+                text = f"{text} {self.mark()}"
+        return text
+
     def paragraph(self, depth: int) -> str:
         name = self.name("paragraph")
         if name and self.random.randrange(6) == 0:
             name += f'" text:cond-style-name="{self.name("paragraph")}'
-        return par(self.inline(depth), name)
+        inner = self.chain() if self.random.randrange(4) == 0 else self.inline(depth)
+        return par(inner, name)
 
     def block(self, depth: int) -> str:
         kind = self.random.randrange(8) if depth else 0

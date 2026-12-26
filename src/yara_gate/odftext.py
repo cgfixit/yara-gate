@@ -247,13 +247,18 @@ _CELLS = frozenset({"table-cell", "covered-table-cell"})
 # Where a frame or shape stays in a hidden section: anywhere but on the page itself. Outside
 # one, only an object in the line (``as-char``) is always hidden with the text around it.
 _ANCHORED_IN_TEXT = frozenset({"", "paragraph", "char"})
+# A link's tag, for ``_nests_links``. A ">" in a value ends the match early, which can only
+# count a link as open for longer.
+_LINK_TAG = re.compile(rb"<(/?)(?:[A-Za-z_][\w.-]{0,32}+:)?a(?=[\s/>])([^<>]*+)")
 # Changes of state, and changes of what a prefix is bound to, one part may nest.
 _MAX_STATES = 1024
 # Shown characters no one sees: they do not part two hidden words.
 _ZERO_WIDTH = re.compile("[\u00ad\u200b-\u200f\u2060\ufeff]+")
 
-# Whether text is drawn, by what the part itself settles.
-_SHOWN, _HIDDEN, _SECTION = range(3)
+# Whether text is drawn, by what the part itself settles. The last two are hidden as well: by a
+# "none" an automatic style sets itself, and there by a span whose own "none" only repeats that
+# one over a named parent that may show the text.
+_SHOWN, _HIDDEN, _SECTION, _OWN, _REPEATED = range(5)
 
 
 @dataclass
@@ -288,10 +293,24 @@ class _Styles:
             return style.hides
         return self._named(family, style.parent)
 
+    def sets_none(self, family: str, name: str) -> bool:
+        """Whether an automatic style hides the text itself, whatever its parent says."""
+        style = self.automatic.get((family, name))
+        return style is not None and style.hides is True
+
+    def hides_over_shown(self, family: str, name: str) -> bool:
+        """``sets_none``, over a parent that shows the text or that this part does not define."""
+        style = self.automatic.get((family, name))
+        return (
+            style is not None
+            and style.hides is True
+            and bool(style.parent)
+            and self._named(family, style.parent) is False
+        )
+
     def hides_slide(self, name: str) -> bool:
         """A slide reads its own automatic style and no other."""
-        style = self.automatic.get(("drawing-page", name))
-        return style is not None and style.hides is True
+        return self.sets_none("drawing-page", name)
 
     def _named(self, family: str, name: str) -> bool | None:
         """What a named style or its nearest parent sets; each name is resolved once."""
@@ -314,32 +333,111 @@ class _Styles:
         return answer
 
 
+@dataclass
+class _Line:
+    """An open paragraph of a text document: what a claim inside it may depend on.
+
+    Each number is the depth of the outermost such element that is open, 0 for none: ``shows``
+    a span or link whose style shows, ``hides`` a span whose style hides, ``link`` a link, and
+    ``other`` one that is neither, such as a comment, whose text is not the paragraph's own.
+    ``held`` is the depth of a span whose text is held back until the paragraph has text
+    outside it, or ends, and ``inside`` whether that span is still open.
+    """
+
+    depth: int
+    shows: int = 0
+    hides: int = 0
+    link: int = 0
+    other: int = 0
+    held: int = 0
+    inside: bool = False
+    has_text: bool = False
+
+    def leave(self, depth: int) -> None:
+        """The element at this depth ends."""
+        self.shows = 0 if self.shows == depth else self.shows
+        self.hides = 0 if self.hides == depth else self.hides
+        self.link = 0 if self.link == depth else self.link
+        self.other = 0 if self.other == depth else self.other
+        self.inside = self.inside and self.held != depth
+
+
 class _HiddenPieces:
-    """The hidden stretches of a part, each in the readings ``_Paragraph`` keeps."""
+    """The hidden stretches of a part, each in the readings ``_Paragraph`` keeps.
+
+    Between ``hold`` and ``release`` nothing is added: what comes is kept in order, and then
+    added or dropped as one.
+    """
 
     def __init__(self) -> None:
         # In order; a piece whose text came before is the same piece to a rule.
         self.pieces: dict[str, None] = {}
         self._open = _Paragraph()
         self.holds_text = False
+        # One list for each span held back, the inner ones in paragraphs inside the outer one.
+        self._held: list[list[_Chunk | tuple[bytes, bool] | None]] = []
+
+    def hold(self) -> None:
+        self._held.append([])
+
+    def release(self, *, hidden: bool) -> None:
+        """Add what the last ``hold`` kept back, or drop it as text a person sees."""
+        kept = self._held.pop()
+        if not hidden:
+            self.cut()
+        elif self._held:
+            self._held[-1].extend(kept)
+        else:
+            for item in kept:
+                if item is None:
+                    self.cut()
+                elif isinstance(item[0], str):
+                    self.add((item[0], item[1]))
+                else:
+                    self.enter(item[0], item[1])
 
     def add(self, chunk: _Chunk) -> None:
-        self._open.add(chunk)
         self.holds_text = self.holds_text or bool(chunk[0].strip())
+        if self._held:
+            self._held[-1].append(chunk)
+        else:
+            self._open.add(chunk)
 
     def enter(self, local: bytes, closing: bool) -> None:
-        self._open.enter(local, closing)
+        if self._held:
+            self._held[-1].append((local, closing))
+        else:
+            self._open.enter(local, closing)
 
     def cut(self) -> None:
         """End the piece: text a person sees, a cell, a frame, or a slide's end stands here."""
-        if self.holds_text:
+        if self._held:
+            self._held[-1].append(None)
+        elif self.holds_text:
             readings = (self._open.minimal, self._open.shown, self._open.every)
             texts = dict.fromkeys(_line(chunks)[0].strip() for chunks in readings if chunks)
             self.pieces.update((text, None) for text in texts if text)
             if len(self.pieces) > MAX_TEXT_PIECES:
                 raise ContentLimit(f"text pieces exceed {MAX_TEXT_PIECES}")
-        self._open = _Paragraph(other=self._open.other, not_in_line=self._open.not_in_line)
+        if not self._held:
+            self._open = _Paragraph(other=self._open.other, not_in_line=self._open.not_in_line)
         self.holds_text = False
+
+
+def _nests_links(data: bytes) -> bool:
+    """Whether a link stands inside a link, which OpenDocument does not allow.
+
+    LibreOffice then ends the outer one, and may draw text on either side of the inner.
+    """
+    depth = 0
+    for match in _LINK_TAG.finditer(data):
+        if match.group(1):
+            depth = max(0, depth - 1)
+        elif not match.group(2).endswith(b"/"):
+            depth += 1
+            if depth > 1:
+                return True
+    return False
 
 
 def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
@@ -347,9 +445,14 @@ def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
 
     In a text document (``office:text``): a section with ``text:display="none"``, and a
     paragraph, heading, span, or link whose style sets ``text:display="none"``, unless a style
-    inside it sets another value. In a presentation: a slide whose style sets
-    ``presentation:visibility="hidden"``. Calc, Impress, and Draw ignore ``text:display`` and
-    draw the text, so nothing else is claimed there.
+    inside it sets another value. A paragraph, or a span, and a span in it may both set "none" in
+    their own automatic styles. Where the inner style has a named parent that shows the text, or
+    that this part does not define, LibreOffice draws some styled spans inside the inner span,
+    so none of them is claimed. Nor is a styled span inside a hidden one where the two hold all
+    the text of their paragraph, a "none" from a named style inside a span or link that shows,
+    or anything in a link where the part nests one link in another. In a presentation: a slide
+    whose style sets ``presentation:visibility="hidden"``. Calc, Impress, and Draw ignore
+    ``text:display`` and draw the text, so nothing else is claimed there.
 
     A claim rests on what this part settles. A style only ``styles.xml`` defines, a
     condition (``text:display="condition"``, ``text:hidden-text``, ``text:hidden-paragraph``),
@@ -408,6 +511,8 @@ def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
     table: dict[tuple[str, str], _Style] | None = None
     style: _Style | None = None
     pieces = _HiddenPieces()
+    lines: list[_Line] = []
+    nested_links = _nests_links(data)
     # Elements open, the state of the text here, and the states to return to with the depth
     # of the element that changed each.
     depth = 0
@@ -438,6 +543,15 @@ def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
         if text is not None:
             if not body or never_text:
                 continue
+            line = lines[-1] if lines else None
+            if line and not (line.has_text or line.other or line.inside):
+                # White space may be collapsed away, so it does not count.
+                shown = xml_text(text)[0].decode("utf-8", errors="replace")
+                if unescape_html(shown, budget).strip():
+                    line.has_text = True
+                    if line.held:
+                        line.held = 0
+                        pieces.release(hidden=True)
             if state != _SHOWN or pieces.holds_text:
                 piece = unescape_html(xml_text(text)[0].decode("utf-8", errors="replace"), budget)
                 if state == _SHOWN:
@@ -462,6 +576,11 @@ def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
         if body and not empty and space == "drawing":
             pieces.cut()
         if match.group(1):
+            if lines:
+                lines[-1].leave(depth)
+                if lines[-1].depth >= depth and lines.pop().held:
+                    # The held span is all the text of its paragraph.
+                    pieces.release(hidden=False)
             if body:
                 if local == "binary-data":
                     never_text = max(0, never_text - 1)
@@ -482,6 +601,11 @@ def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
             depth = max(0, depth - 1)
             continue
         depth += not empty
+        if body == "text" and not empty:
+            if space == "text" and local in ("p", "h"):
+                lines.append(_Line(depth))
+            elif lines and not (space == "text" and local in _CHARACTER_STYLES):
+                lines[-1].other = lines[-1].other or depth
         if table is not None:
             if space == "style" and local == "style":
                 values = attributes(raw)
@@ -546,11 +670,43 @@ def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
             # A link that names no style takes the document's link style, which is a named one.
             link = local == "a"
             hides = styles.hides(family, name, named_only=link) if name or link else None
+            line = lines[-1] if lines else None
+            own = not link and styles.sets_none(family, name)
+            if (
+                (state == _REPEATED and name and not link)
+                # LibreOffice applies a link's style and a span's in an order of its own.
+                or (hides and not own and family == "text" and line is not None and line.shows)
+            ):
+                hides = False
+            if link and line is not None:
+                line.link = line.link or depth
+            if nested_links and hides and family == "text" and line is not None and line.link:
+                hides = False
+            if family == "text" and line is not None:
+                if hides:
+                    line.hides = line.hides or (0 if link else depth)
+                elif hides is False:
+                    line.shows = line.shows or depth
+                elif name and not link and line.hides and not (line.held or line.has_text):
+                    line.held, line.inside = depth, True
+                    pieces.hold()
             if hides is not None:
+                new = _SHOWN
+                if hides and family == "text" and state in (_OWN, _REPEATED):
+                    repeats = not link and styles.hides_over_shown(family, name)
+                    new = _REPEATED if repeats else state
+                elif hides:
+                    # A span that is the whole of its paragraph counts as the paragraph's own
+                    # style does. That is known only at its end, so every span is taken as one.
+                    new = _OWN if own else _HIDDEN
                 # Text shown again inside hidden text is shown to its end: LibreOffice drops a
                 # nested "none" that only repeats what the paragraph's own style says.
-                change(_HIDDEN if hides else _SHOWN, fix=state == _HIDDEN and not hides)
+                change(new, fix=state != _SHOWN and not hides)
         elif read_each_way:
             pieces.enter(match.group(3), False)
+    for line in lines:
+        # The part ended inside a paragraph, so what follows its held text is not known.
+        if line.held:
+            pieces.release(hidden=True)
     pieces.cut()
     return list(pieces.pieces)
