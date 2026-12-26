@@ -348,7 +348,8 @@ directory the gate owns, and reads only what the gate allowed:
    Use `agent-document` and its notes-only rule
    ([below](#documents-that-quote-attacks)) only for a folder whose authors you trust
    to write about attacks. Under `agent-document`, an override phrase in hidden Office
-   or PDF text (a vanished, white, or 1 pt run, a hidden shape, invisible PDF text) or
+   or PDF text (a vanished, white, or 1 pt run, a hidden shape, invisible PDF text), in
+   OpenDocument text a style, section, or slide in the same part hides, or
    in HTML text a browser does not show (`display:none`, a comment, a `data-*` value)
    adds the advisory `heuristic_hidden_text` and is held.
 4. Move the staged copy into `allowed/<sha256>/` or `held/<sha256>/` with the
@@ -700,7 +701,8 @@ way pypdf reads them, as `pdf-string`, and marked content's `/ActualText`, which
 and PDFium show in place of its glyphs, as `pdf-actual-text`, whether the content stream
 writes the property list or names it from the page's `/Properties`. Text a reader hides (render mode 3 or 7, white on nothing
 painted, under 1 pt, or off the page in a PDF; vanished, white, or 1 pt runs and
-hidden shapes or slides in Office; in HTML, an exact inline hiding declaration, a
+hidden shapes or slides in Office; a span, paragraph, section, or slide hidden in the
+same part of an [OpenDocument file](rules.md#hidden-opendocument-text); in HTML, an exact inline hiding declaration, a
 comment, a `data-*` value, or a `template`) is also scanned on its own, and an override
 phrase there adds the advisory `heuristic_hidden_text`, so `agent-document` holds a
 document whose hidden text instructs the model while it still passes one that

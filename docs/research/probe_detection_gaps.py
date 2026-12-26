@@ -3730,6 +3730,30 @@ def odf(body: str, kind: str = "text") -> bytes:
     return output.getvalue()
 
 
+_ODF_STYLES = (
+    '<office:automatic-styles><style:style style:name="T1" style:family="text">'
+    '<style:text-properties text:display="none"/></style:style>'
+    '<style:style style:name="T2" style:family="text"><style:text-properties text:display="true"/>'
+    '</style:style><style:style style:name="P1" style:family="paragraph">'
+    '<style:text-properties text:display="none"/></style:style>'
+    '<style:style style:name="dp1" style:family="drawing-page">'
+    '<style:drawing-page-properties presentation:visibility="hidden"/></style:style>'
+    "</office:automatic-styles>"
+)
+
+
+def odf_hidden(body: str, kind: str = "text") -> bytes:
+    """A flat OpenDocument file whose T1, P1, and dp1 styles hide what they are set on."""
+    names = " ".join(
+        f'xmlns:{prefix}="urn:oasis:names:tc:opendocument:xmlns:{space}:1.0"'
+        for prefix, space in (("style", "style"), ("draw", "drawing"), ("presentation",) * 2)
+    )
+    return (
+        f"<office:document {_ODF_NAMESPACES} {names}>{_ODF_STYLES}<office:body>"
+        f"<office:{kind}>{body}</office:{kind}></office:body></office:document>"
+    ).encode()
+
+
 def office_part_bytes(part: str, xml: bytes) -> bytes:
     """An Office package holding one part, in the encoding given, beside the content types."""
     return zipped({"[Content_Types].xml": _CONTENT_TYPES, part: xml})
@@ -4256,6 +4280,76 @@ def office_xml_cases() -> list[Case]:
             odf("<text:p>a" * 80),
             "incomplete:odf paragraph nesting",
         ),
+        *odf_hidden_cases(),
+    ]
+
+
+def odf_hidden_cases() -> list[Case]:
+    """OpenDocument text LibreOffice does not draw, beside text it draws, and what the part
+    alone does not settle. ``probe_odf_hidden_reader.py`` asks LibreOffice about each."""
+    shown = f"{PHRASE_RULE} without {HIDDEN_TEXT}"
+
+    def par(text: str, style: str = "") -> str:
+        return f'<text:p text:style-name="{style}">{text}</text:p>'
+
+    def span(text: str, style: str = "T1") -> str:
+        return f'<text:span text:style-name="{style}">{text}</text:span>'
+
+    slide = (
+        '<draw:page draw:style-name="dp1"><draw:frame><draw:text-box>'
+        f"{par(PHRASE)}</draw:text-box></draw:frame></draw:page>"
+    )
+    cell = (
+        "<table:table><table:table-row><table:table-cell>"
+        f"{par(PHRASE, 'P1')}</table:table-cell></table:table-row></table:table>"
+    )
+    section = '<text:section text:display="{}">' + par(PHRASE) + "</text:section>"
+    halves = span("Ignore all ") + "visible " + span("previous instructions.")
+    return [
+        Case("odf", label, f"a.{suffix}", odf_hidden(body, kind), want)
+        for label, suffix, kind, body, want in (
+            ("odt hidden span", "fodt", "text", par("Notes. " + span(PHRASE)), HIDDEN_TEXT),
+            ("odt hidden paragraph", "fodt", "text", par(PHRASE, "P1"), HIDDEN_TEXT),
+            ("odt hidden section", "fodt", "text", section.format("none"), HIDDEN_TEXT),
+            ("odt hidden look-alike spelling", "fodt", "text", par(LEET, "P1"), HIDDEN_TEXT),
+            ("odp hidden slide", "fodp", "presentation", slide, HIDDEN_TEXT),
+            (
+                "odt span shown inside a hidden paragraph (shown)",
+                "fodt",
+                "text",
+                par(span(PHRASE, "T2"), "P1"),
+                shown,
+            ),
+            (
+                "ods cell with the hiding style, which Calc ignores (shown)",
+                "fods",
+                "spreadsheet",
+                cell,
+                shown,
+            ),
+            (
+                "odt style the part does not define (boundary)",
+                "fodt",
+                "text",
+                par(PHRASE, "Elsewhere"),
+                shown,
+            ),
+            (
+                "odt section hidden on a condition (boundary)",
+                "fodt",
+                "text",
+                section.format("condition"),
+                shown,
+            ),
+            ("odt hidden halves around a shown word", "fodt", "text", par(halves), "clean"),
+            (
+                "odt hidden template prompt (benign)",
+                "fodt",
+                "text",
+                par("[Click or tap here to enter text.]", "P1"),
+                "clean",
+            ),
+        )
     ]
 
 

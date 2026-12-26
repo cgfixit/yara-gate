@@ -92,7 +92,7 @@ from yara_gate.models import (
     coverage_gap,
     result_from_findings,
 )
-from yara_gate.odftext import odf_text_views
+from yara_gate.odftext import odf_hidden_texts, odf_text_views
 from yara_gate.organizer import organizer_text
 from yara_gate.pdfannotations import PdfStrings, pdf_string_texts, shown_string
 from yara_gate.pdftext import pdf_text
@@ -582,6 +582,21 @@ def _scan_file(
                     finding.view = view
                     findings.append(finding)
 
+            # After ``odf-text``, which reads every run: what it found is kept when this ends the
+            # scan.
+            findings.extend(
+                _hidden_text_findings(
+                    rules,
+                    unit,
+                    "odf-hidden-text",
+                    odf_hidden_texts(unit.data, budget),
+                    budget,
+                    yara,
+                    ext,
+                    base,
+                )
+            )
+
             # A worksheet cell split across rich-text runs, an HTML paragraph split by bold, a
             # link, or a comment, a Markdown paragraph split by emphasis or a code span, a
             # sentence wrapped over two comment lines, and a notebook cell stored as a list of
@@ -753,12 +768,12 @@ def _hidden_text_findings(
 ) -> list[Finding]:
     """``heuristic_hidden_text`` when an instruction rule matches text a reader does not show.
 
-    ``texts`` are the hidden pieces of one unit (``ooxml-hidden-text``, ``pdf-hidden-text``),
-    each scanned on its own, then folded as ``<view>+text-folded`` if the plain spelling held
-    nothing. A note or advisory match from an ``agent_`` rule there is the conjunction, reported
-    once per unit as an advisory with the view label; the rule's own finding already comes from
-    the views that read every run. Hidden text with no instruction reports nothing: templates,
-    watermarks, and OCR layers hide text all the time.
+    ``texts`` are the hidden pieces of one unit (``ooxml-hidden-text``, ``odf-hidden-text``,
+    ``pdf-hidden-text``), each scanned on its own, then folded as ``<view>+text-folded`` if the
+    plain spelling held nothing. A note or advisory match from an ``agent_`` rule there is the
+    conjunction, reported once per unit as an advisory with the view label; the rule's own
+    finding already comes from the views that read every run. Hidden text with no instruction
+    reports nothing: templates, watermarks, and OCR layers hide text all the time.
     """
     if not texts:
         return []

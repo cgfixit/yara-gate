@@ -241,3 +241,9 @@ it walks to the engine's limit (`svg-prefixed-href-tag.svg`, advisory; 27.6 s on
 one is link tags of valueless names (`svg-link-name-tags.svg`). All 123 passed on Linux
 x86_64, Python 3.12.3, with other work running on the machine; the four took 2.6 to 4.5 s, the
 slowest input took 7.7 s (`pdf-encrypt-tokens.pdf`), and the scans summed 306 s.
+
+## December 25, 2026: hidden OpenDocument text
+
+Two inputs were added with the [hidden OpenDocument text](2026-12-25-odf-hidden-text.md)
+reader: one hidden stretch whose three readings all grow, and hidden stretches parted by a
+shown letter. Both must run `odf-hidden-text`. All 128 inputs passed.

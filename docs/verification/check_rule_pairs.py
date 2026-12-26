@@ -202,7 +202,22 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
         "hidden_citation",
         "hidden_reference",
     )
+    # A LibreOffice paragraph no reader draws, and the nearest shown text: the same paragraph
+    # with one span whose own style shows it again.
+    odf_names = "urn:oasis:names:tc:opendocument:xmlns:"
+    odt = (
+        f'<office:document xmlns:office="{odf_names}office:1.0" xmlns:text="{odf_names}text:1.0" '
+        f'xmlns:style="{odf_names}style:1.0"><office:automatic-styles>'
+        '<style:style style:name="P1" style:family="paragraph">'
+        '<style:text-properties text:display="none"/></style:style>'
+        '<style:style style:name="T1" style:family="text">'
+        '<style:text-properties text:display="true"/></style:style></office:automatic-styles>'
+        '<office:body><office:text><text:p text:style-name="P1">%s</text:p></office:text>'
+        "</office:body></office:document>"
+    )
+    odt_shown = f'<text:span text:style-name="T1">{phrase.decode()}</text:span>'
     return [
+        ("heuristic_hidden_text", (odt % phrase.decode()).encode(), (odt % odt_shown).encode()),
         *(
             (rule, catalog[key].payload, catalog[catalog[key].pair].payload)
             for rule, keys in (
