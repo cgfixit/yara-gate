@@ -931,7 +931,20 @@ The capture is JSON Lines, one object per item, at most 16 MiB a line:
 | `actual_decision` | No | What the consumer did: `admitted` or `held` |
 | `original_sha256` | No | The SHA-256 of the file the text was extracted from, recorded beside the text's own digest |
 | `extractor`, `extractor_version` | No | What produced the text |
-| `classifier` | No | A flat object of scores and identity from a separate classifier. It is copied through, and the gate never reads it |
+| `classifier` | No | Metadata supplied by the caller. Replay checks the shape and copies the object to stdout. It never uses a score to decide whether to hold an input |
+
+Leave `classifier` out or set it to `null` if you have no separate result.
+An object needs 1–32 keys matching `[a-z0-9_]{1,64}`. Values may be finite
+numbers, booleans, `null` or strings of at most 256 characters without
+controls. Keep source text and secrets out of this field. Replay prints
+the values as supplied.
+
+For an external experiment, record the model and tokenizer revisions,
+threshold version, status, timing and counts of scored and omitted windows.
+Use a null score for missing weights, a timeout, cancellation or partial
+coverage. The outer `status` describes the gate scan alone. Even
+`--require-complete` cannot tell you whether an external score is usable.
+See the [offline classifier decision](verification/2026-12-26-classifier-decision.md).
 
 An unknown key, a repeated key, or a control character in an identifier makes the line
 malformed. A malformed line still produces an item, `failed`, so every line of the capture

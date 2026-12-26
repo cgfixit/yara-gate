@@ -221,10 +221,9 @@ does not enter the fixed decision. Its frozen manifest has SHA-256
   | `agent-ingest` | 54 | 37 | 58 | 45 |
   | `agent-document` | 59 | 45 | 60 | 45 |
 
-  The selections overlap. These are document counts, not independent
-  tasks. The classifier owner should pin the local candidate and tokenizer,
-  set the benign cost on development data, then report added detections,
-  coverage, memory and timing before considering an adapter.
+  The selections overlap. Each row counts documents. The subsequent
+  [offline comparison](2026-12-26-classifier-decision.md) used these selections to
+  measure added detections, coverage, memory and timing.
 
 - **Harness** owns source attribution and approval of actions. Keep
   [#984](https://github.com/cgfixit/CG-agent-harness/issues/984) closed.
