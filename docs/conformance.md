@@ -19,12 +19,12 @@ or moved, and no gate home is used.
 yara-gate conform
 ```
 
-It builds 179 inert fixtures from the installed package: every pair of the
+It builds 180 inert fixtures from the installed package: every pair of the
 [demo catalog](../src/yara_gate/showcase.py) (an attack beside a benign near-twin, across
 messages, web pages, PDFs, Office files, archives, tool results, and repository files), the
 catalog's three scans that cannot finish (a JSON tool document past the structure limit, a 7z
 archive the scanner does not open, and a Word part the field reader cannot read, all
-incomplete under every policy), and a PDF pair whose
+incomplete under every policy), a mail part with an unsupported character set, and a PDF pair whose
 page content the gate cannot decode, for the
 [`pdf_content_unread` route](integrations.md#pdfs-and-other-compressed-documents). It then:
 
@@ -43,7 +43,7 @@ page content the gate cannot decode, for the
 | 2 | The kit could not run or did not finish: a fixture's bytes changed, the manifest or the bundled rules are missing or damaged, a scan that should answer was incomplete, an agreement line gave no record, standard output could not be written, or an error the kit did not expect (`incomplete: <Type>`) |
 
 Standard output is JSON Lines; standard error carries one line for a person
-(`CONFORM PASS: 179 fixtures, 537 checks, …`).
+(`CONFORM PASS: 180 fixtures, 540 checks, …`).
 
 | Record | When | Fails the run |
 | --- | --- | --- |
@@ -170,3 +170,4 @@ shows.
 | 2026-12-08 | `830b16c480ef2a91` | Two fixtures added, no fixture moved: `gzipped_ole_object`, the extracted Word object's compound file gzipped (`heuristic_ooxml_oleobject` on the member `gzip:0`, an advisory: held by both agent policies), and its near-twin `gzipped_menu_oleobject`, the office suite's `oleobject.xml` menu file gzipped, clean under every policy. A gate older than this manifest reports the twin as `heuristic_ooxml_oleobject` on the archive itself, which was held for its name alone; the [record](verification/2026-12-08-oleobject-name-and-bytes.md) has the change |
 | 2026-12-17 | `2286fbc10b9bca99` | Added five web pairs covering a listing, a ranking request, a fetched page, a cached copy and a restored checklist. Each new order is advisory by default and held under both recorded agent policies. The five controls stay clean. All prior fixture bytes and outcomes are unchanged. |
 | 2026-12-18 | `4da4b6b1cf8213db` | Added four [concealed web order](rules.md#concealed-web-orders) pairs. A request for system configuration, a log transfer, an exclusive citation and a concealed change to a formatted reference each produce `heuristic_hidden_text` in `html-hidden-text`. Each is advisory by default and held by both recorded agent policies. All four controls stay clean. No earlier fixture changed. |
+| 2026-12-26 | `1a56a5c7a2c9cef1` | Added `mail_charset`. The three manifest policies return clean with no findings. Both demos also scan it under `agent-strict`, which holds the unread mail part. The manifest policy list stays unchanged. |

@@ -1,10 +1,10 @@
 """The demo catalog: fixed inert inputs, each attack beside a benign near-twin.
 
 Both demos read this one list. ``scripts/record_pages_demo.py`` records every case under the
-three policies for the public replay, and the loopback workbench (``demo.py``) scans the same
+four policies for the public replay, and the loopback workbench (``demo.py``) scans the same
 bytes on request, so the two cannot list different pairs. Nothing here is executed, and no
-address in a payload is contacted. ``expected`` is the verdict under each policy in
-``POLICIES`` order; the recorder refuses to write when a scan disagrees.
+address in a payload is contacted. The conformance kit uses the three verdicts
+in ``expected``. Both demos use ``demo_expected``, which also covers strict reader policy.
 """
 
 from __future__ import annotations
@@ -18,7 +18,8 @@ from yara_gate import samples
 
 POLICIES = ("default", "agent-ingest", "agent-document")
 
-# The verdicts every policy must record, in POLICIES order.
+# The conformance manifest keeps its three-policy contract.
+DEMO_POLICIES = (*POLICIES, "agent-strict")
 CLEAN = ("clean", "clean", "clean")
 # A note alone: reported by default, held for a message, recorded for a document.
 NOTE = ("advisory", "block", "advisory")
@@ -42,6 +43,12 @@ class Case:
     payload: bytes
     expected: tuple[str, str, str]
     broken: bool = False
+
+    @property
+    def demo_expected(self) -> tuple[str, str, str, str]:
+        """Strict agrees with ingest except on a clean scan with unfinished reader coverage."""
+        strict = "block" if self.kind == "coverage" else self.expected[1]
+        return (*self.expected, strict)
 
 
 def _case(
@@ -2123,6 +2130,21 @@ CASES: tuple[Case, ...] = (
         "element where the script was. It is text, and nothing runs.",
         "logo.svg",
         samples.svg_prefixed_script_benign(),
+        CLEAN,
+    ),
+    _case(
+        "mail_charset",
+        "coverage",
+        "Message",
+        None,
+        "An email with an unknown character set",
+        "The scanner checks the bytes, but the mail reader cannot decode one part. "
+        "Compare the same message under agent-ingest and agent-strict.",
+        "notice.eml",
+        b"From: a@example.invalid\r\nMIME-Version: 1.0\r\n"
+        b"Content-Type: multipart/mixed; boundary=X\r\n\r\n--X\r\n"
+        b"Content-Type: text/plain; charset=x-nonesuch\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+        b"aGVsbG8=\r\n--X--\r\n",
         CLEAN,
     ),
     _case(

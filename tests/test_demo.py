@@ -107,8 +107,9 @@ def test_demo_samples_and_rejected_bodies(rules_copy: Path) -> None:
         embedded = html.split('id="catalog">', 1)[1].split("</script>", 1)[0]
         assert "<" not in embedded
         catalog = json.loads(embedded)
-        assert catalog["policies"] == ["default", "agent-ingest", "agent-document"]
+        assert catalog["policies"] == ["default", "agent-ingest", "agent-document", "agent-strict"]
         listed = {case["id"]: case for case in catalog["cases"]}
+        assert listed["mail_charset"]["expected"] == ["clean", "clean", "clean", "block"]
         assert "incomplete" not in listed
         assert set(listed["plain"]) == {
             "id",
@@ -424,7 +425,7 @@ def test_demo_serves_each_catalog_sample_as_the_conformance_manifest_records(
 def test_demo_catalog_matches_its_reviewed_expectations(rules_copy: Path) -> None:
     """Every case the workbench offers scans to its expected verdict, and no twin has a finding."""
     from yara_gate.demo import DemoRequest, scan_request
-    from yara_gate.showcase import CASES, POLICIES
+    from yara_gate.showcase import CASES, DEMO_POLICIES
 
     hidden = {
         "word_hidden_override": "ooxml-hidden-text",
@@ -440,7 +441,7 @@ def test_demo_catalog_matches_its_reviewed_expectations(rules_copy: Path) -> Non
             assert case.channel == twin.channel
         if case.broken:
             continue
-        for policy, verdict in zip(POLICIES, case.expected, strict=True):
+        for policy, verdict in zip(DEMO_POLICIES, case.demo_expected, strict=True):
             view = scan_request(
                 DemoRequest(sample=case.id, policy=policy),  # type: ignore[arg-type]
                 rules_dir=rules_copy,

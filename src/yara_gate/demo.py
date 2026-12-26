@@ -164,9 +164,9 @@ def _csp(nonce: str) -> str:
 def catalog_json() -> str:
     """The catalog the page lists: titles, pairs, and expected verdicts, never a payload."""
     data = {
-        "policies": list(showcase.POLICIES),
+        "policies": list(showcase.DEMO_POLICIES),
         "cases": [
-            showcase.public_fields(case) | {"expected": list(case.expected)}
+            showcase.public_fields(case) | {"expected": list(case.demo_expected)}
             for case in _SAMPLES.values()
         ],
     }
