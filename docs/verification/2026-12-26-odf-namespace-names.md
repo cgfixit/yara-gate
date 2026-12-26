@@ -64,8 +64,8 @@ The pandoc column was read from the same text in an `.odt`, since pandoc opens n
 
 Seed 31 is a fault in the claim logic of the
 [hidden text reader](2026-12-25-odf-hidden-text.md), not in the names: the document written with
-1.0 names throughout gives the same claims on the base. The
-[backlog](../research/detection-backlog.md#open-candidates) has its cause.
+1.0 names throughout gives the same claims on the base. It was fixed apart from this change
+([record](2026-12-26-odf-repeated-none.md)), and with both in one tree the seed passes.
 
 Base and change scanned the same files; verdict, incomplete reason, and each finding's rule,
 severity, view, and member were compared:
