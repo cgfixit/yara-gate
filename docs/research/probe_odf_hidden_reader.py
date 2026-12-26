@@ -170,6 +170,23 @@ def _text(body: str, automatic: str = "", named: str = "") -> str:
     return document("text", _TOP + body, automatic, named)
 
 
+# "O" sets "none" over a named parent that shows; "BY" and "NY" have one that sets nothing.
+_OVER = (
+    _HIDE_P + _HIDE + style("B", "text", _BOLD) + style("B", "paragraph", _BOLD)
+    + style("O", "text", _NONE, "X") + style("BY", "text", _BOLD, "Y")
+    + style("NY", "text", _NONE, "Y")
+)  # fmt: skip
+_OVER_NAMED = style("X", "text", _TRUE) + style("Y", "text") + style("N", "paragraph", _NONE)
+
+
+def _over(inner: str, paragraph: str = "HP", around: str = "") -> str:
+    """The text in a span styled "O", with other text of the paragraph on both sides."""
+    whole = span(inner, "O")
+    return _text(
+        par(f"a {span(whole, around) if around else whole} b", paragraph), _OVER, _OVER_NAMED
+    )
+
+
 _TEXT = f"{_URN}text:1.0"
 _OTHER = "urn:example:other"
 
@@ -236,7 +253,22 @@ DIRECTED: dict[str, str] = {
     "prefix rebound on an earlier element": _text(
         par(_bound(span("a"), "xlink", _TEXT) + _bound("<text:s/>", "text", _OTHER)
             + span(_M, "H")), _HIDE),
+    "span that hides over a shown parent, in a hidden paragraph": _over(_M),
+    "the same, beside a drawn span in it": _over(span("a", "BY") + _M),
+    "styled span in a span that hides over a shown parent, in a shown paragraph": _over(
+        "a" + span(_M, "BY"), ""),
+    "the same, in a paragraph a named style hides": _over("a" + span(_M, "BY"), "N"),
     # Drawn, so no claim.
+    "styled span in a span that hides over a shown parent, in a hidden paragraph": _over(
+        "a" + span(_M, "BY")),
+    "the same, in a paragraph whose condition chose the hidden style": _over(
+        "a" + span(_M, "BY"), 'B" text:cond-style-name="HP'),
+    "the same, with a hidden span around both": _over("a" + span(_M, "BY"), around="H"),
+    "the same, where the inner span hides over its parent too": _over("a" + span(_M, "NY")),
+    "the same, with the named style and the formatting on two spans": _over(
+        "a" + span(span(_M, "B"), "Y")),
+    "the same, where both spans are the whole paragraph": _text(
+        par(span(span(_M, "B"), "O"), "HP"), _OVER, _OVER_NAMED),
     "style property whose prefix is rebound": _text(
         par(span(_M, "H")), style("H", "text", _bound(_NONE, "text", _OTHER))),
     "span whose prefix is rebound": _text(par(_bound(span(_M, "H"), "text", _OTHER)), _HIDE),
@@ -306,6 +338,8 @@ DIRECTED: dict[str, str] = {
         par(span(span(span(_M, "H"), "S"), "H")), _HIDE + _SHOW),
     "hidden span in a shown span in a hidden paragraph": _text(
         par(span(span(_M, "H"), "S"), "HP"), _HIDE_P + _HIDE + _SHOW),
+    "bold span in a span that hides over a shown parent, in a hidden paragraph": _over(
+        "a" + span(_M, "B")),
     "comment": _text(par(f"a{comment(par(_M))}", "HP"), _HIDE_P),
     "hidden paragraph in a page header": _text("", _HIDE_P).replace(
         'style:page-layout-name="PM"/>', 'style:page-layout-name="PM"><style:header>'
@@ -323,6 +357,9 @@ KNOWN_OPEN: dict[str, str] = {
     "character-anchored box in a hidden paragraph": "drawn in some positions",
     "hidden span in a shown span in a hidden span": "drawn where it repeats an outer value",
     "hidden span in a shown span in a hidden paragraph": "drawn where it repeats an outer value",
+    "bold span in a span that hides over a shown parent, in a hidden paragraph": (
+        "drawn where it takes a named style, or where both spans are the whole paragraph"
+    ),
     "comment": "drawn beside the page on screen, never in a PDF export",
     "hidden paragraph in a page header": "styles.xml does not say which application draws it",
     "text namespace of another version": "odf-text reads 1.0 only, too",

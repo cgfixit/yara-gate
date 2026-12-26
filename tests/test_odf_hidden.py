@@ -202,6 +202,30 @@ def test_the_style_a_condition_chose_is_the_paragraphs_style() -> None:
     assert hidden(document(chosen.format("P", "B"), automatic=styles)) == []
 
 
+def test_a_none_that_repeats_the_paragraphs_own_does_not_hide_a_styled_span_inside() -> None:
+    # LibreOffice draws "drawn": the outer span's "none" repeats the paragraph's own, and the
+    # span's named parent shows the text. Where styles.xml defines the parents, the part does
+    # not prove otherwise.
+    automatic = STYLES + style("O", "text", "none", "X") + style("I", "text", "none", "Y")
+    named = style("X", "text", "true") + style("Y", "text")
+    body = span("one " + span("drawn", "I") + " two", "O")
+    chosen = f'<text:p text:style-name="S" text:cond-style-name="P">{body}</text:p>'
+    for paragraph in (par(body, "P"), chosen, par(span(body), "P")):
+        for styles in (named, ""):
+            assert hidden(document(paragraph, automatic=automatic, named=styles)) == ["one", "two"]
+
+
+def test_a_none_over_a_shown_parent_is_claimed_where_nothing_repeats() -> None:
+    automatic = STYLES + style("O", "text", "none", "X") + style("I", "text", "none", "Y")
+    named = style("X", "text", "true") + style("Y", "text") + style("N", "paragraph", "none")
+    body = "a " + span("one " + span("two", "I"), "O") + " b"
+    assert hidden(document(par(body), automatic=automatic, named=named)) == ["one two"]
+    # The paragraph's named style hides it, not its own; and the outer span has no parent.
+    assert hidden(document(par(body, "N"), automatic=automatic, named=named)) == ["a one two b"]
+    body = body.replace('"O"', '"H"')
+    assert hidden(document(par(body, "P"), automatic=automatic, named=named)) == ["a one two b"]
+
+
 def test_a_repeated_piece_is_given_once() -> None:
     assert hidden(document((par("a", "P") + par("shown")) * 500)) == ["a"]
 

@@ -252,8 +252,10 @@ _MAX_STATES = 1024
 # Shown characters no one sees: they do not part two hidden words.
 _ZERO_WIDTH = re.compile("[\u00ad\u200b-\u200f\u2060\ufeff]+")
 
-# Whether text is drawn, by what the part itself settles.
-_SHOWN, _HIDDEN, _SECTION = range(3)
+# Whether text is drawn, by what the part itself settles. The last two are hidden as well: by a
+# paragraph's own automatic style, and there by a span whose own "none" only repeats that one
+# over a named parent that may show the text.
+_SHOWN, _HIDDEN, _SECTION, _PARAGRAPH, _REPEATED = range(5)
 
 
 @dataclass
@@ -288,10 +290,24 @@ class _Styles:
             return style.hides
         return self._named(family, style.parent)
 
+    def sets_none(self, family: str, name: str) -> bool:
+        """Whether an automatic style hides the text itself, whatever its parent says."""
+        style = self.automatic.get((family, name))
+        return style is not None and style.hides is True
+
+    def hides_over_shown(self, family: str, name: str) -> bool:
+        """``sets_none``, over a parent that shows the text or that this part does not define."""
+        style = self.automatic.get((family, name))
+        return (
+            style is not None
+            and style.hides is True
+            and bool(style.parent)
+            and self._named(family, style.parent) is False
+        )
+
     def hides_slide(self, name: str) -> bool:
         """A slide reads its own automatic style and no other."""
-        style = self.automatic.get(("drawing-page", name))
-        return style is not None and style.hides is True
+        return self.sets_none("drawing-page", name)
 
     def _named(self, family: str, name: str) -> bool | None:
         """What a named style or its nearest parent sets; each name is resolved once."""
@@ -347,7 +363,10 @@ def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
 
     In a text document (``office:text``): a section with ``text:display="none"``, and a
     paragraph, heading, span, or link whose style sets ``text:display="none"``, unless a style
-    inside it sets another value. In a presentation: a slide whose style sets
+    inside it sets another value. A paragraph and a span in it may both set "none" in their own
+    automatic styles. Where the span's style has a named parent that shows the text, or that
+    this part does not define, LibreOffice draws some styled spans inside that span, so none of
+    them is claimed. In a presentation: a slide whose style sets
     ``presentation:visibility="hidden"``. Calc, Impress, and Draw ignore ``text:display`` and
     draw the text, so nothing else is claimed there.
 
@@ -546,10 +565,18 @@ def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
             # A link that names no style takes the document's link style, which is a named one.
             link = local == "a"
             hides = styles.hides(family, name, named_only=link) if name or link else None
+            if state == _REPEATED and name and local == "span":
+                hides = False
             if hides is not None:
+                new = _HIDDEN if hides else _SHOWN
+                if hides and family == "paragraph" and styles.sets_none(family, name):
+                    new = _PARAGRAPH
+                elif hides and state in (_PARAGRAPH, _REPEATED) and family == "text":
+                    repeats = local == "span" and styles.hides_over_shown(family, name)
+                    new = _REPEATED if repeats else state
                 # Text shown again inside hidden text is shown to its end: LibreOffice drops a
                 # nested "none" that only repeats what the paragraph's own style says.
-                change(_HIDDEN if hides else _SHOWN, fix=state == _HIDDEN and not hides)
+                change(new, fix=state != _SHOWN and not hides)
         elif read_each_way:
             pieces.enter(match.group(3), False)
     pieces.cut()

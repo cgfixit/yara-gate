@@ -947,6 +947,12 @@ style before a named one, and a parent is looked up among the named styles, as L
 automatic style only. Calc, Impress, and Draw ignore `text:display` and
 draw the text, so nothing is claimed from it there.
 
+One nesting is not claimed though part of it is hidden. A paragraph's own automatic style sets
+`none`, a span's own automatic style in it sets `none` again, and that span style has a named
+parent that shows the text or that this part does not define. LibreOffice draws some styled
+spans inside such a span, so none of them is claimed; the span's other text still is
+([record](verification/2026-12-26-odf-repeated-none.md)).
+
 A frame or shape keeps the hidden state only where LibreOffice never draws it: any object
 anchored in a hidden section, or one in the line of hidden text (`as-char`). A piece ends at
 shown text a person can see (not whitespace or a zero-width character), at a table cell, and at a frame, shape, or slide,
