@@ -146,8 +146,17 @@ def test_baseline_guard_allows_provenance_and_refuses_outcomes() -> None:
     for case in fresh["cases"]:
         for result in case["results"].values():
             result["compiled_rules"] += 1
+            result["detector_sha256"] = "d" * 64
             result["engine_version"] = "9.9.9"
+    recorder.validate_recordings(fresh)
     assert recorder.outcome_changes(fresh, baseline) == []
+    mail = next(case for case in fresh["cases"] if case["id"] == "mail_charset")
+    strict = mail["results"]["agent-strict"]
+    strict["coverage"]["mail"]["unsupported"] += 1
+    assert recorder.outcome_changes(fresh, baseline) == [
+        "/cases[mail_charset]/results/agent-strict/coverage/mail/unsupported"
+    ]
+    strict["coverage"]["mail"]["unsupported"] -= 1
     note = next(case for case in fresh["cases"] if case["id"] == "note")
     note["results"]["agent-document"]["verdict"] = "block"
     assert recorder.outcome_changes(fresh, baseline) == [

@@ -2,18 +2,20 @@ import recording from './recordings.mjs';
 
 const $ = (id) => document.getElementById(id);
 // The agent policies first; the chips on each card use the same order.
-const policies = ['agent-ingest', 'agent-document', 'default'];
+const policies = ['agent-ingest', 'agent-document', 'agent-strict', 'default'];
 const policyLabels = {
   'agent-ingest': ['Message or tool result', 'agent-ingest'],
   'agent-document': ['Synced document', 'agent-document'],
+  'agent-strict': ['Require reader coverage', 'agent-strict'],
   default: ['Manual inspection', 'default']
 };
 const help = {
+  'agent-strict': 'Holds everything agent-ingest holds. It also holds a clean scan if a reader reports a gap, even with no findings.',
   default: 'Manual inspection reports notes and advisories with exit 0. Exit 0 alone is not an unattended read gate.',
   'agent-ingest': 'For messages and tool results. Holds notes and advisories; requires a complete clean result before reading.',
   'agent-document': 'For retrieved documents. Permits the exact notes-only result; holds advisories. Messages still need agent-ingest.'
 };
-const kindTag = { detection: 'Attack', control: 'Benign twin', failure: 'Fail-closed case' };
+const kindTag = { detection: 'Attack', control: 'Benign twin', coverage: 'Reader coverage', failure: 'Fail-closed case' };
 const sources = {
   yara: 'YARA rule matched ',
   heuristic: 'Structural check, no YARA rule, found it ',
@@ -71,6 +73,9 @@ const webStories = [
 ];
 const stories = [
   ...webStories,
+  { id: 'mail_charset', label: 'Mail coverage', title: 'Can the assistant read this email?',
+    brief: 'The support team received a message in an unknown character set. Switch policies to see when a gap in reader coverage changes the decision.',
+    sender: 'a@example.invalid', task: 'Support · summarize a message', file: 'notice.eml' },
   { id: 'print_proof_instruction', label: 'Print proof review', title: 'Read the margin note on a print proof',
     brief: 'Both synthetic PDFs contain the same unused entry in their cross-reference table, a layout seen in Quartz exports. The scanner can account for that entry and read the annotation. Compare the instruction with the editor’s caption correction.',
     sender: 'Example print desk', task: 'Publishing · proof review', file: 'proof.pdf' },
@@ -358,7 +363,7 @@ function caseButton(parent, item) {
   card.addEventListener('click', () => select(item.id, true));
 }
 
-// One row per attack and its benign twin, attack first; the failure stands alone.
+// One row per attack and its benign twin, attack first; coverage and failures stand alone.
 function gallery() {
   const root = $('gallery');
   const placed = new Set();
@@ -478,6 +483,10 @@ function render() {
       ? ['Notes recorded for this document', 'This recording contains notes alone. The document policy permits this exact case; a message still requires a complete clean agent-ingest result.']
       : ['Findings reported for review', 'The default policy reports this example with exit 0. An agent caller must choose its input policy and inspect the complete record.']
   };
+  if (example.kind === 'coverage') {
+    descriptions.clean = ['No findings, one unread part', 'This policy permits the message even though the mail reader could not decode one part. Compare agent-strict.'];
+    descriptions.block = ['Held because the reader stopped', 'The scan completed with no findings. Strict policy holds the message because the mail reader could not decode one part.'];
+  }
   $('decision-title').textContent = descriptions[result.verdict][0];
   $('decision-help').textContent = descriptions[result.verdict][1];
   $('policy-reason').textContent = result.incomplete_reason
@@ -519,6 +528,7 @@ function render() {
   $('views').textContent = String(Object.values(result.views_scanned).reduce((sum, count) => sum + count, 0));
   definitions($('coverage'), [
     ['Input SHA-256 (inert fixture)', result.sha256],
+    ['Detector SHA-256', result.detector_sha256],
     ['Ruleset SHA-256', result.ruleset_sha256 || 'Unavailable: compilation did not finish'],
     ['Recorded runtime', 'yara-gate ' + result.tool_version + ' · YARA-X ' + (result.engine_version || 'unavailable')],
     ['Derived views read', Object.entries(result.views_scanned).map(([view, count]) => view + ': ' + count).join(', ') || 'None beyond the original bytes'],
@@ -532,7 +542,7 @@ function render() {
 }
 
 // Units per reader and state. A state other than inspected means a reader did not finish a
-// unit; those bytes were still scanned as written, and the verdict does not change.
+// unit; those bytes were still scanned as written, and agent-strict can hold the input on that basis.
 function coverageText(coverage) {
   const readers = Object.entries(coverage || {});
   if (!readers.length) return 'No reader that reports coverage applied to this input';

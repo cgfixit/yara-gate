@@ -127,8 +127,7 @@ def test_agent_strict_admits_what_every_reader_finished(rules_copy: Path) -> Non
     assert (result.verdict, result.policy_reason, exit_code(result)) == (Verdict.clean, None, 0)
 
 
-def test_no_catalog_recording_leaves_a_reader_unfinished() -> None:
-    """The live demo expects agent-strict to give what agent-ingest gives on the catalog."""
+def test_only_the_mail_coverage_example_leaves_a_reader_unfinished() -> None:
     root = Path(__file__).resolve().parents[1]
     recordings = json.loads((root / "web-demo" / "recordings.json").read_text(encoding="utf-8"))
     gaps = [
@@ -140,4 +139,14 @@ def test_no_catalog_recording_leaves_a_reader_unfinished() -> None:
             for state in states
         )
     ]
-    assert gaps == []
+    assert gaps == ["mail_charset"]
+    for case in recordings["cases"]:
+        results = case["results"]
+        strict = results["agent-strict"]
+        if case["id"] == "mail_charset":
+            assert strict["coverage"] == {"mail": {"unsupported": 1}}
+            assert strict["findings"] == []
+            assert (strict["verdict"], strict["exit_code"]) == ("block", 1)
+            assert results["agent-ingest"]["verdict"] == "clean"
+        else:
+            assert strict["verdict"] == results["agent-ingest"]["verdict"]

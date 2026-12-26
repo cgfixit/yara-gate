@@ -58,6 +58,7 @@ p { margin: .5rem 0 1rem; }
 .card[aria-pressed="true"] { background: #e6f0ea; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .card.detection { border-left-color: var(--block); }
 .card.control { border-left-color: var(--clean); }
+.card.coverage { border-left-color: var(--adv); }
 .card.failure { border-left-color: var(--inc); }
 .channel { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
 .card-title { font-weight: 600; font-size: .92rem; line-height: 1.3; }
@@ -71,7 +72,7 @@ p { margin: .5rem 0 1rem; }
 .chip.block { color: var(--block); background: var(--block-bg); }
 .chip.advisory { color: var(--adv); background: var(--adv-bg); }
 .chip.incomplete { color: var(--inc); background: var(--inc-bg); }
-.segmented { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.segmented { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
 .segment { min-height: 44px; font: inherit; font-size: .85rem; text-align: left; color: var(--ink); background: white; border: 1px solid #80988d; border-radius: 8px; padding: .45rem .6rem; cursor: pointer; display: flex; flex-direction: column; }
 .segment code { font-size: .74rem; color: var(--muted); }
 .segment[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: white; }
@@ -81,6 +82,7 @@ p { margin: .5rem 0 1rem; }
 .meta { display: flex; gap: .4rem; flex-wrap: wrap; margin: .3rem 0 .4rem; }
 .kind-detection { border-color: var(--block); color: var(--block); }
 .kind-control { border-color: var(--clean); color: var(--clean); }
+.kind-coverage, .card.coverage .card-kind { color: var(--adv); }
 .kind-failure { border-color: var(--inc); color: var(--inc); }
 .help, dl { font-size: .86rem; color: var(--muted); }
 .divider { border-top: 1px solid var(--line); margin-top: .6rem; padding-top: 1rem; }

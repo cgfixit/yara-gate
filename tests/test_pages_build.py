@@ -120,3 +120,53 @@ def test_pages_rejects_a_paired_failure(builder, tmp_path: Path) -> None:
     _edit_recordings(builder, lambda cases: cases["incomplete"].update(pair="plain"))
     with pytest.raises(ValueError, match="Every detection and control is paired"):
         builder.build(tmp_path / "site")
+
+
+@pytest.mark.parametrize("digest", [None, "a" * 63, "Z" * 64, "a" * 64])
+def test_pages_requires_one_detector_even_for_failed_scans(builder, tmp_path, digest) -> None:
+    def change(cases: dict) -> None:
+        cases["incomplete"]["results"]["agent-strict"]["detector_sha256"] = digest
+
+    _edit_recordings(builder, change)
+    with pytest.raises(ValueError, match="[Dd]etector"):
+        builder.build(tmp_path / "site")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"verdict": "clean", "exit_code": 0},
+        {"coverage": {"mail": {"inspected": 1}}},
+        {"policy_reason": None},
+    ],
+)
+def test_pages_requires_a_real_strict_coverage_hold(builder, tmp_path, change) -> None:
+    _edit_recordings(
+        builder, lambda cases: cases["mail_charset"]["results"]["agent-strict"].update(change)
+    )
+    with pytest.raises(ValueError, match="strict-only hold"):
+        builder.build(tmp_path / "site")
+
+
+def test_pages_rejects_boolean_exit_code(builder, tmp_path) -> None:
+    _edit_recordings(
+        builder,
+        lambda cases: cases["mail_charset"]["results"]["agent-strict"].update(exit_code=True),
+    )
+    with pytest.raises(ValueError, match="Exit/verdict mismatch"):
+        builder.build(tmp_path / "site")
+
+
+def test_pages_requires_all_four_policies(builder, tmp_path) -> None:
+    _edit_recordings(builder, lambda cases: cases["plain"]["results"].pop("agent-strict"))
+    with pytest.raises(ValueError, match="Policy recordings missing"):
+        builder.build(tmp_path / "site")
+
+
+def test_pages_allows_only_the_cited_harness_pr(builder, tmp_path) -> None:
+    page = builder.SOURCE / "index.html"
+    url = "https://github.com/cgfixit/CG-agent-harness/pull/1429"
+    assert url in page.read_text()
+    page.write_text(page.read_text().replace(url, url + "0"))
+    with pytest.raises(ValueError, match="Unexpected link"):
+        builder.build(tmp_path / "site")
