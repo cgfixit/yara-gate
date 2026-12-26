@@ -247,3 +247,10 @@ slowest input took 7.7 s (`pdf-encrypt-tokens.pdf`), and the scans summed 306 s.
 Two inputs were added with the [hidden OpenDocument text](2026-12-25-odf-hidden-text.md)
 reader: one hidden stretch whose three readings all grow, and hidden stretches parted by a
 shown letter. Both must run `odf-hidden-text`. All 128 inputs passed.
+
+## December 26, 2026: names of the OpenDocument text namespace
+
+Two inputs were added with the [other names of the text
+namespace](2026-12-26-odf-namespace-names.md): a declaration of one on every tag below a
+DOCTYPE, and a part whose three names are each read by different readers, which must run
+`odf-text`. All 130 inputs passed.
