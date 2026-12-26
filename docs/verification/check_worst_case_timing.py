@@ -538,6 +538,33 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
         _stored("content.xml", odf, b"<text:p>a", odf_end),
         "odf paragraph nesting exceeds 64",
     )
+    # A declaration of another name for the text namespace on every tag, below a DOCTYPE, and no
+    # paragraph under one: the whole part is searched for each, and none ends the search.
+    yield (
+        "odf-names.zip",
+        _stored(
+            "content.xml",
+            b'<!DOCTYPE d [<!ENTITY w "x">]>' + odf.replace(b"text:1.0", b"text:1.1"),
+            b'<a xmlns:b="urn:oasis:names:tc:zz:xmlns&#58;text:1.1"/>',
+            odf_end,
+        ),
+        None,
+    )
+    # Three names for it, each read by other readers: the part is read once for each set.
+    yield (
+        "odf-readings.zip",
+        _stored(
+            "content.xml",
+            odf.replace(
+                b"><office:body>",
+                b' xmlns:l="urn:oasis:names:tc:zz:xmlns:text:1.0" '
+                b'xmlns:p="urn:oasis:names:tc:opendocument:xmlns:text:2.0"><office:body>',
+            ),
+            b"<text:p>a<l:span>b</l:span><p:span>c</p:span></text:p>",
+            odf_end,
+        ),
+        None,
+    )
     # Text hidden by its style: one stretch in one paragraph, whose unknown elements grow all
     # three readings, and stretches parted by a shown letter, each the same short piece.
     hidden_odf = odf.replace(
@@ -1156,6 +1183,7 @@ def scan_case(name: str, rules: Path) -> dict[str, object]:
         "ooxml-two-vocabularies.zip": "ooxml-hidden-text",
         "odf-spans.zip": "odf-text",
         "odf-unknown-elements.zip": "odf-text",
+        "odf-readings.zip": "odf-text",
         "odf-hidden-stretch.zip": "odf-hidden-text",
         "odf-hidden-pieces.zip": "odf-hidden-text",
         "pdf-font-definitions.pdf": "pdf-text",

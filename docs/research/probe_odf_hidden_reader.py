@@ -197,6 +197,52 @@ def _bound(element: str, prefix: str, space: str) -> str:
     return re.sub(r"^<[\w:-]+", rf'\g<0> xmlns:{prefix}="{space}"', element)
 
 
+def _twice(source: str, *, swap: bool = False) -> str:
+    """``source`` with a second name bound to the text namespace; ``@HIDE@`` and ``@SHOW@``
+    exchanged where ``swap`` is set, so each construct is asked about in both orders."""
+    hide, show = ("@SHOW@", "@HIDE@") if swap else ("@HIDE@", "@SHOW@")
+    source = source.replace(hide, "\0").replace(show, "\1")
+    names = {"none": "true", "HP": "B", "H": "S"}
+    for hides, shows in names.items():
+        source = source.replace(f"\0{hides};", hides).replace(f"\1{hides};", shows)
+    return source.replace("<office:document ", f'<office:document xmlns:o="{_SECOND}" ', 1)
+
+
+_SECOND = "urn:oasis:names:tc:openoffice:xmlns:text:1.0"
+_BOTH = _HIDE + _SHOW
+_BOTH_P = _HIDE_P + style("B", "paragraph", _TRUE)
+# One attribute twice, under two names of its namespace. As written the text is drawn:
+# LibreOffice takes the last, and on a span the first.
+_TWICE = {
+    "style twice on a span": _text(
+        par(f'<text:span o:style-name="@SHOW@H;" text:style-name="@HIDE@H;">{_M}</text:span>'),
+        _BOTH,
+    ),
+    "style twice on a paragraph": _text(
+        f'<text:p o:style-name="@HIDE@HP;" text:style-name="@SHOW@HP;">{_M}</text:p>', _BOTH_P
+    ),
+    "style twice on a link": _text(
+        par(
+            '<text:a xlink:type="simple" xlink:href="https://example.invalid/" '
+            f'o:style-name="@HIDE@H;" text:style-name="@SHOW@H;">{_M}</text:a>'
+        ),
+        "",
+        _BOTH,
+    ),
+    "display twice in a style": _text(
+        par(span(_M, "H")),
+        style(
+            "H",
+            "text",
+            '<style:text-properties o:display="@HIDE@none;" text:display="@SHOW@none;"/>',
+        ),
+    ),
+    "display twice on a section": _text(
+        section(par(_M), 'o:display="@HIDE@none;" text:display="@SHOW@none;"')
+    ),
+}
+
+
 DIRECTED: dict[str, str] = {
     # Claimed.
     "span": _text(par(f"a {span(_M, 'H')} b"), _HIDE),
@@ -254,6 +300,26 @@ DIRECTED: dict[str, str] = {
     "prefix rebound on an earlier element": _text(
         par(_bound(span("a"), "xlink", _TEXT) + _bound("<text:s/>", "text", _OTHER)
             + span(_M, "H")), _HIDE),
+    "text namespace of another version": _text(par(span(_M, "H")), _HIDE).replace(
+        "xmlns:text:1.0", "xmlns:text:1.1"),
+    "text namespace of another committee": _text(par(span(_M, "H")), _HIDE).replace(
+        "opendocument:xmlns:text:1.0", "openoffice:xmlns:text:1.0"),
+    "text namespace with a character reference": _text(par(span(_M, "H")), _HIDE).replace(
+        "xmlns:text:1.0", "xmlns&#58;text:1.0"),
+    "every namespace of another version": _text(par(span(_M, "H")), _HIDE).replace(
+        ':1.0"', ':1.2"'),
+    "slide, every namespace of another committee": document(
+        "presentation", slide(_TOP) + slide(par(_M), "V", 2), slide_style("V", "hidden")).replace(
+        "opendocument:xmlns", "openoffice:xmlns"),
+    **{f"{label}, hidden": _twice(source, swap=True) for label, source in _TWICE.items()},
+    # Drawn, so no claim.
+    **{
+        f"{label}, drawn": _twice(source) for label, source in _TWICE.items()
+    },
+    "style namespace of version 2.0": _text(par(span(_M, "H")), _HIDE).replace(
+        "xmlns:style:1.0", "xmlns:style:2.0"),
+    "style property bound to text 2.0": _text(
+        par(span(_M, "H")), style("H", "text", _bound(_NONE, "text", f"{_URN}text:2.0"))),
     "span that hides over a shown parent, in a hidden paragraph": _over(_M),
     "the same, beside a drawn span in it": _over(span("a", "BY") + _M),
     "styled span in a span that hides over a shown parent, in a shown paragraph": _over(
@@ -372,8 +438,6 @@ DIRECTED: dict[str, str] = {
     "hidden paragraph in a page header": _text("", _HIDE_P).replace(
         'style:page-layout-name="PM"/>', 'style:page-layout-name="PM"><style:header>'
         f'{par("a")}{par(_M, "HP")}</style:header></style:master-page>'),
-    "text namespace of another version": _text(par(span(_M, "H")), _HIDE).replace(
-        "xmlns:text:1.0", "xmlns:text:1.1"),
 }  # fmt: skip
 
 # Text LibreOffice does not draw that the reader leaves alone, with the reason.
@@ -390,7 +454,6 @@ KNOWN_OPEN: dict[str, str] = {
     ),
     "comment": "drawn beside the page on screen, never in a PDF export",
     "hidden paragraph in a page header": "styles.xml does not say which application draws it",
-    "text namespace of another version": "odf-text reads 1.0 only, too",
 }
 
 
@@ -481,7 +544,7 @@ class _Writer:
 
     def write(self) -> str:
         body = "".join(self.block(2) for _ in range(self.random.randint(2, 4)))
-        return document(
+        written = document(
             "text",
             _TOP + body + par("mk999z"),
             self.styles("text", "ABCD") + self.styles("paragraph", "ABCD"),
@@ -491,6 +554,13 @@ class _Writer:
                 for family in ("text", "paragraph")
             ),
         )
+        # LibreOffice reads each of these names as the one it replaces.
+        return re.sub(f"{_URN}([a-z-]+):1[.]0", self.spelled, written)
+
+    def spelled(self, name: re.Match[str]) -> str:
+        committee = self.random.choice(("opendocument",) * 4 + ("openoffice", "", "zz"))
+        version = self.random.choice(("1.0",) * 4 + ("1.1", "1.2", "1.x", "&#49;.0"))
+        return f"urn:oasis:names:tc:{committee}:xmlns:{name.group(1)}:{version}"
 
 
 def drawn(folder: Path, sources: list[str]) -> list[set[str] | None]:

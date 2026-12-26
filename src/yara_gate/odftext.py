@@ -9,6 +9,7 @@ from yara_gate.content import (
     MAX_TEXT_PIECES,
     Budget,
     ContentLimit,
+    XmlEntityLimit,
     _with_folded,
     plain_xml,
     unescape_html,
@@ -16,9 +17,10 @@ from yara_gate.content import (
     xml_text,
 )
 
-# The text namespace of OpenDocument 1.0 to 1.4 (OASIS, ISO/IEC 26300). A part that does not
-# declare it holds no paragraph: this is the format check, so a flat document (.fodt), a
-# header in styles.xml, and an embedded object's content.xml are read like content.xml itself.
+# The text namespace of OpenDocument 1.0 to 1.4 (OASIS, ISO/IEC 26300), which every producer
+# writes. A part that declares neither it nor a name a reader takes for it (``_text_prefixes``)
+# holds no paragraph: this is the format check, so a flat document (.fodt), a header in
+# styles.xml, and an embedded object's content.xml are read like content.xml itself.
 _ODF_NAMESPACE = b"urn:oasis:names:tc:opendocument:xmlns:"
 _TEXT_NAMESPACE = _ODF_NAMESPACE + b"text:1.0"
 # Every prefix the part binds to that namespace; no prefix is the default namespace. Producers
@@ -27,6 +29,23 @@ _BINDING = re.compile(
     rb"""xmlns(?::([A-Za-z_][\w.-]{0,32}+))?\s*+=\s*+["']"""
     + re.escape(_TEXT_NAMESPACE)
     + rb"""["']"""
+)
+# A namespace declaration that may use another name for it. The value is only looked at, so one
+# that quotes the start of a declaration does not swallow the real one after it.
+_MAYBE_NAMED = re.compile(
+    rb"""xmlns(?::[^\s=<>"'/]++)?\s*+=\s*+(?=["'][^"'<]*?(?:&|urn:oasis:names:tc:))"""
+)
+# Every attribute, whatever its name, so that what looks like one inside a value is skipped.
+_ATTRIBUTE = re.compile(rb"""(?<=\s)([^\s=<>"'/]++)\s*+=\s*+(?:"([^"]*+)"|'([^']*+)')""")
+# An OpenDocument namespace as LibreOffice 24.2 reads one: any committee name and any version
+# 1.x (``SvXMLNamespaceMap::NormalizeOasisURN`` in xmloff/source/core/namespacemap.cxx).
+_ODF_SPACE = re.compile(r"urn:oasis:names:tc:[^:]*+:xmlns:([a-z-]{1,32}):1\.[^:]++")
+# pandoc 3.1 takes every name that begins so (``findID`` in Readers/ODT/Namespaces.hs).
+_PANDOC_SPACE = re.compile(r"urn:oasis:names:tc:opendocument:xmlns:(text|office)")
+# The rest of a declaration that names an OpenDocument namespace as producers do: the text one
+# by its 1.0 name, and any other (``of:1.2``), which no reader takes for it.
+_USUAL_NAME = re.compile(
+    rb"""["']urn:oasis:names:tc:opendocument:xmlns:(?:text:1\.0|(?!text)[a-z0-9-]++:[0-9.]++)["']"""
 )
 # One tag (closing slash, prefix, local name, attributes) or character data, after
 # ``plain_xml`` has removed comments, CDATA wrappers, and ">" from attribute values. Every
@@ -121,6 +140,103 @@ def _line(chunks: list[_Chunk]) -> tuple[str, bool]:
     return "".join(parts), changed
 
 
+@dataclass(frozen=True)
+class _TextPrefixes:
+    """The prefixes a part binds to the text namespace, by who reads them so; b"" is the
+    default namespace. ``written`` are bound to the 1.0 name wherever it stands."""
+
+    written: frozenset[bytes] = frozenset()
+    libreoffice: frozenset[bytes] = frozenset()
+    pandoc: frozenset[bytes] = frozenset()
+
+    def readings(self) -> list[frozenset[bytes]]:
+        """Each set to read the part with. To a reader that does not know a name, an element
+        under it is an unknown one, whose text it may show in place, so the sets are never
+        merged: a paragraph under pandoc's name alone would part a line LibreOffice draws."""
+        return [
+            names for names in dict.fromkeys((self.written, self.libreoffice, self.pandoc)) if names
+        ]
+
+
+def _attribute_text(match: re.Match[bytes], budget: Budget) -> str:
+    """An ``_ATTRIBUTE`` value as a parser gives it, its character references resolved."""
+    value = match.group(2) if match.group(2) is not None else match.group(3)
+    text = value.decode("utf-8", errors="replace")
+    return unescape_html(text, budget) if "&" in text else text
+
+
+def _text_prefixes(data: bytes, budget: Budget) -> _TextPrefixes:
+    """The prefixes a part binds to the text namespace; none for what is no OpenDocument part.
+
+    The 1.0 name, the one producers write, is looked for in the bytes. Any other is read from
+    the tags left once ``plain_xml`` has resolved comments, CDATA sections, and entities.
+
+    The caller holds the part to what the XML readers agree on, which leaves a page with a
+    DOCTYPE and ``&nbsp;`` incomplete. So with a DOCTYPE another name counts only in a part
+    that opens with an OpenDocument root (``office:document``, ``document-content``) or holds
+    an ``office:body``, as LibreOffice and pandoc look for one, and has a paragraph under that
+    name. A page that quotes a declaration has neither.
+    """
+    # A part is XML from its first byte. An uncompressed package holds the same namespace
+    # in its own bytes; its content.xml is read as a member, not a second time from outside.
+    if b"xmlns" not in data or data[:64].lstrip(_BEFORE_XML)[:1] != b"<":
+        return _TextPrefixes()
+    written: frozenset[bytes] = frozenset()
+    if _TEXT_NAMESPACE in data:
+        written = frozenset(match.group(1) or b"" for match in _BINDING.finditer(data))
+    if not _names_another(data, budget):
+        return _TextPrefixes(written, written, written)
+    try:
+        plain = plain_xml(data, budget)
+    except XmlEntityLimit:
+        # Not known to be an OpenDocument part yet; the caller's strict reading ends one that is.
+        plain = plain_xml(data, budget, expand=False)
+    libreoffice, pandoc = set(written), set(written)
+    offices: set[bytes] = set()
+    root = document = paragraph = False
+    for count, match in enumerate(_TOKEN.finditer(plain)):
+        if count % 4096 == 0:
+            budget.check()
+        local = match.group(3)
+        if local is None or match.group(1):
+            continue
+        if b"xmlns" in match.group(4):
+            for attribute in _ATTRIBUTE.finditer(match.group(4)):
+                name = attribute.group(1)
+                if name != b"xmlns" and not name.startswith(b"xmlns:"):
+                    continue
+                uri = _attribute_text(attribute, budget)
+                own, theirs = _ODF_SPACE.fullmatch(uri), _PANDOC_SPACE.match(uri)
+                if own is not None and own.group(1) == "text":
+                    libreoffice.add(name[6:])
+                if theirs is not None and theirs.group(1) == "text":
+                    pandoc.add(name[6:])
+                if "office" in (own and own.group(1), theirs and theirs.group(1)):
+                    offices.add(name[6:])
+        prefix = match.group(2) or b""
+        if not root:
+            root = True
+            document = local.startswith(b"document")
+        document = document or (local == b"body" and prefix in offices)
+        paragraph = paragraph or (
+            local in _PARAGRAPHS and (prefix in libreoffice or prefix in pandoc)
+        )
+    if not written and b"<!DOCTYPE" in data and not (document and paragraph):
+        return _TextPrefixes()
+    return _TextPrefixes(written, frozenset(libreoffice), frozenset(pandoc))
+
+
+def _names_another(data: bytes, budget: Budget) -> bool:
+    """Whether a declaration may use a name other than the ones every part of an office suite
+    uses, so that its tags have to be read. Every such part ends here."""
+    for count, match in enumerate(_MAYBE_NAMED.finditer(data)):
+        if count % 4096 == 0:
+            budget.check()
+        if _USUAL_NAME.match(data, match.end()) is None:
+            return True
+    return False
+
+
 def odf_text_views(data: bytes, budget: Budget) -> Iterator[tuple[str, bytes]]:
     """Join the text of each OpenDocument paragraph into one ``odf-text`` view.
 
@@ -132,20 +248,26 @@ def odf_text_views(data: bytes, budget: Budget) -> Iterator[tuple[str, bytes]]:
     form one phrase. A paragraph holding an element that readers treat differently is read
     each way (see ``_Paragraph``); the further readings follow the part's lines.
 
-    One linear pass over the tokens. No XML parser runs; ``plain_xml`` first removes what
-    one would, and nothing external is read. A prefix is matched by its name, so one bound
-    to two namespaces in a part is read as the text namespace throughout. A part with fewer
-    than two stretches of text is left to the raw and HTML-unescaped views of the member.
+    One linear pass over the tokens for each set of prefixes readers take for the text
+    namespace, which is one set unless a part names it in a way they differ on. No XML parser
+    runs; ``plain_xml`` first removes what one would, and nothing external is read. A prefix
+    is matched by its name, so one bound to two namespaces in a part is read as the text
+    namespace throughout. A part with fewer than two stretches of text is left
+    to the raw and HTML-unescaped views of the member.
     """
     data = utf8_xml(data)
-    # A part is XML from its first byte. An uncompressed package holds the same namespace
-    # in its own bytes; its content.xml is read as a member, not a second time from outside.
-    if _TEXT_NAMESPACE not in data or data[:64].lstrip(_BEFORE_XML)[:1] != b"<":
-        return
-    prefixes = frozenset(match.group(1) or b"" for match in _BINDING.finditer(data))
-    if not prefixes:
+    readings = _text_prefixes(data, budget).readings()
+    if not readings:
         return
     data = plain_xml(data, budget, strict=True)
+    for prefixes in readings:
+        yield from _paragraph_views(data, prefixes, budget)
+
+
+def _paragraph_views(
+    data: bytes, prefixes: frozenset[bytes], budget: Budget
+) -> Iterator[tuple[str, bytes]]:
+    """``odf_text_views`` for a part ``plain_xml`` has been over and one reader's prefixes."""
     lines: list[str] = []
     alternates: list[str] = []
     enclosing: list[_Paragraph] = []
@@ -236,9 +358,6 @@ _HIDDEN_TOKEN = re.compile(
     rb"<(/?)(?:([A-Za-z_][\w.-]{0,32}+):)?([A-Za-z_][\w.-]{0,64}+)"
     rb"""((?:[^<>"']++|"[^"<]*+"|'[^'<]*+')*+|[^<>]*+)>|([^<]++)"""
 )
-# Every attribute, whatever its name, so that what looks like one inside a value is skipped.
-_ATTRIBUTE = re.compile(rb"""(?<=\s)([^\s=<>"'/]++)\s*+=\s*+(?:"([^"]*+)"|'([^']*+)')""")
-_ODF_SPACE = re.compile(r"urn:oasis:names:tc:opendocument:xmlns:([a-z-]{1,32}):1\.0")
 _CHARACTER_STYLES = frozenset({"span", "a"})
 # The text elements every reader lays out alike. Any other one inside hidden text is read each
 # way, as ``_Paragraph`` reads it: a footnote or an unknown element may part two words.
@@ -467,9 +586,7 @@ def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
     data = utf8_xml(data)
     # The parts ``odf_text_views`` reads, and no other: a page that only names the namespace
     # is not held to what the XML readers agree on.
-    if _TEXT_NAMESPACE not in data or data[:64].lstrip(_BEFORE_XML)[:1] != b"<":
-        return []
-    if _BINDING.search(data) is None:
+    if not _text_prefixes(data, budget).libreoffice:
         return []
     data = plain_xml(data, budget, strict=True)
     if b"display" not in data and b"visibility" not in data:
@@ -479,22 +596,23 @@ def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
     spaces: dict[str, str] = {}
     scopes: list[tuple[int, dict[str, str]]] = []
 
-    def attributes(raw: bytes, *, bindings: bool = False) -> dict[str, str]:
-        """The OpenDocument attributes of a tag, or the namespaces it binds prefixes to."""
+    def attributes(raw: bytes, *, bindings: bool = False, first: bool = False) -> dict[str, str]:
+        """The OpenDocument attributes of a tag, or the namespaces it binds prefixes to.
+
+        One attribute may stand twice under two names of its namespace. LibreOffice uses the
+        last, and on a span the ``first``."""
         found: dict[str, str] = {}
         for match in _ATTRIBUTE.finditer(raw):
             prefix, _, local = match.group(1).decode("utf-8", errors="replace").rpartition(":")
             binds = prefix == "xmlns" or (not prefix and local == "xmlns")
             if binds != bindings or not (binds or (prefix and spaces.get(prefix))):
                 continue
-            value = match.group(2) if match.group(2) is not None else match.group(3)
-            text = value.decode("utf-8", errors="replace")
-            text = unescape_html(text, budget) if "&" in text else text
+            text = _attribute_text(match, budget)
             if binds:
                 space = _ODF_SPACE.fullmatch(text)
                 found.setdefault(local if prefix else "", space.group(1) if space else "")
-            else:
-                found.setdefault(f"{spaces[prefix]}:{local}", text)
+            elif not first or f"{spaces[prefix]}:{local}" not in found:
+                found[f"{spaces[prefix]}:{local}"] = text
         return found
 
     def bind(raw: bytes, level: int) -> None:
@@ -663,7 +781,7 @@ def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
             if state == _SECTION:
                 continue
             family = "text" if local in _CHARACTER_STYLES else "paragraph"
-            values = attributes(raw)
+            values = attributes(raw, first=local == "span")
             # LibreOffice reads the style a condition chose over the paragraph's own.
             chosen = values.get("text:cond-style-name", "") if family == "paragraph" else ""
             name = chosen or values.get("text:style-name", "")

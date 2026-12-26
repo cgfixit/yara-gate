@@ -847,7 +847,8 @@ and python-pptx with [`probe_ooxml_reader_agreement.py`](research/probe_ooxml_re
 
 `odf-text` joins the paragraphs of an OpenDocument part, and is folded as
 `odf-text+text-folded` when its spelling changes. A part is read when it declares the
-OpenDocument text namespace, under whatever prefix it binds: `content.xml` of an `.odt`,
+OpenDocument text namespace, under whatever prefix it binds and by any name LibreOffice or
+pandoc takes for it ([below](#names-of-the-opendocument-text-namespace)): `content.xml` of an `.odt`,
 `.ods`, or `.odp`, a header in `styles.xml`, an embedded object, and a flat document
 (`.fodt`). A paragraph or heading is one line; a span, a link, a comment, and CDATA join;
 `text:s`, `text:tab`, and `text:line-break` are their white space, and other white space
@@ -968,10 +969,31 @@ Not claimed, so read as shown text by `odf-text`: a style that `styles.xml` defi
 text is in `content.xml`; a condition (`text:display="condition"`, `text:hidden-text`,
 `text:hidden-paragraph`), which the application evaluates; comments, which are drawn beside
 the page; page headers and footers; hidden sheets, rows, and columns; and white or very small
-text. A part that names another version of the text namespace is not read by either view. A change to what is
+text. A change to what is
 claimed is checked against LibreOffice with
 [`probe_odf_hidden_reader.py`](research/probe_odf_hidden_reader.py) and its fuzz pass. See the
 [verification](verification/2026-12-25-odf-hidden-text.md).
+
+### Names of the OpenDocument text namespace
+
+Producers write `urn:oasis:names:tc:opendocument:xmlns:text:1.0`. Readers take more:
+
+- **LibreOffice** takes any committee name and any version `1.x`, for every OpenDocument
+  namespace: `...:xmlns:text:1.1`, `urn:oasis:names:tc:openoffice:xmlns:text:1.0`. Both
+  `odf-text` and `odf-hidden-text` read these.
+- **pandoc** takes any name that begins `urn:oasis:names:tc:opendocument:xmlns:text`, such as
+  version 2.0. LibreOffice shows no text for that one, so only `odf-text` reads it.
+
+An element under a name one reader does not know is an unknown element to it, whose text it may
+show in place. So a part that uses such names is read once with the names of each reader, and
+once with the 1.0 name alone.
+
+Character references in the name (`xmlns&#58;text`) are resolved first. In a part with a
+DOCTYPE, a name other than the 1.0 one counts only if the part has an OpenDocument root or
+`office:body` and a paragraph under that name, outside comments and CDATA, so a web page that
+quotes a declaration is not made incomplete by its `&nbsp;`. A page that quotes the 1.0 declaration, `xmlns:text="..."` included, still is. A
+namespace bound only by an `<!ATTLIST>` default in the DOCTYPE is not read. See the
+[verification](verification/2026-12-26-odf-namespace-names.md).
 
 ## Hidden HTML text
 
