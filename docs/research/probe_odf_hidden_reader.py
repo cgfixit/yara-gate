@@ -170,6 +170,15 @@ def _text(body: str, automatic: str = "", named: str = "") -> str:
     return document("text", _TOP + body, automatic, named)
 
 
+_TEXT = f"{_URN}text:1.0"
+_OTHER = "urn:example:other"
+
+
+def _bound(element: str, prefix: str, space: str) -> str:
+    """The element with a namespace declaration added to its start tag."""
+    return re.sub(r"^<[\w:-]+", rf'\g<0> xmlns:{prefix}="{space}"', element)
+
+
 DIRECTED: dict[str, str] = {
     # Claimed.
     "span": _text(par(f"a {span(_M, 'H')} b"), _HIDE),
@@ -219,7 +228,21 @@ DIRECTED: dict[str, str] = {
         + style("c20", "text", _NONE)),
     "paragraph properties name the attribute too": _text(
         par(_M, "Q"), style("Q", "paragraph", _NONE + _TRUE.replace("text-", "paragraph-"))),
+    "prefix bound to the text namespace on the element alone": _text(
+        par(_bound(f'<q:span q:style-name="H">{_M}</q:span>', "q", _TEXT)), _HIDE),
+    "the same, with the prefix bound to another namespace outside": _text(
+        par(_bound(f'<q:span q:style-name="H">{_M}</q:span>', "q", _TEXT)), _HIDE).replace(
+        "<office:document", f'<office:document xmlns:q="{_OTHER}"', 1),
+    "prefix rebound on an earlier element": _text(
+        par(_bound(span("a"), "xlink", _TEXT) + _bound("<text:s/>", "text", _OTHER)
+            + span(_M, "H")), _HIDE),
     # Drawn, so no claim.
+    "style property whose prefix is rebound": _text(
+        par(span(_M, "H")), style("H", "text", _bound(_NONE, "text", _OTHER))),
+    "span whose prefix is rebound": _text(par(_bound(span(_M, "H"), "text", _OTHER)), _HIDE),
+    "prefix bound on an earlier element only": _text(
+        par(_bound(span("a"), "z", _TEXT) + f'<text:span z:style-name="H">{_M}</text:span>'),
+        _HIDE),
     "paragraph whose condition chose a shown style": _text(
         _chosen("HP", "B"), _HIDE_P + style("B", "paragraph", _BOLD)),
     "attribute on the paragraph properties": _text(
@@ -335,7 +358,11 @@ class _Writer:
         for _ in range(self.random.randrange(3) if depth else 0):
             kind = self.random.randrange(12)
             if kind < 6:
-                parts.append(span(self.inline(depth - 1), self.name("text")))
+                inner = span(self.inline(depth - 1), self.name("text"))
+                if self.random.randrange(8) == 0:
+                    # A child still spelled ``text:`` is then in another namespace, too.
+                    inner = _bound(inner, "text", self.random.choice((_TEXT, _OTHER)))
+                parts.append(inner)
             elif kind < 8:
                 parts.append(link(self.inline(0), self.name("text")))
             elif kind == 8:

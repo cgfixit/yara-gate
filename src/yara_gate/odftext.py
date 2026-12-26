@@ -247,7 +247,7 @@ _CELLS = frozenset({"table-cell", "covered-table-cell"})
 # Where a frame or shape stays in a hidden section: anywhere but on the page itself. Outside
 # one, only an object in the line (``as-char``) is always hidden with the text around it.
 _ANCHORED_IN_TEXT = frozenset({"", "paragraph", "char"})
-# Changes of state one part may nest.
+# Changes of state, and changes of what a prefix is bound to, one part may nest.
 _MAX_STATES = 1024
 # Shown characters no one sees: they do not part two hidden words.
 _ZERO_WIDTH = re.compile("[\u00ad\u200b-\u200f\u2060\ufeff]+")
@@ -371,24 +371,38 @@ def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
     data = plain_xml(data, budget, strict=True)
     if b"display" not in data and b"visibility" not in data:
         return []
-    # Each prefix by the first namespace an element binds it to.
+    # The OpenDocument namespace each prefix is bound to here, "" for any other, and what each
+    # element that changed one has to give back, with that element's depth.
     spaces: dict[str, str] = {}
+    scopes: list[tuple[int, dict[str, str]]] = []
 
-    def attributes(raw: bytes) -> dict[str, str]:
+    def attributes(raw: bytes, *, bindings: bool = False) -> dict[str, str]:
+        """The OpenDocument attributes of a tag, or the namespaces it binds prefixes to."""
         found: dict[str, str] = {}
         for match in _ATTRIBUTE.finditer(raw):
             prefix, _, local = match.group(1).decode("utf-8", errors="replace").rpartition(":")
-            if prefix != "xmlns" and prefix not in spaces and local != "xmlns":
+            binds = prefix == "xmlns" or (not prefix and local == "xmlns")
+            if binds != bindings or not (binds or (prefix and spaces.get(prefix))):
                 continue
             value = match.group(2) if match.group(2) is not None else match.group(3)
             text = value.decode("utf-8", errors="replace")
             text = unescape_html(text, budget) if "&" in text else text
-            if prefix == "xmlns" or (not prefix and local == "xmlns"):
+            if binds:
                 space = _ODF_SPACE.fullmatch(text)
-                spaces.setdefault(local if prefix else "", space.group(1) if space else "")
-            elif prefix:
+                found.setdefault(local if prefix else "", space.group(1) if space else "")
+            else:
                 found.setdefault(f"{spaces[prefix]}:{local}", text)
         return found
+
+    def bind(raw: bytes, level: int) -> None:
+        """Bind the prefixes a start tag declares, for that element and what it holds."""
+        new = attributes(raw, bindings=True)
+        old = {name: spaces.get(name, "") for name in new if spaces.get(name, "") != new[name]}
+        if old:
+            if len(scopes) >= _MAX_STATES:
+                raise ContentLimit(f"odf hidden text nesting exceeds {_MAX_STATES}")
+            scopes.append((level, old))
+            spaces.update(new)
 
     styles = _Styles()
     table: dict[tuple[str, str], _Style] | None = None
@@ -434,8 +448,11 @@ def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
                 pieces.add((piece, False))
             continue
         raw = match.group(4)
-        if b"xmlns" in raw:
-            attributes(raw)
+        # An element's bindings end with it; its own end tag, read at its depth, still has them.
+        while scopes and scopes[-1][0] > depth:
+            spaces.update(scopes.pop()[1])
+        if b"xmlns" in raw and not match.group(1):
+            bind(raw, depth + 1)
         space = spaces.get((match.group(2) or b"").decode("ascii"), "")
         local = match.group(3).decode("ascii", errors="replace")
         empty = raw.endswith(b"/")

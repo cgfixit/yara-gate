@@ -162,6 +162,30 @@ def test_an_attribute_inside_a_value_is_not_an_attribute() -> None:
     assert hidden(document(f"<text:section {shown}>{par('x')}</text:section>")) == []
 
 
+def test_a_prefix_is_bound_for_its_element_only() -> None:
+    text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+    other = "urn:example:other"
+    rebound = STYLES.replace(
+        "<style:text-properties", f'<style:text-properties xmlns:text="{other}"'
+    )
+    assert rebound != STYLES
+    assert hidden(document(par("x", "P"), automatic=rebound)) == []
+    # Bound again on a sibling, an empty element, and an ancestor.
+    before = f'<text:p xmlns:text="{other}">a<text:s xmlns:text="{text}"/></text:p>'
+    assert hidden(document(before + par("x", "P"))) == ["x"]
+    inner = f'<q:p xmlns:q="{text}" q:style-name="P">x</q:p>'
+    assert hidden(document(inner)) == ["x"]
+    assert hidden(document(f'<text:section xmlns:q="{other}">{inner}</text:section>')) == ["x"]
+    assert hidden(document(inner + '<text:p q:style-name="P">y</text:p>')) == ["x"]
+
+
+def test_rebinding_past_the_limit_is_incomplete() -> None:
+    names = ("urn:oasis:names:tc:opendocument:xmlns:text:1.0", "urn:example:other")
+    deep = "".join(f'<text:span xmlns:q="{names[i % 2]}">' for i in range(2000))
+    with pytest.raises(ContentLimit, match="odf hidden text nesting"):
+        hidden(document(f"<text:p>{deep}"))
+
+
 def test_a_property_counts_on_its_own_element_and_family() -> None:
     other = style("Q", "paragraph", "none").replace("text-prop", "paragraph-prop")
     assert hidden(document(par("x", "Q"), automatic=other)) == []

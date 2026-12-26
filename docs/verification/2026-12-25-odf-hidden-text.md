@@ -47,8 +47,8 @@ an earlier draft, found by the probe or by the review below:
 its own marker, exports a PDF, and compares marker by marker.
 
 - **Directed fixtures:** pass. Known open cases are listed in the script with their reasons.
-- **Fuzz**, seeds 2, 21, and 22, 1,000 documents each: 55,110 texts, 20,364 claimed, 0 of them
-  drawn. 2,876 were neither drawn nor claimed.
+- **Fuzz**, seeds 2, 21, and 22, 1,000 documents each: 55,101 texts, 20,514 claimed, 0 of them
+  drawn. 2,980 were neither drawn nor claimed.
 - **Real files:** 53 files in the corpus below that name a hiding value, with each text run
   replaced by a marker. 52 converted: 4,289 texts, 230 claimed, 0 of them drawn. Of the text
   that a style or section in the part hides, everything unclaimed was a comment or its author
@@ -83,7 +83,16 @@ was reproduced before it was fixed:
 - **Evasions closed:** an invisible character between two hidden halves, a linked or unanchored
   text box in a hidden section, an attribute or a namespace spelled inside another attribute's
   value, and a long chain of parent styles.
-- **Evasions left open:** page headers and footers, and other versions of the namespace name.
+- **Evasions left open:** page headers and footers, other versions of the namespace name, and
+  a zero-width character that is the only separator between two words. The phrase rules miss
+  that last one in plain text too, and the backlog has it as declined.
+
+A second review, by Codex on the pull request, found that a prefix kept the first namespace it
+was bound to. LibreOffice reads a binding as XML does, for the element that declares it and
+what that holds. So a style property or a span whose prefix is rebound to another namespace was
+claimed though its text is drawn, and a prefix bound to the text namespace further in was
+missed. The reader now follows each element's bindings. The fuzz pass rebinds prefixes too; on
+the earlier code it reports 30 false claims in 400 documents.
 
 In 570 random documents written before the fixes, also compared after LibreOffice saved them
 as `.odt`, the reviewer found no false claim in 6,074. All other numbers in this record are
@@ -91,8 +100,8 @@ from the final code.
 
 ## Cost
 
-Total scan time over the 3,503 files: 267 s on the base, 284 s now, each with four
-workers. Two 4 MiB inputs aimed at the reader joined `check_worst_case_timing.py`:
+Total scan time over the 3,503 files: 305 and 303 s on the base, 313 and 309 s now,
+in alternating runs with four workers. Two 4 MiB inputs aimed at the reader joined `check_worst_case_timing.py`:
 `odf-hidden-stretch.zip` takes 3.2 s and `odf-hidden-pieces.zip` 2.3 s. All 128 inputs pass.
 
 One crafted file is worse: a 66 KB zip whose `content.xml` expands to 32 MB of one hidden
