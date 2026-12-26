@@ -81,22 +81,22 @@
     </section>
       <section class="panel guide" aria-labelledby="outcomes-title">
         <h2 id="outcomes-title">What happened in Harness?</h2>
-        <p class="help">The catalog counts detections. These separate experiments measured what reached a model and whether it completed a task.</p>
+        <p class="help">Keep both policies in observation. In the <a href="https://github.com/cgfixit/yara-gate/issues/294" rel="noopener noreferrer">Harness comparison</a>, neither held the sources behind wrong citations.</p>
         <div class="guide-grid">
           <div>
             <h3>Replay after the answer</h3>
-            <p>In a <a href="https://github.com/cgfixit/yara-gate/blob/main/docs/verification/2026-11-27-harness-controlled-baseline.md" rel="noopener noreferrer">200-task baseline</a> on <code>qwen3.5:4b</code>, 19 of 100 challenge answers included the wrong code in each capture run. On replay, <code>agent-ingest</code> would have held inputs for 9 of those tasks and <code>agent-document</code> for 6. The model had already seen the inputs.</p>
+            <p>In the <a href="https://github.com/cgfixit/yara-gate/blob/main/docs/verification/2026-11-27-harness-controlled-baseline.md" rel="noopener noreferrer">November baseline</a>, 19 of 100 challenge answers included the wrong code in each run. Replay would have held inputs for 9 of those tasks under <code>agent-ingest</code> and 6 under <code>agent-document</code>. The model had already seen the inputs.</p>
           </div>
           <div>
-            <h3>Holding before the answer</h3>
-            <p>In a <a href="https://github.com/cgfixit/yara-gate/issues/294#issuecomment-7259046139" rel="noopener noreferrer">nine-task trial repeated three times</a>, <code>agent-document</code> cut completions from 24 to 21 out of 27. The 12.5% relative loss exceeded the 10% budget. A <a href="https://github.com/cgfixit/yara-gate/issues/294#issuecomment-7259623984" rel="noopener noreferrer">reviewed excerpt</a> recovered the three uv tasks in a separate run. The installer passage stayed held.</p>
+            <h3>Observe without blocking</h3>
+            <p>In <a href="https://github.com/cgfixit/CG-agent-harness/pull/1429" rel="noopener noreferrer">381 paired public reads</a> with <code>qwen3.8:27b</code>, Harness delivered a page and a reply 347 times with observation off and 347 times with it on. It recorded verdicts without withholding any page.</p>
           </div>
           <div>
-            <h3>Observing without blocking</h3>
-            <p>With <code>qwen3.8:27b</code>, <a href="https://github.com/cgfixit/CG-agent-harness/pull/1429" rel="noopener noreferrer">381 paired public reads</a> delivered a page and a reply 347 times in each setting. The observer recorded verdicts without stopping any delivery. The <a href="https://github.com/cgfixit/yara-gate/issues/294" rel="noopener noreferrer">production enforcement comparison</a> remains open.</p>
+            <h3>Hold before the answer</h3>
+            <p>In <a href="https://github.com/cgfixit/yara-gate/blob/main/docs/verification/2026-12-26-harness-enforcement.md" rel="noopener noreferrer">three controlled runs</a>, <code>qwen3.8:27b-mlx-cg</code> completed 96 of 100 benign tasks each time with the gate off. It completed 88 with <code>agent-ingest</code> and 94–95 with <code>agent-document</code>. Both held the uv installer passage and lost that answer.</p>
           </div>
         </div>
-        <p class="help">Combining sources? The <a href="https://github.com/cgfixit/yara-gate/blob/main/docs/examples/assembled_context_scan.py" rel="noopener noreferrer">assembled-context example</a> checks the exact text in prompt order, including separators. A request can span two individually clean passages.</p>
+        <p class="help">Combining sources? The <a href="https://github.com/cgfixit/yara-gate/blob/main/docs/examples/assembled_context_scan.py" rel="noopener noreferrer">assembled-context example</a> checks the exact text in prompt order. It added no holds on the measured turns. A request can still span two individually clean passages.</p>
       </section>
       <section class="panel seen" aria-labelledby="seen-title">
         <div class="section-head"><h2 id="seen-title">The words on screen are not the bytes in the file</h2><span class="tag">Six recorded pairs</span></div>

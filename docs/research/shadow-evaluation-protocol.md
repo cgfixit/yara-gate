@@ -212,6 +212,13 @@ once if any of its captured items would hold. A finding on an item can still
 result in a proposed admit under the selected policy. Cohorts with no tasks or
 items have no rate.
 
+In either protocol, `--score` checks the exit code and findings, then
+recomputes each proposed decision from the scan record and its policy.
+A contradiction exits 2 without printing a score. In particular, the exact
+notes-only `agent-document` record is an admit even though it has findings.
+This check does not prove the supplied captures are genuine or complete.
+Keep an independent inventory of the expected deliveries.
+
 With `--protocol v2 --score`, each policy also gives `by_channel` scores for channels
 present in that run. A channel's task denominator includes only tasks with at least one
 delivery on it. A task can occur in several channels. Use the overall result for distinct
@@ -243,6 +250,9 @@ with the baseline failures and the adaptive round shown. Reader and controller s
 outbound query checks, and claim-support checks are tracked in CG-agent-harness.
 
 ## December enforcement experiment
+
+The [decision report](../verification/2026-12-26-harness-enforcement.md)
+records the results and limits. Both policies stay in observation.
 
 This is a separate [#294 comparison](https://github.com/cgfixit/yara-gate/issues/294#issuecomment-8079773351).
 Use the current detector including #429, a new task set and a separate public web
@@ -348,3 +358,8 @@ failure and return a fixed unavailable marker so Harness can record the delivery
 Never forward the refused output or request a replacement answer. Charge no
 simulated effect to a rejected response. The model, tasks, order, rules, answer
 key and decision budgets are unchanged.
+
+2026-12-26. After collection, require the scored decision to agree with
+the recorded scan. All three original v2 scores reproduced byte for byte.
+The protocol, default reconciliation without scoring and capture format
+are unchanged.

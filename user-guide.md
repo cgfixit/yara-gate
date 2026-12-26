@@ -157,6 +157,9 @@ the exact text handed to a model, prints one record per item, and exits 0 or 2, 
 Add `--require-complete` for an evaluation run that needs at least one item, complete
 scans, and a single scanner identity. The capture format is in
 [replaying captured model input](docs/integrations.md#replaying-captured-model-input).
+To measure how often a hold costs a useful answer, compare the same tasks with
+and without withholding. The [Harness study](docs/verification/2026-12-26-harness-enforcement.md)
+counts lost answers separately from proposed holds and shows how to check the receipts.
 
 ## 5. Read a report
 

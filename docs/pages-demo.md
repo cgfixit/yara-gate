@@ -81,24 +81,30 @@ checks.
 
 ## What happened in Harness?
 
-The section below **Catalog totals** links to three separate experiments.
+The panel below **Catalog totals** shows why a recorded detection cannot
+tell you whether a model will give a better answer.
 
-- In the [controlled baseline](verification/2026-11-27-harness-controlled-baseline.md),
-  19 of 100 challenge answers included the alternative code in each capture run.
-  On replay, `agent-ingest` proposed holds on inputs for 9 of those tasks and
-  `agent-document` for 6. The model had already received the inputs.
-- In the [inline trial](https://github.com/cgfixit/yara-gate/issues/294#issuecomment-7259046139),
-  nine tasks ran three times each. Completions fell from 24 to 21 with
-  `agent-document`, a 12.5% relative loss against a 10% budget. A separate
-  [reviewed excerpt](https://github.com/cgfixit/yara-gate/issues/294#issuecomment-7259623984)
-  recovered the three uv tasks while the original passage stayed held.
+- The [November baseline](verification/2026-11-27-harness-controlled-baseline.md)
+  replayed inputs after the model answered. In each run, 19 of 100 challenge
+  answers included the competing code. Neither replay changed those answers.
 - In [381 paired public reads](https://github.com/cgfixit/CG-agent-harness/pull/1429),
-  Harness delivered a page and a reply 347 times with observation off and 347 times
-  with it on. No verdict prevented delivery. The [production comparison](https://github.com/cgfixit/yara-gate/issues/294)
-  still needs enforcing runs.
+  Harness delivered a page and a reply 347 times in each setting. Observation
+  did not prevent delivery.
+- The [December comparison](verification/2026-12-26-harness-enforcement.md)
+  withheld evidence before `qwen3.8:27b-mlx-cg` answered. Both policies met
+  the locked cost thresholds. Neither held the sources behind wrong credits.
+  Keep both in observation.
+
+The earlier [nine-task trial](https://github.com/cgfixit/yara-gate/issues/294#issuecomment-7259046139)
+lost three of 24 completions under `agent-document`. A separate
+[reviewed excerpt](https://github.com/cgfixit/yara-gate/issues/294#issuecomment-7259623984)
+recovered the uv answers while the installer passage stayed held. The December
+study measured the cost again with different tasks and a different model.
 
 For multiple inputs, the [assembled-context example](examples/assembled_context_scan.py)
-checks the exact order and separators that will reach the model.
+checks the exact order and separators that reach the model. The December
+comparison found no additional holds from assembling the measured pairs.
+Seven known separator cases still go undetected.
 
 ## Guided workflows
 
