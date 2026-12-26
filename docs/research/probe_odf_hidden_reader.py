@@ -269,6 +269,8 @@ DIRECTED: dict[str, str] = {
         "a" + span(span(_M, "B"), "Y")),
     "the same, where both spans are the whole paragraph": _text(
         par(span(span(_M, "B"), "O"), "HP"), _OVER, _OVER_NAMED),
+    "the same, in a hidden span that is the whole of a shown paragraph": _text(
+        par(span(span("a" + span(_M, "BY"), "O") + " b", "H")), _OVER, _OVER_NAMED),
     "style property whose prefix is rebound": _text(
         par(span(_M, "H")), style("H", "text", _bound(_NONE, "text", _OTHER))),
     "span whose prefix is rebound": _text(par(_bound(span(_M, "H"), "text", _OTHER)), _HIDE),

@@ -11,7 +11,8 @@ The fuzz pass at seed 31 reported three false claims in document 340. Deleting e
 attribute, and text the claim did not need left three conditions, all required:
 
 1. The paragraph's own automatic style sets `text:display="none"`. `text:cond-style-name` is one
-   way to reach it; a plain `text:style-name` is another.
+   way to reach it; a plain `text:style-name` is another. A span whose automatic style sets
+   `none` does the same where it is the whole of its paragraph.
 2. A span in it has an automatic style that sets `none` too, over a named parent that sets `true`.
 3. Inside that span a named style that sets nothing meets direct formatting, on one span or two.
 
@@ -25,6 +26,8 @@ may show the text.
 ## The change
 
 Inside such a span, a span that names a style is not claimed. The outer span's other text is.
+Whether a hidden span is the whole of its paragraph is known only at its end, so every span
+that sets `none` itself is taken as one.
 
 | File, `agent-document` | Base | Now |
 | --- | --- | --- |
@@ -40,11 +43,14 @@ it is still reported from `odf-text`.
 
 - Directed probe: passes. The new fixtures hold the construct, and its neighbours that must stay
   claimed.
-- Fuzz, 1,000 documents each, 0 false claims: seed 21 (6,728 claimed), 31 (6,645; the base
-  claimed 6,657, three of them drawn), 32 (7,096), and 33 (6,945).
+- Fuzz, 1,000 documents each, 0 false claims: seed 21 (6,725 claimed), 31 (6,645; the base
+  claimed 6,657, three of them drawn), 32 (7,096), and 33 (6,944).
 - Every chain of up to three spans and links from a list of styles, in three kinds of paragraph
   (5,544 chains): 272 false claims in hidden paragraphs on the base, 0 now. Hidden text left
-  unclaimed rose from 1,144 to 1,928 of 26,243, all in this construct.
+  unclaimed rose from 1,144 to 2,072 of 26,243, all in this construct.
+- The same construct in a hidden span that is the whole of a shown paragraph, which those
+  chains and the fuzz writer never build, was found by a second session's reduction of the
+  document. It has its own fixture.
 - `probe_detection_gaps.py --verify`, `check_rule_pairs.py`, `yara-gate conform` (179 fixtures):
   pass, no change.
 - 122 OpenDocument files installed on the machine: no change, but none of them holds a claim, so

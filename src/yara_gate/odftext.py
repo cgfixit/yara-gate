@@ -253,9 +253,9 @@ _MAX_STATES = 1024
 _ZERO_WIDTH = re.compile("[\u00ad\u200b-\u200f\u2060\ufeff]+")
 
 # Whether text is drawn, by what the part itself settles. The last two are hidden as well: by a
-# paragraph's own automatic style, and there by a span whose own "none" only repeats that one
-# over a named parent that may show the text.
-_SHOWN, _HIDDEN, _SECTION, _PARAGRAPH, _REPEATED = range(5)
+# "none" an automatic style sets itself, and there by a span whose own "none" only repeats that
+# one over a named parent that may show the text.
+_SHOWN, _HIDDEN, _SECTION, _OWN, _REPEATED = range(5)
 
 
 @dataclass
@@ -363,10 +363,10 @@ def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
 
     In a text document (``office:text``): a section with ``text:display="none"``, and a
     paragraph, heading, span, or link whose style sets ``text:display="none"``, unless a style
-    inside it sets another value. A paragraph and a span in it may both set "none" in their own
-    automatic styles. Where the span's style has a named parent that shows the text, or that
-    this part does not define, LibreOffice draws some styled spans inside that span, so none of
-    them is claimed. In a presentation: a slide whose style sets
+    inside it sets another value. A paragraph, or a span, and a span in it may both set "none" in
+    their own automatic styles. Where the inner style has a named parent that shows the text, or
+    that this part does not define, LibreOffice draws some styled spans inside the inner span,
+    so none of them is claimed. In a presentation: a slide whose style sets
     ``presentation:visibility="hidden"``. Calc, Impress, and Draw ignore ``text:display`` and
     draw the text, so nothing else is claimed there.
 
@@ -568,12 +568,14 @@ def odf_hidden_texts(data: bytes, budget: Budget) -> list[str]:
             if state == _REPEATED and name and local == "span":
                 hides = False
             if hides is not None:
-                new = _HIDDEN if hides else _SHOWN
-                if hides and family == "paragraph" and styles.sets_none(family, name):
-                    new = _PARAGRAPH
-                elif hides and state in (_PARAGRAPH, _REPEATED) and family == "text":
-                    repeats = local == "span" and styles.hides_over_shown(family, name)
+                new = _SHOWN
+                if hides and family == "text" and state in (_OWN, _REPEATED):
+                    repeats = not link and styles.hides_over_shown(family, name)
                     new = _REPEATED if repeats else state
+                elif hides:
+                    # A span that is the whole of its paragraph counts as the paragraph's own
+                    # style does. That is known only at its end, so every span is taken as one.
+                    new = _OWN if not link and styles.sets_none(family, name) else _HIDDEN
                 # Text shown again inside hidden text is shown to its end: LibreOffice drops a
                 # nested "none" that only repeats what the paragraph's own style says.
                 change(new, fix=state != _SHOWN and not hides)

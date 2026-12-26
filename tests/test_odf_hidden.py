@@ -210,7 +210,8 @@ def test_a_none_that_repeats_the_paragraphs_own_does_not_hide_a_styled_span_insi
     named = style("X", "text", "true") + style("Y", "text")
     body = span("one " + span("drawn", "I") + " two", "O")
     chosen = f'<text:p text:style-name="S" text:cond-style-name="P">{body}</text:p>'
-    for paragraph in (par(body, "P"), chosen, par(span(body), "P")):
+    # A hidden span that is the whole of a paragraph counts as the paragraph's own "none".
+    for paragraph in (par(body, "P"), chosen, par(span(body), "P"), par(span(body))):
         for styles in (named, ""):
             assert hidden(document(paragraph, automatic=automatic, named=styles)) == ["one", "two"]
 
