@@ -219,6 +219,18 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
     return [
         ("heuristic_hidden_text", (odt % phrase.decode()).encode(), (odt % odt_shown).encode()),
         *(
+            (
+                "heuristic_hidden_text",
+                (odt % phrase.decode()).replace(f"{odf_names}text:1.0", name).encode(),
+                (odt % odt_shown).replace(f"{odf_names}text:1.0", name).encode(),
+            )
+            for name in (
+                f"{odf_names}text:1.1",
+                "urn:oasis:names:tc:openoffice:xmlns:text:1.0",
+                f"{odf_names}text:1.0".replace("s:text", "s&#58;text"),
+            )
+        ),
+        *(
             (rule, catalog[key].payload, catalog[catalog[key].pair].payload)
             for rule, keys in (
                 ("agent_model_addressed_instruction", web_reviews),

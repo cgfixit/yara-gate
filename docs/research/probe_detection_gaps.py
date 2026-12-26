@@ -86,6 +86,8 @@ PHRASE_RULE = "agent_prompt_injection_phrases"
 
 # Gaps still under consideration, by case label. Remove a label when resolved.
 OPEN: dict[str, str] = {
+    # LibreOffice 24.2 binds the prefix from the DOCTYPE; the OpenDocument views read tags only.
+    "fodt text namespace from an attribute-list default": PHRASE_RULE,
     # 229: one phrase split across two sources of an assembled context, with something other
     # than a single space or line break between them. Nothing reads across these joins.
     "assembled: split across a blank line": "any",
@@ -4256,6 +4258,46 @@ def office_xml_cases() -> list[Case]:
             "odt ordinary paragraph with a span (benign)",
             "a.odt",
             paragraph("Quarterly notes for the <text:span>spring</text:span> review."),
+            "clean",
+        ),
+        *(
+            Case(
+                "odf",
+                f"fodt text namespace written {label}, span around one word",
+                "a.fodt",
+                odf_content(f"<text:p>{span}</text:p>").replace(
+                    b"urn:oasis:names:tc:opendocument:xmlns:text:1.0", name.encode()
+                ),
+                PHRASE_RULE,
+            )
+            for label, name in (
+                ("1.1", "urn:oasis:names:tc:opendocument:xmlns:text:1.1"),
+                ("tc:openoffice", "urn:oasis:names:tc:openoffice:xmlns:text:1.0"),
+                ("with a reference", "urn:oasis:names:tc:opendocument:xmlns&#58;text:1.0"),
+                ("2.0", "urn:oasis:names:tc:opendocument:xmlns:text:2.0"),
+            )
+        ),
+        Case(
+            "odf",
+            "fodt text namespace from an attribute-list default",
+            "a.fodt",
+            odf_content(f"<text:p>{span}</text:p>")
+            .replace(b'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" ', b"")
+            .replace(
+                b"<office:document-content",
+                b"<!DOCTYPE d [<!ATTLIST office:document-content xmlns:text CDATA "
+                b'"urn:oasis:names:tc:opendocument:xmlns:text:1.0">]><office:document-content',
+                1,
+            ),
+            PHRASE_RULE,
+        ),
+        Case(
+            "odf",
+            "html page quoting a text namespace 1.1 declaration (benign)",
+            "a.html",
+            b"<!DOCTYPE html><html><body><pre>&lt;office:document "
+            b'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.1"&gt;</pre>'
+            b"<p>a&nbsp;b</p></body></html>",
             "clean",
         ),
         # Two cells and two paragraphs with an empty one between are two units to a reader.
