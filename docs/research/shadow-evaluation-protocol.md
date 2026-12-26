@@ -338,3 +338,13 @@ counts, both policy replays and the original budgets.
 2026-12-26. Freeze the [isolated three-arm comparison](#december-enforcement-experiment)
 before collecting its outcomes. The November observations, default behavior and
 original budget ceilings stay in force.
+
+2026-12-26. A first attempt at this schedule stopped during task-arm attempt 76.
+Harness withheld the response, retried and never wrote the restored receipt.
+Retain that interruption separately and restart all arms from the same frozen
+inputs. For every response run Harness's own reasoning filter before returning
+the reply to the fixture. Record a withheld, empty or truncated response as a
+failure and return a fixed unavailable marker so Harness can record the delivery.
+Never forward the refused output or request a replacement answer. Charge no
+simulated effect to a rejected response. The model, tasks, order, rules, answer
+key and decision budgets are unchanged.
