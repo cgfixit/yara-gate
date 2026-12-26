@@ -951,7 +951,12 @@ One nesting is not claimed though part of it is hidden. The automatic style of a
 span sets `none`, that of a span in it sets `none` again, and the inner style has a named
 parent that shows the text or that this part does not define. LibreOffice draws some styled
 spans inside the inner span, so none of them is claimed; its other text still is
-([record](verification/2026-12-26-odf-repeated-none.md)).
+([record](verification/2026-12-26-odf-repeated-none.md)). Three more are not claimed, for the
+same reason:
+
+- a styled span inside a hidden one, where the two hold all the text of their paragraph;
+- a `none` from a named style, on a span or link inside a span or link that shows the text;
+- anything a style hides in a link, in a part that nests one link in another.
 
 A frame or shape keeps the hidden state only where LibreOffice never draws it: any object
 anchored in a hidden section, or one in the line of hidden text (`as-char`). A piece ends at

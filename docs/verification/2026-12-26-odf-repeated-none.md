@@ -1,4 +1,4 @@
-# A repeated `none` in OpenDocument text, December 26, 2026
+# Nested styles LibreOffice draws in OpenDocument text, December 26, 2026
 
 **`odf_hidden_texts` called text hidden that LibreOffice draws.** An order in that text was held
 under `agent-document` as hidden, though a person reading the file sees it. It is now read as
@@ -39,35 +39,47 @@ that sets `none` itself is taken as one.
 is mostly hidden there and is no longer claimed. The probe lists the first as open. The order in
 it is still reported from `odf-text`.
 
+## Three more constructs
+
+Sweeping the neighbours of the first found these, also on the base. The probe's fuzz writer
+could build none of them: it put text on both sides of every nested element and never a link in
+a link. It now also writes chains of spans and links, and the base then fails every seed.
+
+| Drawn, and claimed on the base | Now |
+| --- | --- |
+| Two spans that are the whole of a paragraph, the outer hidden and the inner styled. With any other text in the paragraph the inner one is hidden | Held back until the paragraph has text outside the inner span, and dropped if it ends without any. White space, and text in a comment or note, does not count |
+| A named style's `none` on a span or link inside a span or link that shows the text | Not claimed |
+| A link in a link, which the schema forbids. LibreOffice ends the outer one, and may draw the text before and after the inner | Where a part nests links, nothing a style hides inside a link is claimed |
+
+A first draft dropped two styled spans side by side in a hidden span, which LibreOffice hides:
+an order split over them would have been missed. The fixtures and the fuzz writer hold that now.
+
+**What these cost:** hidden text in the last two rows that LibreOffice does not draw is left
+unclaimed. A link in a link anywhere in a part turns off claims made inside links there; hidden
+paragraphs, sections, and spans outside links are still claimed.
+
 ## Checks
 
-- Directed probe: passes. The new fixtures hold the construct, and its neighbours that must stay
+All on the final code, against LibreOffice.
+
+- Directed probe: passes. The fixtures hold each construct and its neighbours that must stay
   claimed.
-- Fuzz, 1,000 documents each, 0 false claims: seed 21 (6,725 claimed), 31 (6,645; the base
-  claimed 6,657, three of them drawn), 32 (7,096), and 33 (6,944).
-- Every chain of up to three spans and links from a list of styles, in three kinds of paragraph
-  (5,544 chains): 272 false claims in hidden paragraphs on the base, 0 now. Hidden text left
-  unclaimed rose from 1,144 to 2,072 of 26,243, all in this construct.
-- The same construct in a hidden span that is the whole of a shown paragraph, which those
-  chains and the fuzz writer never build, was found by a second session's reduction of the
-  document. It has its own fixture.
+- Fuzz with the extended writer, 1,000 documents each, seeds 21, 31, 32, 33, 41, 42, 43, and 44:
+  136,373 texts, 48,417 claimed, 0 false claims. The base has 18 in the first four.
+- Fuzz with the writer as it was, after the first fix alone: seeds 21, 31, 32, and 33, 0 false
+  claims; the base has 3 at seed 31.
+- Chains of one and two elements, every pair of 30 styles in six kinds of paragraph, with and
+  without text around them (11,904): 0. Random chains of two to four (120,000): 0. Random trees
+  with siblings (149,222 texts): 0.
+- `check_worst_case_timing.py`: all 128 inputs pass, run three at a time. Seven 4 MiB inputs
+  aimed at the new code take the reader 0.7 to 1.6 s, up to 0.4 s more than the base.
 - `probe_detection_gaps.py --verify`, `check_rule_pairs.py`, `yara-gate conform` (179 fixtures):
   pass, no change.
 - 122 OpenDocument files installed on the machine: no change, but none of them holds a claim, so
   this shows little.
 
-## Still claimed and drawn
-
-The same chains found two other constructs. Both are on the base, and neither is changed here:
-
-- Two spans that are the whole of a paragraph, the outer hidden and the inner styled, in any
-  paragraph. With text beside the outer span the inner one is hidden, as claimed.
-- A link whose named style hides, with a styled link inside it, or with a styled span inside it
-  and a span that shows the text around it.
-
-The fuzz writer puts text on both sides of every nested element and never nests a link in a
-link, so a clean fuzz pass does not cover either. They are in the
-[backlog](../research/detection-backlog.md#before-you-draft-a-detection-change).
+Not established: any reader but LibreOffice 24.2.7.2 on Linux. The rules are inferred from what
+it draws; its source was not read.
 
 ## Reproduce
 

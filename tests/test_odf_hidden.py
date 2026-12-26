@@ -227,6 +227,55 @@ def test_a_none_over_a_shown_parent_is_claimed_where_nothing_repeats() -> None:
     assert hidden(document(par(body, "P"), automatic=automatic, named=named)) == ["a one two b"]
 
 
+FILL = style("I", "text", "none", "Y")
+FILL_NAMED = style("Y", "text") + style("X", "text", "true") + style("N", "text", "none")
+
+
+def test_two_spans_that_are_the_whole_paragraph_are_not_claimed() -> None:
+    # LibreOffice draws "x" there, and hides it once the paragraph has any other text.
+    def read(body: str) -> list[str]:
+        return hidden(document(body, automatic=STYLES + FILL, named=FILL_NAMED))
+
+    for whole in (span(span("x", "Y"), "N"), span(span("x", "Y"), "I")):
+        assert read(par(whole)) == []
+        assert read(par(" &#32; " + whole)) == []
+        # A comment's text is not the paragraph's.
+        note = f"<office:annotation><dc:creator>A</dc:creator>{par('c')}</office:annotation>"
+        assert read(par(whole + note)) == []
+        assert read(par(whole + " b")) == ["x"]
+        assert read(par("a " + whole)) == ["x"]
+        # Drawn text parts the hidden text before and after it.
+        assert read(par("one", "P") + par(whole) + par("two", "P")) == ["one", "two"]
+    # Two styled spans side by side: neither is the whole.
+    assert read(par(span(span("one ", "Y") + span("two", "Y"), "N"))) == ["one two"]
+    assert read(par(span("a " + span("x", "Y") + " b", "N"))) == ["a x b"]
+    # A paragraph in a text box in the held span is held back with it.
+    box = (
+        f'<draw:frame text:anchor-type="as-char"><draw:text-box>{par("in")}</draw:text-box>'
+        "</draw:frame>"
+    )
+    held = span(span("x" + box, "Y"), "N")
+    assert read(par(held)) == []
+    assert read(par(held + " b")) == ["x", "in"]
+
+
+def test_a_named_none_is_not_claimed_where_a_link_and_a_span_disagree() -> None:
+    def link(text: str, name: str) -> str:
+        return f'<text:a text:style-name="{name}">{text}</text:a>'
+
+    def read(body: str) -> list[str]:
+        return hidden(document(par("a " + body + " b"), named=FILL_NAMED))
+
+    assert read(link(span("x", "N"), "X")) == []
+    assert read(span(link("x", "N"), "S")) == []
+    assert read(link(span("x", "H"), "X")) == ["x"]
+    assert read(link("one " + span("two", "Y"), "N")) == ["one two"]
+    # A link in a link: LibreOffice ends the outer one there.
+    assert read(link("one " + link("two", "Y"), "N")) == []
+    assert read(link(span("one " + link("two", "N"), "H"), "X")) == []
+    assert read(link("one", "N") + link("two", "Y")) == ["one"]
+
+
 def test_a_repeated_piece_is_given_once() -> None:
     assert hidden(document((par("a", "P") + par("shown")) * 500)) == ["a"]
 

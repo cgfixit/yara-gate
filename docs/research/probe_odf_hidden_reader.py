@@ -176,6 +176,7 @@ _OVER = (
     + style("O", "text", _NONE, "X") + style("BY", "text", _BOLD, "Y")
     + style("NY", "text", _NONE, "Y")
 )  # fmt: skip
+_NAMED_NONE = style("C", "text", _NONE)
 _OVER_NAMED = style("X", "text", _TRUE) + style("Y", "text") + style("N", "paragraph", _NONE)
 
 
@@ -258,7 +259,32 @@ DIRECTED: dict[str, str] = {
     "styled span in a span that hides over a shown parent, in a shown paragraph": _over(
         "a" + span(_M, "BY"), ""),
     "the same, in a paragraph a named style hides": _over("a" + span(_M, "BY"), "N"),
+    "two spans, one with text of its own, in a paragraph of nothing else": _text(
+        par(span("a" + span(_M, "BY"), "H")), _OVER, _OVER_NAMED),
+    "two styled spans side by side in a hidden span, first": _text(
+        par(span(span(_M, "BY") + span("a", "B"), "C")), _OVER, _OVER_NAMED + _NAMED_NONE),
+    "two styled spans side by side in a hidden span, second": _text(
+        par(span(span("a", "BY") + span(_M, "BY"), "C")), _OVER, _OVER_NAMED + _NAMED_NONE),
+    "two spans on the same text, with a hidden style in the inner": _text(
+        par(span(span(_M, "H"), "NY")), _OVER, _OVER_NAMED),
+    "two spans on the same text, with text beside them": _text(
+        par(span(span(_M, "BY"), "C") + " b"), _OVER, _OVER_NAMED + _NAMED_NONE),
+    "bold span in a link whose named style hides": _text(
+        par(f"a {link('b ' + span(_M, 'B'), 'C')} c"), _OVER, _NAMED_NONE),
     # Drawn, so no claim.
+    "two spans that are the whole paragraph, outer hidden by a named style": _text(
+        par(span(span(_M, "BY"), "C")), _OVER, _OVER_NAMED + _NAMED_NONE),
+    "the same, outer hidden by its own style": _text(
+        par(span(span(_M, "B"), "NY")), _OVER, _OVER_NAMED),
+    "the same, with white space beside them": _text(
+        par(" &#32; " + span(span(_M, "BY"), "C")),
+        _OVER, _OVER_NAMED + _NAMED_NONE),
+    "styled link in a link whose named style hides": _text(
+        par(f"a {link('b ' + link(_M, 'Y'), 'C')} c"), _OVER, _OVER_NAMED + _NAMED_NONE),
+    "span a named style hides in a link that shows": _text(
+        par(f"a {link(span(_M, 'C'), 'X')} c"), _OVER, _OVER_NAMED + _NAMED_NONE),
+    "link that hides in a span that shows": _text(
+        par(f"a {span(link(_M, 'C'), 'S')} c"), _OVER + _SHOW, _NAMED_NONE),
     "styled span in a span that hides over a shown parent, in a hidden paragraph": _over(
         "a" + span(_M, "BY")),
     "the same, in a paragraph whose condition chose the hidden style": _over(
@@ -417,11 +443,30 @@ class _Writer:
             parts.append(self.mark())
         return " ".join(parts)
 
+    def chain(self) -> str:
+        """Spans and links directly in one another, most with no text of their own.
+
+        ``inline`` puts text on both sides of every element and no link in a link, and
+        LibreOffice treats spans that cover the same text differently.
+        """
+        text = self.mark()
+        for _ in range(self.random.randint(2, 4)):
+            wrap = self.random.choice((span, span, span, link))
+            text = wrap(text, self.name("text"))
+            if self.random.randrange(6) == 0:
+                text = span(self.mark(), self.name("text")) + text
+            if self.random.randrange(6) == 0:
+                text = f"{self.mark()} {text}"
+            if self.random.randrange(6) == 0:
+                text = f"{text} {self.mark()}"
+        return text
+
     def paragraph(self, depth: int) -> str:
         name = self.name("paragraph")
         if name and self.random.randrange(6) == 0:
             name += f'" text:cond-style-name="{self.name("paragraph")}'
-        return par(self.inline(depth), name)
+        inner = self.chain() if self.random.randrange(4) == 0 else self.inline(depth)
+        return par(inner, name)
 
     def block(self, depth: int) -> str:
         kind = self.random.randrange(8) if depth else 0
