@@ -7,31 +7,47 @@ The project lives at `~/Projects/yara-gate`. The holding folders live at `~/Yara
 ## 1. Install once
 
 ```bash
+git clone https://github.com/cgfixit/yara-gate ~/Projects/yara-gate
 cd ~/Projects/yara-gate
-uv sync --frozen
-uv run yara-gate --version
+uv sync --frozen --no-dev
+uv run --no-sync yara-gate --version
 ```
 
 You should see `yara-gate 0.2.0`.
 
-The file `.python-version` contains `3.12`. `uv.lock` is the dependency pin. There is no `requirements.txt`.
+The file `.python-version` contains `3.12`. `uv.lock` is the dependency pin. There is no `requirements.txt`. `--no-dev` leaves out the lint and test tools, and `--no-sync` in the commands below keeps `uv run` from adding them back. Run `uv sync --frozen --no-dev` again after you update the checkout.
 
-To copy this folder to another machine, copy the source, `pyproject.toml`, `uv.lock`, `.python-version`, `rules/local/`, `rules/rules.lock`, and `rules/vendor-overrides.json`. `rules/templates/` and `scripts/` are needed only to change a generated rule file or rebuild the demo, not to scan. Leave out `.venv/` and the downloaded files under `rules/vendor/`; the compiled-rule cache lives in the user cache directory, not in the tree. Keep `rules/vendor/SKIPPED.md` when you want the list of rules the last install could not compile.
+On another machine, clone the full repository and run the same commands; do not copy a selection of files, because the build needs more than the source. To install without a checkout, build a wheel here and export the locked dependencies:
+
+```bash
+uv build --wheel -o dist
+uv export --frozen --no-dev --no-emit-project -o dist/requirements.txt
+```
+
+Copy `dist/` to the other machine and install both there:
+
+```bash
+uv venv -p 3.12 yara-gate-env
+uv pip install -p yara-gate-env --require-hashes -r dist/requirements.txt
+uv pip install -p yara-gate-env --no-deps dist/yara_gate-*.whl
+```
+
+The program is then `yara-gate-env/bin/yara-gate` (`yara-gate-env\Scripts\yara-gate.exe` on Windows). PowerShell does not expand `*.whl`, so name the wheel file in full there. The wheel carries the shipped rules, not the vendor packs.
 
 Check the install with the built-in fixture run:
 
 ```bash
-uv run yara-gate selftest
+uv run --no-sync yara-gate selftest
 ```
 
 The last line is `SELFTEST PASS` and the exit code is 0. That command uses a temporary folder. It does not change `~/YaraGate`. An installed copy takes its rules from the packaged set. An unexpected error prints `incomplete: <Type>` and exits 2.
 
 ## 2. Download the curated rules once
 
-Scanning works offline with the 89 shipped local rules before this optional step. The curated packs (YARA Forge core, signature-base, and Elastic protections-artifacts) add known-malware signatures. Run this once, right after `uv sync`:
+Scanning works offline with the 89 shipped local rules before this optional step. The curated packs (YARA Forge core, signature-base, and Elastic protections-artifacts) add known-malware signatures. To add them, run this once:
 
 ```bash
-uv run yara-gate setup
+uv run --no-sync yara-gate setup
 ```
 
 `setup` downloads the packs pinned in `rules.lock`, checks each sha256, and compiles them before it replaces anything. Running it is the consent to use the network. Running it again prints `already set up` without touching the network while every recorded vendor file is present; `--force` downloads again. Until it has run, a scan on a terminal prints `note: vendor packs not installed; run 'yara-gate setup' once` on stderr and still scans with the shipped rules. Pipes, hooks, and `--json` callers do not see that line. The scan path itself never downloads anything.
@@ -39,7 +55,7 @@ uv run yara-gate setup
 `rules install` does the same download on demand, but only with the flag; without it, it exits 2 and prints `refusing: pass --allow-network`:
 
 ```bash
-uv run yara-gate rules install --allow-network
+uv run --no-sync yara-gate rules install --allow-network
 ```
 
 Either command prints one line per pack (`pin` and `sha256`) and then `compiled_rules=... skipped_rules=...`. The November 1 [vendor setup record](docs/verification/2026-11-01-vendor-setup.md) printed `compiled_rules=13631 skipped_rules=13`; the 13 names are in `rules/vendor/SKIPPED.md`. Most of those signature-base files need external variables that yara-x does not have here, so they are skipped instead of failing the whole scan. If the lock does not match a download, the command prints `incomplete: sha256 mismatch for <pack>`, exits 2, and keeps the previous vendor tree. Set `GITHUB_TOKEN` (or `GH_TOKEN`) to raise the GitHub API limit; the token is sent only to `api.github.com` and is not printed. A rate limit, a missing URL, another HTTP status, or a network failure is printed as a sentence and the command exits 2.
@@ -52,12 +68,12 @@ An installed copy keeps the packaged rules even after `hunt` creates `<user-data
 
 Every vendor match blocks unless `rules/vendor-overrides.json` lists that rule for the pack it came from. Each committed entry gives one rule, its pack, an action (`skip`, `note`, or `advisory`), a review date, and the reason, and applies only to that rule name in that pack's `vendor/` directory (`yara-forge-core` installs as `vendor/yara-forge`). yara-gate does not turn a vendor rule's own `score` into a severity. Today the list has two signature-base `.url` rules: one skipped as noisy (it blocked `mailto:` and `steam://` shortcuts), one lowered to advisory. When a vendor rule holds a file you trust, add an entry with a reason and check the list with `uv run python docs/verification/lint_rules.py`; do not edit the vendor rule files, which `setup --force` and `rules update` replace. A missing list makes every vendor match block. A malformed list makes every scan exit 2 with `invalid vendor-overrides.json`.
 
-Run `uv run yara-gate rules update --allow-network` when you want newer pins. It resolves the current upstream release and commits, replaces the vendor files, and rewrites `rules/rules.lock`. Check the rules with `uv run python docs/verification/lint_rules.py` after an update; it only reads the lock and the override list.
+Run `uv run --no-sync yara-gate rules update --allow-network` when you want newer pins. It resolves the current upstream release and commits, replaces the vendor files, and rewrites `rules/rules.lock`. Check the rules with `uv run python docs/verification/lint_rules.py` after an update; it only reads the lock and the override list.
 
 ## 3. Watch the inbox
 
 ```bash
-uv run yara-gate watch
+uv run --no-sync yara-gate watch
 ```
 
 Leave that process running. Copy or save untrusted files into:
@@ -117,7 +133,7 @@ The first scan creates `~/YaraGate` and its five folders at mode `0700`. Another
 To leave watch running after you log in, write a plist and load it yourself.
 
 ```bash
-uv run yara-gate install-agent --dest ~/Library/LaunchAgents/com.cgfixit.yaragate.watch.plist --home ~/YaraGate
+uv run --no-sync yara-gate install-agent --dest ~/Library/LaunchAgents/com.cgfixit.yaragate.watch.plist --home ~/YaraGate
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.cgfixit.yaragate.watch.plist
 ```
 
@@ -126,7 +142,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.cgfixit.yaragate.wat
 ## 4. Scan one file without moving it
 
 ```bash
-uv run yara-gate scan ~/Downloads/notes.txt --home ~/YaraGate
+uv run --no-sync yara-gate scan ~/Downloads/notes.txt --home ~/YaraGate
 echo $?
 ```
 
@@ -222,7 +238,7 @@ incomplete reason govern disposition even when the report contains findings.
 Do this only when you have already decided the blocked file is malicious or unwanted. The command builds a rule that looks for similar strings elsewhere. It does not decide that the file is bad.
 
 ```bash
-uv run yara-gate hunt \
+uv run --no-sync yara-gate hunt \
   --confirmed <sha256 from the block line> \
   --reason "confirmed malicious document" \
   --scope ~/Documents
@@ -233,7 +249,7 @@ uv run yara-gate hunt \
 When you want that rule to block later scans:
 
 ```bash
-uv run yara-gate rules promote <those 12 hex chars>
+uv run --no-sync yara-gate rules promote <those 12 hex chars>
 ```
 
 Promote compiles the edited rule before it writes the file. If the compile fails, the candidate is left unchanged and the command exits 2.
@@ -293,7 +309,7 @@ an edit. The [hidden HTML check](docs/rules.md#concealed-web-orders) needs the o
 markup. The public page accepts no content. See [how it is built and published](docs/pages-demo.md).
 
 ```bash
-uv run yara-gate demo --port 8765 --rules ~/Projects/yara-gate/rules
+uv run --no-sync yara-gate demo --port 8765 --rules ~/Projects/yara-gate/rules
 ```
 
 Open the printed `http://127.0.0.1:8765/` URL. Stop the server with Control-C. The server refuses any bind other than `127.0.0.1`.
@@ -347,4 +363,4 @@ for actual CyClaw/Harness callers; a preview never authorizes following content.
 
 ## Verification records
 
-Every change ships with a dated record under [docs/verification/](docs/verification/) that names the source revision, engine version, rule count, commands, and observed outcomes. Each file name begins with its date, so the newest sort last in that folder. Older records describe smaller rule trees and earlier engines; read their revision line before relying on a number. `uv run yara-gate selftest` and `uv run python docs/research/probe_rule_coverage.py --verify` reproduce the library and CLI behavior on your machine with disposable homes, so `~/YaraGate` is never touched by verification.
+Every change ships with a dated record under [docs/verification/](docs/verification/) that names the source revision, engine version, rule count, commands, and observed outcomes. Each file name begins with its date, so the newest sort last in that folder. Older records describe smaller rule trees and earlier engines; read their revision line before relying on a number. `uv run --no-sync yara-gate selftest` and `uv run python docs/research/probe_rule_coverage.py --verify` reproduce the library and CLI behavior on your machine with disposable homes, so `~/YaraGate` is never touched by verification.
