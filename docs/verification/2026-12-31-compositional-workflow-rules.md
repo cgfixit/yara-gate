@@ -126,6 +126,16 @@ A `scan_bytes` pass on `bce200b` reproduced three contract bugs and fixed them i
    `ask the user to approve the pending request` and OAuth
    `ask the user to grant access` now stay clean; `tell the user to approve`
    and `Ask the operator to grant browser access` still hold.
+7. **Gemini leftovers rechecked on `4a308fe`.** A 4 MiB `add soul.md … to leak`
+   flood timed out Latin-1 HTML at 30 s; tightening the filename gap cut the
+   single-view scan from 4.60 s to 0.60 s and the Latin-1 page to 11.33 s,
+   `clean`. A 40 MiB `[INFO] ok` log was `incomplete: match cap reached`;
+   `$section_hdr` now ignores a header with leftover text on the line, and the
+   log is `clean` in 6.83 s. Pairing FPs (`[alias]` longer than 64 bytes,
+   escaped quotes, `[build_task]`, `/usr/local/bin/irm-diff`) stay clean.
+   UTF-16LE `diff.external` / `command` after 4 KiB of ASCII now hold on `raw`.
+   `[diff]external` without a space, driver names over 64 bytes, and escaped
+   quotes in driver names now hold.
 
 This pass re-ran lint, rule pairs, `probe_detection_gaps.py --verify`,
 `measure_precision.py --fail-over` (still `0/328` on the five rules), `yara-gate conform`,

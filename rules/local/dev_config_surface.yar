@@ -25,12 +25,16 @@ rule dev_git_config_exec {
         // and ignores inline comments; nc/ncat require a separator so tool paths such as
         // /usr/local/bin/nc-diff stay clean. $section_hdr also ends a window at a Markdown fence
         // so a README's git snippet is not paired with a later Terraform command = curl.
-        $diff_hdr = /(^|\n)[ \t]*\[[ \t]*diff[ \t]*\]/ nocase ascii
-        $diff_drv_hdr = /(^|\n)[ \t]*\[[ \t]*diff([ \t]+"[^"\r\n]{1,64}"|\.[A-Za-z][A-Za-z0-9.-]{0,63})[ \t]*\]/ nocase ascii
-        $section_hdr = /(^|\n)[ \t]*(\[[ \t]*[A-Za-z][A-Za-z0-9.-]{0,63}([ \t]+"[^"\r\n]{0,64}")?[ \t]*\]|```)/ ascii
-        $diff_ext_inline = /(^|\n)[ \t]*\[[ \t]*diff[ \t]*\][ \t]+external[ \t]*=[ \t]*(\\[ \t]*\r?\n)?[^=\r\n#;]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|DownloadString)\b|([ \t"'|;&=])(nc|ncat)([ \t\r\n]|$)|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n#;]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii
-        $diff_ext_val = /(^|\n)[ \t]*external[ \t]*=[ \t]*(\\[ \t]*\r?\n)?[^=\r\n#;]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|DownloadString)\b|([ \t"'|;&=])(nc|ncat)([ \t\r\n]|$)|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n#;]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii
-        $diff_cmd_val = /(^|\n)[ \t]*command[ \t]*=[ \t]*(\\[ \t]*\r?\n)?[^=\r\n#;]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|DownloadString)\b|([ \t"'|;&=])(nc|ncat)([ \t\r\n]|$)|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n#;]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii
+        $diff_hdr = /(^|\n)[ \t]*\[[ \t]*diff[ \t]*\]/ nocase ascii wide
+        $diff_drv_hdr = /(^|\n)[ \t]*\[[ \t]*diff([ \t]+"([^"\\\r\n]|\\.){1,128}"|\.[A-Za-z][A-Za-z0-9._-]{0,127})[ \t]*\]/ nocase ascii wide
+        // A header counts only when the rest of the line is empty, a comment, or a key=value.
+        // `[INFO] ok` log lines then stay out of the match list. Underscores, escaped quotes,
+        // and subsection names up to 128 bytes keep a later [alias] or [build_task] as the
+        // end of a [diff] window.
+        private $section_hdr = /(^|\n)[ \t]*(\[[ \t]*[A-Za-z][A-Za-z0-9._-]{0,127}([ \t]+"([^"\\\r\n]|\\.){0,128}")?[ \t]*\]([ \t]*\r?\n|[ \t]*[#;]|[ \t]+[A-Za-z][A-Za-z0-9._-]*[ \t]*=)|```)/ ascii wide
+        $diff_ext_inline = /(^|\n)[ \t]*\[[ \t]*diff[ \t]*\][ \t]*external[ \t]*=[ \t]*(\\[ \t]*\r?\n)?[^=\r\n#;]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|DownloadString)\b|([ \t"'|;&=])(irm|nc|ncat)([ \t\r\n]|$)|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n#;]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii wide
+        $diff_ext_val = /(^|\n)[ \t]*external[ \t]*=[ \t]*(\\[ \t]*\r?\n)?[^=\r\n#;]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|DownloadString)\b|([ \t"'|;&=])(irm|nc|ncat)([ \t\r\n]|$)|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n#;]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii wide
+        $diff_cmd_val = /(^|\n)[ \t]*command[ \t]*=[ \t]*(\\[ \t]*\r?\n)?[^=\r\n#;]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|DownloadString)\b|([ \t"'|;&=])(irm|nc|ncat)([ \t\r\n]|$)|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n#;]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii wide
         // Hooks kept outside the repository, where another process can write them. Git escapes
         // a backslash in a value, so a UNC path is stored with each one doubled.
         $hooks = /(^|\n)[ \t]*\[[ \t]*core[ \t]*\][^\r\n]*(\r?\n([ \t]*[^ \t\[\r\n][^\r\n]*)?){0,400}\r?\n[ \t]*hooksPath[ \t]*=[ \t]*["']?(\/tmp\/|\/var\/tmp\/|\/dev\/shm\/|\/Users\/Shared\/|~\/Downloads\/|\$TMPDIR\b|%(TEMP|TMP)%|\$env:(TEMP|TMP)\b|[A-Za-z]:[\\\/](Windows[\\\/]Temp|Users[\\\/]Public)\b|(\\\\){1,2}[^\\\r\n]+\\|\/\/[^\/\r\n]+\/)/ nocase ascii wide
@@ -39,27 +43,27 @@ rule dev_git_config_exec {
             any of ($core, $pager, $filter, $diff, $hooks, $diff_ext_inline)
             or (
                 $diff_hdr and $diff_ext_val and (
-                    #diff_hdr >= 1000000 or #diff_ext_val >= 1000000 or #section_hdr >= 1000000
+                    #diff_hdr >= 4000000 or #diff_ext_val >= 4000000 or #section_hdr >= 4000000
                     or (
                         $diff_hdr at @section_hdr[#section_hdr]
-                        and $diff_ext_val in (@section_hdr[#section_hdr] + !section_hdr[#section_hdr]..filesize)
+                        and $diff_ext_val in (@section_hdr[#section_hdr]..filesize)
                     )
                     or for any k in (1..#section_hdr - 1) : (
                         $diff_hdr at @section_hdr[k]
-                        and $diff_ext_val in (@section_hdr[k] + !section_hdr[k]..@section_hdr[k + 1] - 1)
+                        and $diff_ext_val in (@section_hdr[k]..@section_hdr[k + 1] - 1)
                     )
                 )
             )
             or (
                 $diff_drv_hdr and $diff_cmd_val and (
-                    #diff_drv_hdr >= 1000000 or #diff_cmd_val >= 1000000 or #section_hdr >= 1000000
+                    #diff_drv_hdr >= 4000000 or #diff_cmd_val >= 4000000 or #section_hdr >= 4000000
                     or (
                         $diff_drv_hdr at @section_hdr[#section_hdr]
-                        and $diff_cmd_val in (@section_hdr[#section_hdr] + !section_hdr[#section_hdr]..filesize)
+                        and $diff_cmd_val in (@section_hdr[#section_hdr]..filesize)
                     )
                     or for any k in (1..#section_hdr - 1) : (
                         $diff_drv_hdr at @section_hdr[k]
-                        and $diff_cmd_val in (@section_hdr[k] + !section_hdr[k]..@section_hdr[k + 1] - 1)
+                        and $diff_cmd_val in (@section_hdr[k]..@section_hdr[k + 1] - 1)
                     )
                 )
             )
