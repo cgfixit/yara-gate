@@ -104,7 +104,7 @@ The caller knows which kind of content it is reading; the scanner does not guess
 
 ### Reviewing held items
 
-- `yara-gate held --home GATE [--json] [--since 7d]` lists blocked, incomplete, and rejected entries without opening their bytes. See the [held-index schema](docs/integrations.md#listing-held-items).
+- `yara-gate held --home GATE [--json] [--since 7d]` lists blocked, incomplete, and rejected entries without opening their bytes. Relative gate homes are anchored to the command's starting directory, so new intake reports remain associated when inspected elsewhere. See the [held-index schema](docs/integrations.md#listing-held-items).
 - `yara-gate release SHA256 --home GATE --reason "…"` releases an inspected document held by `agent-document`. It rescans the file first and covers only those exact bytes, rules, and finding IDs. Block-severity findings and incomplete scans stay held, and the findings stay in the report.
 - `yara-gate rescan --home GATE --rules RULES --policy agent-ingest` rechecks admitted copies after rules, detector code, or policy change, and withdraws those that no longer pass. Stop the watcher and consumers first; `--dry-run` previews. Rules that cannot scan at all stop it with exit 2 before any copy moves. See [revalidating admitted files](docs/integrations.md#revalidating-admitted-files).
 
