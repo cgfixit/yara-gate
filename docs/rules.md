@@ -756,6 +756,11 @@ it substitutes a value for part of a sentence. See
 
 ## PDF font coverage
 
+In a `ToUnicode` map, `<5B>` and `<5D>` are character codes. Only literal
+`[` and `]` mark an array. This distinction applies to single mappings,
+range endpoints and destination lists. The same code widths, mapping
+budgets and overflow readings still apply.
+
 When a selected font has an unreadable composite interpretation, the scanner can report
 `heuristic_pdf_text_unmapped`. A nearby font's map cannot clear that note for these declarations
 when the selected font has no usable map of its own:
