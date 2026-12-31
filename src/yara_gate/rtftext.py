@@ -14,7 +14,7 @@ _TOKEN = re.compile(
 _SKIP = frozenset(
     b"fonttbl colortbl stylesheet info pict objdata fldinst filetbl listtable "
     b"listoverridetable revtbl rsidtbl generator datastore themedata colorschememapping "
-    b"xmlnstbl nonshppict shppict".split()
+    b"xmlnstbl nonshppict shppict sn sv".split()
 )
 _STORY = frozenset(
     b"header headerl headerr headerf footer footerl footerr footerf footnote annotation "
@@ -61,6 +61,7 @@ _CHARSET = {
 @dataclass
 class _State:
     skip: bool = False
+    shape: bool = False
     uc: int = 1
     encoding: str = "cp1252"
     font: int = 0
@@ -68,6 +69,10 @@ class _State:
     boundary: bool = False
     upr: bool = False
     children: int = 0
+
+    @property
+    def reading(self) -> bool:
+        return not self.skip and not self.shape
 
 
 def rtf_texts(data: bytes, budget: Budget) -> list[str]:
@@ -163,19 +168,19 @@ def rtf_texts(data: bytes, budget: Budget) -> list[str]:
             position += count
             if fallback:
                 fallback -= 1
-            elif not state.skip:
+            elif state.reading:
                 flush()
         elif fallback and (word or hex_byte or symbol or plain):
             count = min(fallback, len(plain) if plain else 1)
             fallback -= count
-            if plain and not state.skip:
+            if plain and state.reading:
                 raw.extend(plain[count:])
         elif symbol == b"*":
             starred = True
         elif word:
             if starred:
-                # The Unicode alternative of upr is a recognized starred destination.
-                if word != b"ud" or not stack or not stack[-1].upr:
+                unicode_branch = word == b"ud" and stack and stack[-1].upr
+                if word not in (b"shpinst", b"annotation") and not unicode_branch:
                     state.skip = True
                     flush_bytes()
                 starred = False
@@ -183,8 +188,13 @@ def rtf_texts(data: bytes, budget: Budget) -> list[str]:
                 flush_bytes()
                 state.skip = True
                 state.font_table = word == b"fonttbl"
-            elif word in _STORY and not state.skip:
+            elif word == b"shpinst":
+                # Only a text box inside the shape contributes text. Its group
+                # keeps any suppression inherited from an unknown destination.
+                state.shape = True
+            elif word in _STORY and not state.skip and (not state.shape or word == b"shptxt"):
                 flush()
+                state.shape = False
                 state.boundary = True
             elif word == b"f" and parameter is not None:
                 flush_bytes()
@@ -196,7 +206,7 @@ def rtf_texts(data: bytes, budget: Budget) -> list[str]:
                     if word == b"fcharset"
                     else f"cp{number}"
                 )
-            elif state.skip:
+            elif not state.reading:
                 continue
             elif word == b"deff" and parameter is not None:
                 flush_bytes()
@@ -236,7 +246,7 @@ def rtf_texts(data: bytes, budget: Budget) -> list[str]:
             elif word in _CHAR:
                 flush_bytes()
                 append(_CHAR[word])
-        elif not state.skip:
+        elif state.reading:
             if plain:
                 raw.extend(plain)
             elif hex_byte:

@@ -773,10 +773,14 @@ it follows the existing policy for notes. See [verification](verification/2026-1
 RTF data beginning with `{\rtf1` is read even under a renamed filename or inside
 an archive. `rtf-text` removes formatting, decodes hex bytes using the declared
 codepage or font charset, and reads signed Unicode escapes with group-scoped
-fallback lengths. Each paragraph, table cell, and separate header/footer/footnote
-is scanned independently, then folded as `rtf-text+text-folded` when its spelling
-changes. Unknown starred destinations, metadata, font tables, pictures, field
-instructions, and embedded-object bytes are skipped; field results remain text.
+fallback lengths. The scanner reads paragraphs, table cells, headers, footers,
+footnotes, text boxes and comments separately. Each also gets an
+`rtf-text+text-folded` reading when folding changes its spelling.
+The reader recognizes a starred `\shpinst` for its `\shptxt` story and a
+starred `\annotation` for a comment. It skips shape property names and values
+(`\sn` and `\sv`) and keeps unknown destinations closed, including their
+children. Metadata, font tables, pictures, field instructions and embedded-object
+bytes are skipped. Field results remain text.
 Original bytes are still scanned. Formatting or an encoding alone is no finding.
 
 The existing phrase rule stays a note: default and `agent-document` are advisory
