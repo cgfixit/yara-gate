@@ -65,6 +65,8 @@ scan_file("attachment.pdf", policy="agent-ingest")  # never moves the file, neve
 
 `name` labels the input for filename and extension checks; only its final path component becomes the report path, so keep identifiers out of it. Library calls return a `ScanResult`; CLI scans, stdin included, also save reports under the gate home. A long-running service should call [`ScanPool`](docs/integrations.md#a-bounded-worker-pool), which runs scans in worker processes killed at a hard deadline. See [in-memory ingestion](docs/integrations.md#messages-and-other-in-memory-content).
 
+Concurrent library scans keep the match guard and metadata for their own ruleset. Keep each rules tree stable while scanning.
+
 ## Why it's worth running
 
 - **It screens the ways untrusted text gets in.** A web result, a public number, or a shared folder lets a stranger place content in an agent's path. A deterministic local gate holds known shapes with no model, no per-scan fee, and no content upload.

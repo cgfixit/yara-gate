@@ -1979,7 +1979,7 @@ def test_rule_preparation_does_not_spend_the_input_deadline(
     payload = b"The meeting starts at noon.\n"
     path.write_bytes(payload)
     original_clock = time.monotonic
-    original_compile = scanner.compile_ruleset
+    original_compile = scanner.prepare_ruleset
     original_open = Path.open
     original_hash = hashlib.sha256
     original_units = scanner.content_units
@@ -2009,7 +2009,7 @@ def test_rule_preparation_does_not_spend_the_input_deadline(
         yield from original_units(*args, **kwargs)
 
     monkeypatch.setattr(time, "monotonic", lambda: original_clock() + elapsed)
-    monkeypatch.setattr(scanner, "compile_ruleset", compile_slowly)
+    monkeypatch.setattr(scanner, "prepare_ruleset", compile_slowly)
     if charged_work == "read":
         monkeypatch.setattr(Path, "open", open_slowly)
     elif charged_work == "hash":

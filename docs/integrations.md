@@ -22,6 +22,11 @@ require its expected `ruleset_sha256` and review the reported skip count before
 admitting files. Use `detector_sha256` separately when caching admission across
 scanner builds.
 
+Each library scan retains its prepared rules, match-cap guard, placement sources
+and vendor namespace map together. A concurrent scan of another rules tree can
+replace the last cached set without changing an active scan. Keep each tree
+stable during use. Simultaneous scans can retain several prepared sets in memory.
+
 Dense or deeply nested JSON/notebooks can be incomplete before an object tree is
 allocated. Treat the [JSON parsing limits](rules.md#json-parsing-limits) like other
 coverage limits: exit 2 is a hold even when the findings list is empty.

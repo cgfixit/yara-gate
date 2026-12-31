@@ -52,20 +52,10 @@ def _shipped_rules_by_default(_session_rules: Path, monkeypatch: pytest.MonkeyPa
 
 @pytest.fixture
 def forget_rules() -> Callable[[], None]:
-    """Drop the rulesets this process remembers, as a new process starts with none.
-
-    The four tables are filled together. Replacing ``_MEMO`` alone and restoring it afterwards
-    leaves a remembered ruleset without its match-cap guard for every later test.
-    """
+    """Drop the last prepared ruleset, as a new process starts with none."""
 
     def forget() -> None:
-        for table in (
-            rules._MEMO,
-            rules._VENDOR_NAMESPACES,
-            rules._PLACED_SOURCES,
-            rules._GUARDED,
-        ):
-            table.clear()
+        rules._MEMO = None
 
     forget()
     return forget
