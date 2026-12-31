@@ -216,6 +216,44 @@ def test_a_failed_copy_on_resubmission_keeps_the_clean_copy(
     assert (home.reports / f"{clean.sha256}.json").read_bytes() == report
 
 
+@pytest.mark.parametrize("nofollow", [True, False])
+def test_two_submitters_leave_only_the_successful_scan_event(
+    tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch, nofollow: bool
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    if not nofollow:
+        monkeypatch.setattr(quarantine, "_NOFOLLOW", None)
+    home = _home(tmp_path)
+    source = home.inbox / "ordinary.txt"
+    source.write_bytes(clean_text())
+    discovered = threading.Barrier(2)
+
+    def submit() -> object:
+        assert source.is_file()
+        discovered.wait(timeout=10)
+        try:
+            return process_inbox_file(home, source, rules_dir=rules_copy)
+        except FileNotFoundError as exc:
+            return exc
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [executor.submit(submit) for _ in range(2)]
+        results = [future.result(timeout=30) for future in futures]
+    assert sum(isinstance(result, FileNotFoundError) for result in results) == 1
+    assert len(list((home.reports / "events").glob("*.json"))) == 1
+    assert not list(home.reports.glob("rejected-*"))
+    assert not list((home.quarantine / "_rejected").glob("*"))
+    assert (home.clean / hashlib.sha256(clean_text()).hexdigest() / source.name).is_file()
+
+
+def test_entry_missing_before_rejection_writes_no_report(tmp_path: Path) -> None:
+    home = _home(tmp_path)
+    with pytest.raises(FileNotFoundError):
+        quarantine._reject_entry(home, home.inbox / "gone", "not a regular file")
+    assert not list(home.reports.rglob("*.json"))
+
+
 def test_drain_scans_files_already_in_the_inbox(tmp_path: Path, rules_copy: Path) -> None:
     home = _home(tmp_path)
     src = home.inbox / "notes.txt"

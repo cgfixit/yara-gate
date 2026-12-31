@@ -269,3 +269,82 @@ def test_package_exports_resolve_lazily() -> None:
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "ok"
+
+
+def test_missing_inbox_entry_continues_directory_and_later_targets(
+    tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    from typer.testing import CliRunner
+
+    from yara_gate import cli, quarantine
+
+    home = quarantine.GatePaths(tmp_path / "gate")
+    home.ensure()
+    first = home.inbox / "a.txt"
+    first.write_text("First ordinary document.\n", encoding="utf-8")
+    second = home.inbox / "b.txt"
+    second.write_text("Second ordinary document.\n", encoding="utf-8")
+    outside = tmp_path / "later.txt"
+    outside.write_text("Third ordinary document.\n", encoding="utf-8")
+    process = quarantine.process_inbox_file
+
+    def other_submitter_first(*args: object, **kwargs: object) -> object:
+        if args[1] == first:
+            process(*args, **kwargs)
+        return process(*args, **kwargs)
+
+    monkeypatch.setattr(quarantine, "process_inbox_file", other_submitter_first)
+    result = CliRunner().invoke(
+        cli.app,
+        [
+            "scan",
+            str(home.inbox),
+            str(outside),
+            "--home",
+            str(home.root),
+            "--rules",
+            str(rules_copy),
+            "--json",
+        ],
+    )
+    assert result.exit_code == 2
+    assert "incomplete: missing path" in result.stderr
+    records = [json.loads(line) for line in result.stdout.splitlines()]
+    assert len(records) == 2
+    assert all(record["verdict"] == "clean" for record in records)
+    assert len(list(home.clean.glob("*/*.txt"))) == 2
+    assert outside.is_file()
+    assert len(list((home.reports / "events").glob("*.json"))) == 3
+    assert not list(home.reports.glob("rejected-*"))
+
+
+def test_missing_report_storage_is_not_a_missing_input(
+    tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typer.testing import CliRunner
+
+    from yara_gate import cli, quarantine
+
+    home = quarantine.GatePaths(tmp_path / "gate")
+    home.ensure()
+    first = home.inbox / "first.txt"
+    first.write_text("First ordinary document.\n", encoding="utf-8")
+    later = home.inbox / "later.txt"
+    later.write_text("Later ordinary document.\n", encoding="utf-8")
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise FileNotFoundError("report storage unavailable")
+
+    monkeypatch.setattr(quarantine, "write_reports", fail)
+    result = CliRunner().invoke(
+        cli.app,
+        ["scan", str(first), str(later), "--home", str(home.root), "--rules", str(rules_copy)],
+    )
+    assert result.exit_code == 2
+    assert "missing path" not in result.output
+    assert "FileNotFoundError" in result.output
+    assert later.is_file()
+    assert home.pending_intake.is_file()
+    assert not list(home.clean.iterdir())

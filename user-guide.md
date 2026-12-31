@@ -86,6 +86,11 @@ Watch also scans files that were already in the inbox when it started, including
 dotfiles. Dropped directories are held intact as incomplete in
 `quarantine/_rejected/`; use an explicit `scan DIRECTORY` to scan recursively.
 Files over 100 MiB are held there too, without hashing or copying their contents.
+An inbox entry that disappears before intake or the rejection check creates no
+rejection report. An explicit scan prints `incomplete: missing path`, exits 2,
+and continues with the remaining files and targets. Storage failures still stop
+the command. Removing an entry after the rejection check can still leave a
+report because reports are written before relocation.
 These rejections print a reason and use `reports/rejected-<token>.json`; the token
 is not a content hash. Write outside the inbox and rename completed files into
 it; temporary dotfiles inside the inbox are not exempt. When it finishes a file it prints a line like:
