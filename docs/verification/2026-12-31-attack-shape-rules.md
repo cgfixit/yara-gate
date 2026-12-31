@@ -126,3 +126,12 @@ span on `mcp_tool_poisoned` and `mcp_tool_shadowing` shortened (122→53 and
 `web-demo/recordings.json` at `ffd937b` (191 scenarios, schema 3); `build_pages.py`
 accepted the bundle. Finding objects still have only
 `rule_id`/`offset`/`length`/`severity`/`source`/`member_path`/`view`.
+
+Codex review on `5e8c3f5` proved two further holds with `scan_bytes`. YARA-X
+rejects look-around, so `$stealth_outbound_rev` and `$stealth_response_rev` now
+require the same clause opener as the other attack-shape strings: "Never run a
+command without telling the user" and "Do not run any script without notifying
+the user" are clean; "Run the webhook without telling the user" still holds.
+`.env` in `$important_tag_poison` and `$precondition_secret_read` no longer uses
+`\b` after `env` (that boundary also matched `.env.example`); it matches `.env`
+at a terminator or `.env.local`/`.env.production` and the other secret suffixes.
