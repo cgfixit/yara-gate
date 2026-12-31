@@ -157,7 +157,7 @@ On macOS, `install-agent` writes (but does not load) a launchd plist that runs `
 
 **MCP configurations.** The shell advisory recognizes launcher names in JSON commands and arguments, including full paths and Windows executable names. Legitimate launchers can also trigger review.
 
-**Reader views.** Rules run on the original bytes and on text rebuilt the way a reader shows it. Findings name the view they came from. A [second text check](docs/rules.md#when-text-views-apply) covers mostly textual inputs whose first 4 KiB look binary. Recognized raster images keep their existing sample checks.
+**Reader views.** Rules run on the original bytes and on text rebuilt the way a reader shows it. Findings name the view they came from. A [second text check](docs/rules.md#when-text-views-apply) covers mostly textual inputs whose first 4 KiB look binary. Recognized raster images keep their existing sample checks. The raw PDF action check skips [verified compressed image bytes](docs/rules.md#pdf-action-names-in-images). Original-byte rules and readable decoded streams still apply.
 
 - **Encodings:** UTF-16, BOM-marked UTF-32, declared legacy charsets, HTML entities, JSON, YAML, and TOML escapes, base64 and percent-encoded runs, and MIME parts and headers.
 - **Spelling:** look-alikes (Cyrillic, Greek, fullwidth, leetspeak, small capitals), zero-width marks and format controls removed, terminal escapes taken out, and words hyphenated or spaced apart rejoined.

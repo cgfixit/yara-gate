@@ -6451,7 +6451,7 @@ def pdf_streams(
         if data[max(0, start.start() - 3) : start.start()] == b"end":
             continue
         if decoded is not None and start.start() in decoded:
-            # An object stream the /OpenAction lookup already inflated and charged.
+            # A stream that the PDF object or action check already inflated and charged.
             inflated = decoded[start.start()]
         else:
             inflated, reason = _pdf_stream_decode(data, start, budget, objects)
@@ -6662,6 +6662,8 @@ def _pdf_stream_decode(
     start: re.Match[bytes],
     budget: Budget,
     objects: dict[tuple[int, int], PdfValue | None],
+    *,
+    flate_size: Callable[[int], None] | None = None,
 ) -> tuple[bytes | None, str | None]:
     """The decoded bytes of the stream whose keyword ``start`` matched, or None, and the
     ``UNREAD_FILTERS`` label of the filter that kept a stream that is not an image from being
@@ -6718,7 +6720,7 @@ def _pdf_stream_decode(
             return None, "RunLengthDecode"
         inflated = _run_length(body, budget)
     else:
-        inflated = _inflate(body, budget, corrupt=corrupt)
+        inflated = _inflate(body, budget, corrupt=corrupt, flate_size=flate_size)
     if not inflated or kind == _PDF_RUN_LENGTH:
         # RunLengthDecode takes no parameters (ISO 32000-1, Table 6); readers apply none.
         return inflated, None
@@ -6744,8 +6746,8 @@ class PdfObjectStream:
 class PdfObjects:
     """Every definition of a PDF object in one file: raw ``N G obj`` and object-stream members.
 
-    Object streams are indexed on first use, so a file pays for the extra decoding only when an
-    /OpenAction reference does not settle without it. Members are kept as offsets into the
+    Object streams are indexed on first use, including for a referenced /OpenAction or
+    an image layout check. Members are kept as offsets into the
     decoded streams, whose bytes the scan budget already counts.
 
     ISO 32000-1 7.5.7: an object stream's dictionary has /Type /ObjStm, /N, and /First; its
@@ -6765,7 +6767,7 @@ class PdfObjects:
         # unfiltered declarations share the file's buffer instead of each holding a copy.
         self._streams: list[bytes | memoryview] = []
         self._members: dict[int, list[tuple[int, int, int]]] | None = None
-        # Inflated object streams by the offset of their ``stream`` keyword, for ``pdf_views``
+        # Inflated streams by the offset of their ``stream`` keyword, for ``pdf_views``
         # to reuse: the same bytes are neither inflated nor charged to the budget twice.
         self.decoded: dict[int, bytes | None] = {}
         # True when an object stream could not be read, so an object may be defined in it.
@@ -6775,6 +6777,24 @@ class PdfObjects:
 
     def prime(self, keys: Iterable[tuple[int, int]]) -> None:
         self._raw.prime(keys)
+
+    def compressed_image_spans(self) -> list[tuple[int, int]]:
+        """Raw image bodies whose complete Flate stream yields exactly the declared samples."""
+        from yara_gate.pdfpages import flate_images
+
+        spans = []
+        for pos, length, samples in flate_images(self._data, self, self._budget):
+            start = _PDF_STREAM.match(self._data, pos)
+            if start is None or pos in self.decoded:
+                continue
+            consumed: list[int] = []
+            inflated, _ = _pdf_stream_decode(
+                self._data, start, self._budget, {}, flate_size=consumed.append
+            )
+            self.decoded[pos] = inflated
+            if consumed == [length] and inflated is not None and len(inflated) == samples:
+                spans.append((start.end(), start.end() + length))
+        return spans
 
     def __call__(self, number: int, generation: int) -> list[bytes]:
         found = list(self._raw(number, generation))
@@ -7385,10 +7405,14 @@ def _lzw(raw: bytes, early: int, budget: Budget) -> bytes | None:
 
 
 def _inflate(
-    raw: bytes, budget: Budget, *, corrupt: Callable[[], None] | None = None
+    raw: bytes,
+    budget: Budget,
+    *,
+    corrupt: Callable[[], None] | None = None,
+    flate_size: Callable[[int], None] | None = None,
 ) -> bytes | None:
     """``raw`` inflated, or what of it inflated before an error. ``corrupt`` is called when
-    the stream is corrupt or truncated."""
+    the stream is corrupt or truncated. Only a complete stream reports its compressed size."""
     inflater = zlib.decompressobj()
     output = bytearray()
     cursor = 0
@@ -7413,6 +7437,8 @@ def _inflate(
         if corrupt is not None:
             corrupt()
         return bytes(output) or None
+    if flate_size is not None and inflater.eof:
+        flate_size(cursor - len(inflater.unused_data))
     return bytes(output)
 
 

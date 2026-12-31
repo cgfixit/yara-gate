@@ -500,7 +500,7 @@ def pdf_findings(
 ) -> list[Finding]:
     if sniff(data) != "pdf":
         return []
-    return pdf_token_findings(data, objects, check)
+    return pdf_token_findings(data, objects, check, raw=True)
 
 
 # Names, tokens, or candidate headers one of the walks below reads between two looks at the
@@ -636,6 +636,8 @@ def pdf_token_findings(
     data: bytes,
     objects: PdfObjectLookup | None = None,
     check: Callable[[], None] | None = None,
+    *,
+    raw: bool = False,
 ) -> list[Finding]:
     """PDF action and embedding names in ``data``, which may be an inflated stream view.
 
@@ -648,6 +650,14 @@ def pdf_token_findings(
     """
     findings: list[Finding] = []
     spans = _pdf_name_spans(data, check)
+    images: list[tuple[int, int]] = []
+    if raw and spans and b"/FlateDecode" in data and b"/Image" in data:
+        from yara_gate.content import PdfObjects
+
+        if isinstance(objects, PdfObjects):
+            images = objects.compressed_image_spans()
+            if images:
+                spans = _pdf_name_spans(data, check, images)
     for token in PDF_TOKENS:
         found = spans.get(token)
         if found is None:
@@ -655,7 +665,7 @@ def pdf_token_findings(
         offset, length = found
         rule_id = "heuristic_pdf_" + token.decode("ascii").removeprefix("/")
         severity = Severity.block
-        if token == b"/OpenAction" and _open_action_is_goto(data, objects, check):
+        if token == b"/OpenAction" and _open_action_is_goto(data, objects, check, images):
             rule_id, severity = "heuristic_pdf_OpenAction_goto", Severity.note
         findings.append(
             Finding(
@@ -679,6 +689,7 @@ def _open_action_is_goto(
     data: bytes,
     objects: PdfObjectLookup | None = None,
     check: Callable[[], None] | None = None,
+    exclude: Sequence[tuple[int, int]] = (),
 ) -> bool:
     """True when every /OpenAction in ``data`` only opens a page.
 
@@ -692,7 +703,7 @@ def _open_action_is_goto(
     """
     lookup = objects if objects is not None else PdfRawObjects(data)
     values: list[list[bytes]] = []
-    for count, match in enumerate(_PDF_NAME.finditer(data)):
+    for count, match in enumerate(_pdf_names(data, exclude)):
         if check is not None and count % WALK_CHECK_EVERY == 0:
             check()
         if _decode_pdf_name(match.group()) != b"/OpenAction":
@@ -1083,8 +1094,18 @@ _PDF_LEX = re.compile(
 )
 
 
+def _pdf_names(data: bytes, exclude: Sequence[tuple[int, int]]) -> Iterator[re.Match[bytes]]:
+    start = 0
+    for begin, end in exclude:
+        yield from _PDF_NAME.finditer(data, start, begin)
+        start = end
+    yield from _PDF_NAME.finditer(data, start)
+
+
 def _pdf_name_spans(
-    data: bytes, check: Callable[[], None] | None = None
+    data: bytes,
+    check: Callable[[], None] | None = None,
+    exclude: Sequence[tuple[int, int]] = (),
 ) -> dict[bytes, tuple[int, int]]:
     """The offset and length of the first spelling of each ``PDF_TOKENS`` name in ``data``.
 
@@ -1092,7 +1113,7 @@ def _pdf_name_spans(
     times. ``check`` enforces the scan deadline.
     """
     spans: dict[bytes, tuple[int, int]] = {}
-    for count, match in enumerate(_PDF_NAME.finditer(data)):
+    for count, match in enumerate(_pdf_names(data, exclude)):
         if check is not None and count % WALK_CHECK_EVERY == 0:
             check()
         name = match.group()

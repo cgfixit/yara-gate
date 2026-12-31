@@ -1292,6 +1292,38 @@ def _form_widget(name: bytes, field: bytes) -> bytes:
         + field
         + b" >>",
     )
+    return _pdf_with_xref(objects)
+
+
+def pdf_image(
+    payload: bytes, *, annotation: bytes = b"", dictionary: bytes = b"", tail: bytes = b""
+) -> bytes:
+    """An inert page with one compressed image and a separate annotation dictionary."""
+    # A stored DEFLATE block keeps the pixel bytes intact in the compressed body.
+    body = zlib.compress(payload, level=0) + tail
+    image = (
+        b"<< /Type /XObject /Subtype /Image /Width %d /Height 1 /ColorSpace /DeviceGray"
+        b" /BitsPerComponent 8 /Filter /FlateDecode /Length %d "
+        % (len(payload), len(body))
+        + dictionary
+        + b">>\nstream\n"
+        + body
+        + b"\nendstream"
+    )
+    page = b"q 1 0 0 1 0 0 cm /Im0 Do Q\n"
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [6 0 R] "
+        b"/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>",
+        image,
+        b"<< /Length %d >>\nstream\n" % len(page) + page + b"endstream",
+        b"<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] " + annotation + b" >>",
+    ]
+    return _pdf_with_xref(objects)
+
+
+def _pdf_with_xref(objects: Sequence[bytes]) -> bytes:
     output = bytearray(b"%PDF-1.7\n")
     offsets = []
     for number, body in enumerate(objects, 1):

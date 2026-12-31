@@ -461,7 +461,7 @@ def _scan_file(
             # Each step below is a pass over the whole unit: on 99 MiB of Cyrillic text the raw
             # scan alone took 1.8 s, so the deadline is looked at between them.
             budget.check()
-            # Object streams are indexed on first use, for an /OpenAction reference only.
+            # The action checks and stream readers share decoded objects and images.
             pdf_objects = PdfObjects(unit.data, budget)
             heuristic, office_error = heuristic_findings(
                 path, unit.data, pdf_objects, budget.check, package=unit.package
