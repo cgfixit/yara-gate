@@ -134,6 +134,82 @@ def test_an_external_head_catches_a_consistent_rewrite(tmp_path: Path) -> None:
         log.verify(expected_head=recorded)
 
 
+def test_close_error_after_publishing_first_head_keeps_both_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import contextmanager
+
+    log = AuditLog(tmp_path / "log.jsonl")
+    fdopen = os.fdopen
+
+    @contextmanager
+    def close_error(fd: int, mode: str, buffering: int):
+        with fdopen(fd, mode, buffering=buffering) as handle:
+            yield handle
+        raise OSError("late close error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fdopen", close_error)
+        with pytest.raises(OSError, match="late close error"):
+            log.append(KEY, reason="reviewed", reviewer=REVIEWER)
+    assert log.verify() == 1
+    assert log.contains(KEY)
+
+
+@pytest.mark.parametrize("existing", [False, True])
+@pytest.mark.parametrize("failure", ["head", "short_write", "fsync"])
+def test_failed_audit_append_preserves_verified_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing: bool, failure: str
+) -> None:
+    from yara_gate import release
+
+    log = AuditLog(tmp_path / "log.jsonl")
+    if existing:
+        log.append(KEY, reason="earlier review", reviewer=REVIEWER)
+    before = log.path.read_bytes() if existing else None
+    head = log.head()
+    write = os.write
+    fsync = os.fsync
+    failed = False
+
+    def fail_head(path: Path, text: str) -> None:
+        raise OSError("head unavailable")
+
+    def short_write(fd: int, data: bytes) -> int:
+        return write(fd, data[:10])
+
+    def fail_fsync(fd: int) -> None:
+        nonlocal failed
+        if not failed:
+            failed = True
+            raise OSError("sync unavailable")
+        fsync(fd)
+
+    with monkeypatch.context() as patch:
+        if failure == "head":
+            patch.setattr(release, "_replace_text", fail_head)
+        elif failure == "short_write":
+            patch.setattr(os, "write", short_write)
+        else:
+            patch.setattr(os, "fsync", fail_fsync)
+        with pytest.raises((OSError, AuditLogError)):
+            log.append(KEY, reason="failed review", reviewer=REVIEWER)
+    assert log.verify(expected_head=head) == int(existing)
+    assert (log.path.read_bytes() if log.path.exists() else None) == before
+    assert log.contains(KEY) is existing
+    log.append(KEY, reason="retry review", reviewer=REVIEWER)
+    assert log.verify() == int(existing) + 1
+
+
+def test_append_does_not_repair_existing_corruption(tmp_path: Path) -> None:
+    log = _two_entries(tmp_path)
+    log.path.write_bytes(log.path.read_bytes() + b"partial")
+    before = log.path.read_bytes()
+    with pytest.raises(AuditLogError):
+        log.append(KEY, reason="new review", reviewer=REVIEWER)
+    assert log.path.read_bytes() == before
+
+
 def test_concurrent_appends_keep_the_chain(tmp_path: Path) -> None:
     log = AuditLog(tmp_path / "log.jsonl")
     threads = [

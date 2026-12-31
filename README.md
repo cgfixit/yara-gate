@@ -188,7 +188,7 @@ Open gaps and declined ideas are in the [detection backlog](docs/research/detect
 
 CLI scans save JSON and SARIF 2.1.0. A finding records its rule ID, severity, the `view` it came from, its byte [offset and length](docs/rules.md#reported-offsets) in that view, and its `member_path` as positions such as `zip:0`, never member names. A scan record adds the policy and `policy_reason`, engine and tool versions, the ruleset and `detector_sha256` fingerprints, skipped rule files, counters, and [`coverage`](docs/rules.md#reader-coverage): what each reader finished and where it stopped.
 
-Reports never contain the matched bytes. Paths are shortened only at the user's home directory, so inspect a report before publishing it. See [reading a report](user-guide.md#5-read-a-report).
+If a release audit write fails before its head is published, the gate rolls back the entry to preserve earlier reviews. Reports never contain the matched bytes. Paths are shortened only at the user's home directory, so inspect a report before publishing it. See [reading a report](user-guide.md#5-read-a-report).
 
 ## Rules and hunting
 
