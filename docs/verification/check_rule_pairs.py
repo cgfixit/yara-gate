@@ -6,6 +6,7 @@ CI runs this file. A flipped fixture exits 1. Inputs are inert and are not execu
 from __future__ import annotations
 
 import base64
+import bz2
 import gzip
 import importlib.util
 import io
@@ -1353,6 +1354,11 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
         ),
         # Bytes that are not text and not one XML part, such as a tar, are read for a field
         # element's tag: a tar of a DDE scanner's source names the elements and opens none.
+        (
+            "agent_eicar",
+            bz2.compress(b"notes") + _deflated("test.txt", eicar_bytes()),
+            bz2.compress(b"notes") + _deflated("test.txt", b"ordinary notes"),
+        ),
         ("heuristic_ooxml_dde", tar_word_dde_part(), tar_dde_scanner_source()),
         # A field is read as LibreOffice reads it: a simple field's instr, and a complex field's
         # instruction runs joined, after UTF-16, character references, and comments, in any
