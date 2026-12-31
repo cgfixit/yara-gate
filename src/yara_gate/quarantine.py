@@ -94,6 +94,17 @@ class GatePaths:
             os.chmod(folder, stat.S_IRWXU)
 
 
+def inbox_relative(path: Path, inbox: Path) -> Path | None:
+    """Find the inbox ancestor by directory identity, without resolving the final entry."""
+    parent = path.parent.resolve(strict=True)
+    root = inbox.resolve(strict=True)
+    identity = root.stat()
+    for ancestor in (parent, *parent.parents):
+        if os.path.samestat(ancestor.stat(), identity):
+            return parent.relative_to(ancestor) / path.name
+    return None
+
+
 def default_home() -> GatePaths:
     return GatePaths(Path.home() / "YaraGate")
 
@@ -108,17 +119,6 @@ class IntakeRejected(Exception):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
-
-
-def inbox_relative(path: Path, inbox: Path) -> Path | None:
-    """Find the inbox ancestor by directory identity, without resolving the final entry."""
-    parent = path.parent.resolve(strict=True)
-    root = inbox.resolve(strict=True)
-    identity = root.stat()
-    for ancestor in (parent, *parent.parents):
-        if os.path.samestat(ancestor.stat(), identity):
-            return parent.relative_to(ancestor) / path.name
-    return None
 
 
 def intake(
