@@ -159,7 +159,7 @@ On macOS, `install-agent` writes (but does not load) a launchd plist that runs `
 - **Markup and source:** HTML and Markdown blocks split by inline markup, RSS, Atom, and other XML text, wrapped comment blocks in source code, and notebook cells.
 - **Archives and mail:** zip, tar, gzip, xz, bzip2, lzip, `.lzma`, zlib, ar (`.deb`), cpio, and mail parts, in memory and never extracted to disk. A zip entry no directory record lists is read too; a member path that escapes the archive is incomplete.
 
-At most 3 container levels, 1,000 members, 100 MiB per file, and 500 MiB expanded are read under one shared deadline. Every view and cap is in [limits](docs/rules.md#limits).
+At most 3 container levels, 1,000 members, 100 MiB per file, and 500 MiB expanded are read under one shared deadline. ZIP directories are counted before member allocation, and mail parsing also bounds its message tree. Every view and cap is in [limits](docs/rules.md#limits).
 
 **It fails closed.** A timeout, a size or structure limit, an encrypted PDF or Office document, an archive it cannot open, a [match-cap overflow](docs/rules.md#limits), or a broken local rule gives incomplete and exit 2. Inbox files stay quarantined; other callers must hold on that result.
 

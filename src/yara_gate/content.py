@@ -10,6 +10,7 @@ import email
 import email.errors
 import email.header
 import email.message
+import email.parser
 import email.policy
 import functools
 import gzip
@@ -48,6 +49,7 @@ MAX_FILE_BYTES = 100 * 1024 * 1024
 MAX_EXTRACT_BYTES = 500 * 1024 * 1024
 MAX_ARCHIVE_DEPTH = 3
 MAX_MEMBERS = 1000
+MAX_MIME_NODES = 2 * MAX_MEMBERS + 1
 MAX_PDF_STREAMS = 2000
 # A zip entry's Unix file type: none recorded, a regular file, or a directory. Anything else (a
 # symlink, device, or FIFO) is what tar already refuses as an unsupported member.
@@ -494,7 +496,7 @@ def _whole_zlib(data: bytes) -> bool:
     return True
 
 
-def archive_kind(data: bytes) -> str | None:
+def archive_kind(data: bytes, budget: Budget | None = None) -> str | None:
     if data.startswith((b"PK\x03\x04", b"PK\x05\x06")):
         return "zip"
     if data.startswith(b"\x1f\x8b"):
@@ -523,7 +525,7 @@ def archive_kind(data: bytes) -> str | None:
     # members must not go unread because the bytes in front of them are also mail.
     if _mime_parts_are_members(data):
         return "mime"
-    if _trailing_zip(data):
+    if _trailing_zip(data, budget):
         return "zip"
     if _mime_message(data):
         return "mime"
@@ -553,7 +555,7 @@ def _v7_tar(data: bytes) -> bool:
     return bool(info.name)
 
 
-def _trailing_zip(data: bytes) -> bool:
+def _trailing_zip(data: bytes, budget: Budget | None = None) -> bool:
     """True when a zip archive ends ``data`` that does not start with one.
 
     A PDF, image, or script with an archive appended is still a zip to an unzip tool, and a
@@ -563,7 +565,7 @@ def _trailing_zip(data: bytes) -> bool:
     if _ZIP_END not in data[-(0xFFFF + _ZIP_END_SIZE) :]:
         return False
     # Not readable as a zip, so not one: the bytes stay a single unit, as before.
-    opened = _open_zip(data)
+    opened = _open_zip(data, budget)
     if opened is None:
         return False
     with opened:
@@ -579,6 +581,7 @@ def _zip_archives(data: bytes, budget: Budget) -> Iterator[zipfile.ZipFile]:
     belongs to a stored nested zip, which is read as that member. The main archive's errors
     propagate as before; an earlier record that does not open is ignored.
     """
+    _zip_preflight(data, budget)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         covered = _zip_spans(data, archive)
         position = archive.start_dir
@@ -601,7 +604,7 @@ def _zip_archives(data: bytes, budget: Budget) -> Iterator[zipfile.ZipFile]:
         end = position + _ZIP_END_SIZE + comment
         if end > len(data):
             continue
-        earlier = _open_zip(data[:end])
+        earlier = _open_zip(data[:end], budget)
         if earlier is None:
             continue
         with earlier:
@@ -739,10 +742,57 @@ class _Inflate(io.RawIOBase):
         )
 
 
-def _open_zip(data: bytes) -> zipfile.ZipFile | None:
+def _zip_preflight(data: bytes, budget: Budget | None = None) -> None:
+    """Walk the selected directory before ``zipfile`` allocates its member objects."""
+    end = len(data) - _ZIP_END_SIZE
+    if end < 0:
+        raise zipfile.BadZipFile("missing zip end record")
+    if data[end : end + 4] != _ZIP_END or data[-2:] != b"\0\0":
+        end = data.rfind(_ZIP_END, max(0, len(data) - 0xFFFF - _ZIP_END_SIZE))
+    if end < 0 or end + _ZIP_END_SIZE > len(data):
+        raise zipfile.BadZipFile("missing zip end record")
+    size = int.from_bytes(data[end + 12 : end + 16], "little")
+    directory_end = end
+    locator = end - 20
+    if locator >= 0 and data[locator : locator + 4] == b"PK\x06\x07":
+        _, disk, offset, disks = struct.unpack_from("<4sIQI", data, locator)
+        if disk or disks > 1:
+            raise zipfile.BadZipFile("multi-disk zip64")
+        record = locator - 56
+        if record < 0 or data[record : record + 4] != b"PK\x06\x06":
+            raise ContentLimit("zip64 directory layout unsupported")
+        if offset > record or int.from_bytes(data[record + 4 : record + 12], "little") != 44:
+            raise ContentLimit("zip64 directory layout unsupported")
+        if offset != record and data[offset : offset + 4] == b"PK\x06\x06":
+            raise ContentLimit("zip64 directory layout unsupported")
+        size = int.from_bytes(data[record + 40 : record + 48], "little")
+        directory_end = record
+    position = directory_end - size
+    if position < 0:
+        raise zipfile.BadZipFile("bad zip directory offset")
+    count = 0
+    remaining = MAX_MEMBERS - (budget.members if budget is not None else 0)
+    while position < directory_end:
+        if budget is not None:
+            budget.check()
+        if position + 46 > directory_end or data[position : position + 4] != b"PK\x01\x02":
+            raise zipfile.BadZipFile("bad zip directory record")
+        lengths = struct.unpack_from("<HHH", data, position + 28)
+        position += 46 + sum(lengths)
+        if position > directory_end:
+            raise zipfile.BadZipFile("truncated zip directory record")
+        count += 1
+        if count > remaining:
+            raise ContentLimit("archive members exceed 1000")
+
+
+def _open_zip(data: bytes, budget: Budget | None = None) -> zipfile.ZipFile | None:
     """``data`` as a zip archive, or None when it does not open as one."""
     try:
+        _zip_preflight(data, budget)
         return zipfile.ZipFile(io.BytesIO(data))
+    except ContentLimit:
+        raise
     except Exception:
         return None
 
@@ -990,7 +1040,7 @@ def content_units(
     budget.check()
     if unsupported_container(unit.data):
         raise ContentLimit("unsupported archive")
-    kind = archive_kind(unit.data)
+    kind = archive_kind(unit.data, budget)
     one_body = kind == "mime" and _mime_one_body(unit.data)
     # A message opened for its one body is text, read as one unit when it is not opened. It
     # stays that unit where opening it would cost more than a second reading: at the depth
@@ -1040,7 +1090,7 @@ def _cover_unopened(unit: ContentUnit, budget: Budget) -> None:
     """
     data = unit.data
     if _ZIP_END in data[-(0xFFFF + _ZIP_END_SIZE) :]:
-        opened = _open_zip(data)
+        opened = _open_zip(data, budget)
         if opened is None:
             budget.cover(CoverageReader.archive, CoverageState.parse_failed, unit.member_path)
         else:
@@ -1351,7 +1401,25 @@ def _mime_members(unit: ContentUnit, budget: Budget) -> Iterator[tuple[int, str,
     has no directory tree, so a filename such as ``../x`` is reduced to ``x`` rather than refused.
     """
     budget.check()
-    message = email.message_from_bytes(unit.data, policy=email.policy.compat32)
+    nodes = 0
+
+    def new_part(
+        policy: "email.policy.Policy[email.message.Message]",
+    ) -> email.message.Message:
+        nonlocal nodes
+        budget.check()
+        if nodes >= MAX_MIME_NODES:
+            raise ContentLimit("mail structure exceeds 2001 parts")
+        nodes += 1
+        return email.message.Message(policy=policy)
+
+    parser = email.parser.BytesFeedParser(
+        policy=email.policy.compat32.clone(message_factory=new_part)
+    )
+    for start in range(0, len(unit.data), 64 * 1024):
+        budget.check()
+        parser.feed(unit.data[start : start + 64 * 1024])
+    message = parser.close()
     # The body of a message opened for that body is the unit read again, not another file. It
     # is not counted as a member, so an archive of 600 HTML messages is 600 members and not
     # 1,200; its bytes count against the size limits like any part's.
