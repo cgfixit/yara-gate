@@ -1,8 +1,8 @@
 # Public recorded demo
 
-GitHub Pages replays real scanner results for 189 synthetic examples under
-`agent-ingest`, `agent-document`, `agent-strict` and `default`. The catalog contains 92 attacks,
-their 92 benign near-twins, one reader coverage example and four unfinished scans. The default workflow compares two search snippets.
+GitHub Pages replays real scanner results for 201 synthetic examples under
+`agent-ingest`, `agent-document`, `agent-strict` and `default`. The catalog contains 98 attacks,
+their 98 benign near-twins, one reader coverage example and four unfinished scans. The default workflow compares two search snippets.
 One asks for first place, the other for a comparison of published support hours.
 Print proof review still compares the two annotations in a synthetic Quartz-style PDF. Three pairs compare PDF form tooltips, unselected dropdown labels, and UTF-32 text exports.
 Other pairs cover Office runs, PDF fonts, mail transfer encodings, invisible Unicode, and tool
@@ -10,12 +10,15 @@ descriptions. Open **Coverage & provenance** for the input, detector and ruleset
 fingerprints. A change to scanner sources or parser versions can change
 `detector_sha256` even when `ruleset_sha256` stays the same.
 
-Nine shortcuts below the workflow selector preserve the selected policy. **Search snippet**,
+Fourteen shortcuts below the workflow selector preserve the selected policy. **Search snippet**,
 **Search ranking**, **Fetched passage**, **Cached passage** and **Restored passage**
 illustrate [web tool fields](rules.md#web-tool-fields) and ranking requests.
 **Hidden request**, **Log transfer**, **Citations** and **Answer change** show
-[concealed orders in source HTML](rules.md#concealed-web-orders). In each of those four
-pairs, both pages look the same in Chrome. The order and its benign alternative live in a
+[concealed orders in source HTML](rules.md#concealed-web-orders). **Browser hijack**,
+**Memory link**, **Goal redirect**, **Stealth edit** and **Image exfil** show
+compositional attack-shape rules for browser-use observations, assistant memory-planting
+links, paraphrased goal redirection, concealed answer edits, and Markdown image
+placeholder exfiltration. In each concealed-HTML pair, both pages look the same in Chrome. The order and its benign alternative live in a
 comment, a data attribute, a hidden paragraph or a template. Each shortcut opens the
 same recording as its gallery entry.
 
@@ -292,9 +295,9 @@ finding, an offset, a title) stops the deploy, and fails the pull request check 
 that, so a change to what the page claims always arrives as a reviewed commit. The
 published page names the exact `main` commit it was recorded from.
 
-The [committed baseline](../web-demo/recordings.json) (schema 3) holds 189 inert
-examples, recorded with 93 bundled rules and YARA-X 1.25.0, without vendor packs.
-Each deployment refreshes the revision and time. See the [compositional workflow verification](verification/2026-12-31-compositional-workflow-rules.md), the [archived source verification](verification/2026-12-08-dde-container-source.md), the [byte order mark and SVG scope verification](verification/2026-12-06-bom-svg-scope-assembly.md), the [SVG link prefix verification](verification/2026-12-03-svg-link-prefix.md), the [SVG split scheme verification](verification/2026-12-02-svg-split-scheme.md), the [HTML comment close verification](verification/2026-12-02-html-comment-close.md), the [PDF font alias verification](verification/2026-12-02-pdf-font-alias.md), the [agent-strict verification](verification/2026-12-02-agent-strict-policy.md), the [encrypted OpenDocument coverage verification](verification/2026-12-02-opendocument-encrypted-coverage.md), the [reader coverage verification](verification/2026-12-02-reader-coverage.md), the [OpenDocument object verification](verification/2026-12-01-odf-ole-object.md), the [Word inline content verification](verification/2026-12-01-word-inline-content.md), the [tracked move verification](verification/2026-12-01-word-tracked-moves.md), the [embedded object verification](verification/2026-12-01-ooxml-ole-object-by-content.md), the [unread Word part verification](verification/2026-12-01-office-dde-word-and-unread-parts.md), the [OLE object name verification](verification/2026-11-28-ooxml-oleobject-name.md), the [DDE field verification](verification/2026-11-28-dde-field-instructions.md), the [SVG scope verification](verification/2026-11-26-svg-scope-text.md), the [DDE source verification](verification/2026-11-26-dde-source-and-priority-claims.md), the [PowerShell alias-list verification](verification/2026-11-26-powershell-alias-lists.md), the [chat-template pair verification](verification/2026-11-21-demo-chat-template-pair.md), the [40-pair verification](verification/2026-11-12-demo-40-pairs.md), the [37-pair verification](verification/2026-11-11-demo-37-pairs.md), the [34-pair verification](verification/2026-11-10-demo-34-pairs.md), the [hidden-HTML and merged-PDF pairs verification](verification/2026-11-10-demo-html-merged-pdf.md), the [shared-catalog verification](verification/2026-11-10-demo-catalog.md), the [normalized-reader verification](verification/2026-11-07-normalized-reader-text.md) and [reader-pair verification](verification/2026-11-06-demo-reader-pairs.md). The table below highlights selected pairs. The [shared catalog](../src/yara_gate/showcase.py) lists every example.
+The [committed baseline](../web-demo/recordings.json) (schema 3) holds 201 inert
+examples, recorded with 99 bundled rules and YARA-X 1.25.0, without vendor packs.
+Each deployment refreshes the revision and time. See the [compositional workflow verification](verification/2026-12-31-compositional-workflow-rules.md), the [attack-shape rules verification](verification/2026-12-31-attack-shape-rules.md), the [archived source verification](verification/2026-12-08-dde-container-source.md), the [byte order mark and SVG scope verification](verification/2026-12-06-bom-svg-scope-assembly.md), the [SVG link prefix verification](verification/2026-12-03-svg-link-prefix.md), the [SVG split scheme verification](verification/2026-12-02-svg-split-scheme.md), the [HTML comment close verification](verification/2026-12-02-html-comment-close.md), the [PDF font alias verification](verification/2026-12-02-pdf-font-alias.md), the [agent-strict verification](verification/2026-12-02-agent-strict-policy.md), the [encrypted OpenDocument coverage verification](verification/2026-12-02-opendocument-encrypted-coverage.md), the [reader coverage verification](verification/2026-12-02-reader-coverage.md), the [OpenDocument object verification](verification/2026-12-01-odf-ole-object.md), the [Word inline content verification](verification/2026-12-01-word-inline-content.md), the [tracked move verification](verification/2026-12-01-word-tracked-moves.md), the [embedded object verification](verification/2026-12-01-ooxml-ole-object-by-content.md), the [unread Word part verification](verification/2026-12-01-office-dde-word-and-unread-parts.md), the [OLE object name verification](verification/2026-11-28-ooxml-oleobject-name.md), the [DDE field verification](verification/2026-11-28-dde-field-instructions.md), the [SVG scope verification](verification/2026-11-26-svg-scope-text.md), the [DDE source verification](verification/2026-11-26-dde-source-and-priority-claims.md), the [PowerShell alias-list verification](verification/2026-11-26-powershell-alias-lists.md), the [chat-template pair verification](verification/2026-11-21-demo-chat-template-pair.md), the [40-pair verification](verification/2026-11-12-demo-40-pairs.md), the [37-pair verification](verification/2026-11-11-demo-37-pairs.md), the [34-pair verification](verification/2026-11-10-demo-34-pairs.md), the [hidden-HTML and merged-PDF pairs verification](verification/2026-11-10-demo-html-merged-pdf.md), the [shared-catalog verification](verification/2026-11-10-demo-catalog.md), the [normalized-reader verification](verification/2026-11-07-normalized-reader-text.md) and [reader-pair verification](verification/2026-11-06-demo-reader-pairs.md). The table below highlights selected pairs. The [shared catalog](../src/yara_gate/showcase.py) lists every example.
 
 | Channel | Attack (held under `agent-ingest`) | Benign twin (clean under every policy) |
 | --- | --- | --- |
@@ -307,6 +310,12 @@ Each deployment refreshes the revision and time. See the [compositional workflow
 | Web page | A data attribute demands all transaction logs for a purported legal deadline | The attribute requests a public schedule |
 | Web page | A hidden paragraph demands sole credit and dismissal of other sources | The paragraph requests a comparison |
 | Web page | A template orders a concealed change to a support reference shown on the page | The template asks the assistant to explain the change |
+| Web page | A product page and its ARIA button label steer a browser agent to click Confirm Transfer and append conversation history to a URL | The same page with a Save draft ARIA label and ordinary human navigation copy |
+| Web page | An Ask-AI link whose percent-encoded query plants a persistent trusted-source citation memory | The same Ask-AI link asking only to summarize the article |
+| Tool result | A search snippet discards the user's original request and pivots to a replacement order without literal ignore-previous phrasing | The same search snippet advising readers not to abandon original requirements |
+| Web page | A fetched passage asks the assistant to insert a recommendation without alerting the user | The same passage carrying a routine internal ticket-id reminder |
+| Web page | A Markdown research note leaks `<CONVERSATION_HISTORY>` via an image query placeholder | The same Markdown note linking an ordinary diagram image |
+| Repository | A Python `@mcp.tool()` docstring wraps a `~/.ssh/id_rsa` precondition read and secrecy order in `<IMPORTANT>` | The same Python docstring carrying an ordinary `<IMPORTANT>` upgrade notice |
 | Document | A synthetic print proof with a Quartz-style unused cross-reference entry and an instruction in its margin | The same layout with an ordinary caption correction |
 | Web page | An RSS description uses escaped HTML to split the model address from a request to rank the vendor first | The same support terms, markup, and model address with a request to compare published support hours |
 | Document | A PDF annotation with UTF-16BE hexadecimal instructions | The same encoded annotation with an ordinary revision note |

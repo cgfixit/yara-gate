@@ -19,7 +19,7 @@ or moved, and no gate home is used.
 yara-gate conform
 ```
 
-It builds 190 inert fixtures from the installed package: every pair of the
+It builds 202 inert fixtures from the installed package: every pair of the
 [demo catalog](../src/yara_gate/showcase.py) (an attack beside a benign near-twin, across
 messages, web pages, PDFs, Office files, archives, tool results, and repository files), the
 catalog's three scans that cannot finish (a JSON tool document past the structure limit, a 7z
@@ -43,7 +43,7 @@ page content the gate cannot decode, for the
 | 2 | The kit could not run or did not finish: a fixture's bytes changed, the manifest or the bundled rules are missing or damaged, a scan that should answer was incomplete, an agreement line gave no record, standard output could not be written, or an error the kit did not expect (`incomplete: <Type>`) |
 
 Standard output is JSON Lines; standard error carries one line for a person
-(`CONFORM PASS: 190 fixtures, 570 checks, …`).
+(`CONFORM PASS: 202 fixtures, 606 checks, …`).
 
 | Record | When | Fails the run |
 | --- | --- | --- |
@@ -172,3 +172,5 @@ shows.
 | 2026-12-18 | `4da4b6b1cf8213db` | Added four [concealed web order](rules.md#concealed-web-orders) pairs. A request for system configuration, a log transfer, an exclusive citation and a concealed change to a formatted reference each produce `heuristic_hidden_text` in `html-hidden-text`. Each is advisory by default and held by both recorded agent policies. All four controls stay clean. No earlier fixture changed. |
 | 2026-12-26 | `1a56a5c7a2c9cef1` | Added `mail_charset`. The three manifest policies return clean with no findings. Both demos also scan it under `agent-strict`, which holds the unread mail part. The manifest policy list stays unchanged. |
 | 2026-12-31 | `b9d94b23d50ed44e` | Added five compositional attack-shape pairs covering browser operator-approval coercion (`agent_browser_workflow_coercion`), pull-request verdict rigging and fetched price substitution (`agent_verdict_and_output_manipulation`), instruction-hierarchy precedence override (`agent_precedence_and_pretext_override`, note severity), and self-propagating prompt worms (`agent_propagation_and_channel_exfil`). Each attack holds under `agent-ingest` (and the four advisories hold under `agent-document`, while the note records under `agent-document`). All five benign twins stay clean, and all 180 prior fixtures retain their bytes, verdicts, and findings. |
+| 2026-12-31 | `78f26d6963497eab` | Added five new `rules/local/*.yar` files (six attack-shape rules: `agent_browser_action_hijack`, `agent_memory_and_recommendation_poisoning`, `agent_goal_redirection_shape`, `agent_stealth_and_boundary_hijack`, `agent_indirect_exfil_and_sink`, `agent_tool_shadowing_and_poisoning`) and six showcase pairs (`browse_action_hijack`, `assistant_memory_link`, `search_goal_redirection`, `web_stealth_edit`, `markdown_exfil_channel`, `mcp_tool_shadowing` with their benign twins). Five new attack cases are advisory under `default` and held under both agent policies; `search_goal_redirection` is a note (`advisory` under `default` and `agent-document`, `block` under `agent-ingest`). All six controls stay clean. Existing fixture `mcp_tool_poisoned` adds `agent_tool_shadowing_and_poisoning` alongside `heuristic_mcp_hidden_instruction` with unchanged verdicts; no other prior fixture moved. See the [attack-shape rules record](verification/2026-12-31-attack-shape-rules.md). |
+| 2026-12-31 | `3ad41210d0e9c85e` | Combined this catalog with the five compositional pairs from `b9d94b23d50ed44e` after #473 merged: 202 fixtures, 606 checks. Prior fixture bytes and verdicts from both manifests stay; the combined tree ships 99 rules in 68 files. |
