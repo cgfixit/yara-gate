@@ -388,6 +388,16 @@ and the Office macro and field readers do not report coverage: each either makes
 ([record](verification/2026-12-02-reader-coverage.md),
 [OpenDocument record](verification/2026-12-02-opendocument-encrypted-coverage.md)).
 
+### MCP launchers
+
+In JSON configurations, `heuristic_mcp_shell` reports an advisory for a
+launcher in `command` or `args`. It recognizes `sh`, `bash`, `zsh`, `curl`,
+`wget`, `osascript`, `powershell`, and `pwsh` by name or as the last component
+of a Unix or Windows path, with an optional `.exe` suffix. It also recognizes
+`cmd.exe` and a `cmd` command with a separate `/c` or `/k` argument. The
+existing checks for words in arguments still apply. This heuristic walks JSON
+objects even outside MCP files. A legitimate launcher can trigger review.
+
 ### JSON parsing limits
 
 MCP, notebook, and Keras readers check structure before the standard JSON decoder
