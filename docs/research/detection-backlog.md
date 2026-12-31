@@ -415,6 +415,11 @@ exceeds the budget. Ordinary JSON without MCP keys bypasses that heuristic's tre
 allocation. See [the measurements and compatibility checks](../verification/2026-11-16-json-allocation.md).
 There was no `OPEN` detection-gap marker for this availability issue.
 
+An HDF5 input gets at most four attempts to read embedded Keras objects.
+A fifth candidate now counts as incomplete. The reader counts an object with
+nested layers once and keeps earlier findings. It does not load the model or
+claim to interpret all HDF5 attributes (`tests/test_jsonbounds.py`).
+
 The budget read the file as written, and the MCP reader's comment pass then handed the
 decoder other text. A string that holds a line break and `/*`, with `*/` after it, lost
 its second quote with the comment, so an array the budget took for the inside of a string

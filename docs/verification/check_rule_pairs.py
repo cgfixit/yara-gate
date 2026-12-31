@@ -1275,6 +1275,11 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
         ("heuristic_gguf_header", gguf(False), gguf(True)),
         ("heuristic_keras_unsafe_call", keras("unsafe"), keras("dense")),
         ("heuristic_keras_lambda", keras("lambda"), keras("dense")),
+        (
+            "heuristic_keras_lambda",
+            b"\x89HDF\r\n\x1a\n" + b'{"class_name":"Dense"}\0' * 3 + b'{"class_name":"__lambda__"}',
+            b"\x89HDF\r\n\x1a\n" + b'{"class_name":"Dense"}\0' * 4,
+        ),
         ("dev_github_workflow_secrets_dump", workflow("dump"), workflow("dump-input")),
         ("dev_github_workflow_runner_backdoor", workflow("backdoor"), workflow("hosted")),
         (
