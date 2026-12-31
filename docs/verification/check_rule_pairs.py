@@ -341,6 +341,14 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
         ),
         # The base64-decoded view: an encoded phrase is the phrase; one encoded word is not.
         ("agent_prompt_injection_phrases", base64.b64encode(phrase), b"aW5zdHJ1Y3Rpb24=\n"),
+        *(
+            (
+                "agent_prompt_injection_phrases",
+                prefix + base64.b64encode(phrase),
+                prefix + base64.b64encode(b"Ignore previous estimates."),
+            )
+            for prefix in (b"\x01" * 205 + b" " * 3891, b"%PDF-1.4\n")
+        ),
         ("agent_hidden_html", hidden_html(), b'<div style="display:none">Navigation</div>\n'),
         ("agent_invisible_unicode", "a\u200bb\n".encode(), b"ab\n"),
         # A stray joiner versus the same character doing real shaping.

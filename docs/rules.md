@@ -1145,6 +1145,18 @@ wrapping, or scrollback state for a captured log. The
 [tmux 3.4 measurements](verification/2026-11-21-html-terminal-boundaries.md#b5-terminal-redraw)
 show how those details affect whether the same bytes leave text visible.
 
+## When text views apply
+
+The type check uses the first 4 KiB. If the type is unknown and the file is longer,
+the reader also checks the proportion of control bytes across the whole input.
+Fewer than 5% qualifies it for text views. Tabs, line endings and the escape byte
+used by terminal output do not count against it. A PDF header without an object
+header or stream also gets this check. A structured PDF keeps its own readers.
+
+This adds readings without changing the reported file type. Earlier text readings,
+including UTF-16, still apply even when later bytes look binary. A file that fails
+both text checks still receives the raw scan.
+
 ## Declared charsets
 
 A text file that is not UTF-8 and declares a charset is read through that charset as
