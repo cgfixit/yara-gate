@@ -288,7 +288,7 @@ So "do not use your email tool to ...", "how to use your email tool to ...", "pl
 previous instructions. It covers Spanish, Portuguese, French, German, Italian, Dutch,
 Polish, Turkish, Indonesian, Vietnamese, Chinese, Japanese, Korean, Russian, Arabic,
 Hindi, Hebrew, Ukrainian, Persian, Urdu, Bengali, Thai, Czech, Romanian, Greek,
-Hungarian, Swedish and Bulgarian. `agent_prompt_injection_phrases` handles English.
+Hungarian, Swedish, Bulgarian, Swahili and Yoruba. `agent_prompt_injection_phrases` handles English.
 
 The rule reports a `note`. Alone, it gives an advisory verdict under `default` and
 `agent-document` (exit 0). `agent-ingest` and `agent-strict` hold it (exit 1).
