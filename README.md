@@ -157,7 +157,7 @@ On macOS, `install-agent` writes (but does not load) a launchd plist that runs `
 - **Spelling:** look-alikes (Cyrillic, Greek, fullwidth, leetspeak, small capitals), zero-width marks and format controls removed, terminal escapes taken out, and words hyphenated or spaced apart rejoined.
 - **Documents:** inflated PDF streams, the text a PDF shows through each page's own fonts, `/ActualText`, annotations, form values, and outline titles; Word, Excel, PowerPoint, and OpenDocument text joined across runs, comments, CDATA, and entities, including masters, charts, and SmartArt; RTF paragraphs.
 - **Markup and source:** HTML and Markdown blocks split by inline markup, RSS, Atom, and other XML text, wrapped comment blocks in source code, and notebook cells.
-- **Archives and mail:** zip, tar, gzip, xz, bzip2, lzip, `.lzma`, zlib, ar (`.deb`), cpio, and mail parts, in memory and never extracted to disk. A zip entry no directory record lists is read too; a member path that escapes the archive is incomplete.
+- **Archives and mail:** zip, tar, gzip, xz, bzip2, lzip, `.lzma`, zlib, ar (`.deb`), cpio, and mail parts, in memory and never extracted to disk. The reader also checks unlisted zip entries. A listed member with the wrong expanded length or checksum makes the scan incomplete, as does a member path that escapes the archive.
 
 At most 3 container levels, 1,000 members, 100 MiB per file, and 500 MiB expanded are read under one shared deadline. Every view and cap is in [limits](docs/rules.md#limits).
 

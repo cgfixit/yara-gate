@@ -6,6 +6,7 @@ import binascii
 import bisect
 import bz2
 import codecs
+import copy
 import email
 import email.errors
 import email.header
@@ -1079,14 +1080,22 @@ def _zip_members(
             _check_member_name(info.orig_filename)
             if stat.S_IFMT(info.external_attr >> 16) not in _ZIP_PLAIN_MODES:
                 raise ContentLimit("archive contains unsupported member")
-            if info.is_dir():
-                continue
             if info.file_size > MAX_FILE_BYTES:
                 raise ContentLimit("archive member exceeds 100MB")
             if info.flag_bits & 1:
                 raise ContentLimit("archive unreadable or encrypted")
-            with opened.open(info) as stream:
+            if info.compress_type == zipfile.ZIP_STORED and info.compress_size != info.file_size:
+                raise zipfile.BadZipFile("stored member size mismatch")
+            # ZipExtFile trims output to file_size before checking the CRC. Give it room
+            # for one more byte so a valid checksum of just the prefix cannot pass.
+            checked = copy.copy(info)
+            checked.file_size += 1
+            with opened.open(checked) as stream:
                 data = budget.read(stream)
+            if len(data) != info.file_size or (info.is_dir() and data):
+                raise zipfile.BadZipFile("member size mismatch")
+            if info.is_dir():
+                continue
             if Package.ODF in listed and _PACKAGE_PARTS.get(info.filename.lower()) is Package.ODF:
                 _cover_manifest(data, budget, unit.member_path)
             yield index, info.filename, data, listed
