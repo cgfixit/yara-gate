@@ -116,7 +116,7 @@ The caller knows which kind of content it is reading; the scanner does not guess
 | --- | --- |
 | `inbox/` | Drop files here |
 | `quarantine/<sha256>/` | Being scanned, or the scan did not finish |
-| `clean/<sha256>/` | Clean, advisory under the default policy, notes only under `agent-document`, or a reviewed release |
+| `clean/<sha256>/` | Clean, advisory under the default policy, notes only under `agent-document`, or a reviewed release. If you released an outside copy first, the held copy still needs a fresh scan, a matching verified audit entry and its own review |
 | `blocked/<sha256>/` | A block finding, any advisory or note under `agent-ingest` or `agent-strict`, an advisory under `agent-document`, or a reader coverage gap under `agent-strict` |
 | `reports/<sha256>.{sarif,json}` | Latest report pair for the digest, written before the file moves |
 | `reports/events/<scan-id>.json` | One versioned record per saved scan, including repeat scans of the same bytes. An inbox entry already consumed by another submitter adds no rejection event. |

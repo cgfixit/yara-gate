@@ -1131,7 +1131,9 @@ reviewed source file as `--path`. For the pre-read example, use
 `YARA_GATE_HOME` and the reviewed source path. The command rescans the bytes,
 checks the ruleset and findings against the last report for the digest, and
 moves a blocked copy to `clean/<sha256>/` after recording the review. An
-in-place file stays in place. Releases require a terminal by default. Use
+in-place file stays in place. If its release replaces the stored report for a held
+copy of the same bytes, releasing that held copy still requires fresh review, a
+matching fresh scan and verified prior audit evidence. Releases require a terminal by default. Use
 `--non-interactive` only to record a completed human review in a non-TTY session.
 A refusal exits 2 with `release refused: <reason>`; standard input closed at start
 counts as no terminal. A release whose confirmation line cannot be written exits 2

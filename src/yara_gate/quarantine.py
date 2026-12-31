@@ -17,7 +17,14 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from yara_gate.models import DOCUMENT_HOLD, UNKNOWN_SHA256, ScanPolicy, ScanResult, Verdict
+from yara_gate.models import (
+    DOCUMENT_HOLD,
+    DOCUMENT_RELEASE,
+    UNKNOWN_SHA256,
+    ScanPolicy,
+    ScanResult,
+    Verdict,
+)
 from yara_gate.release import (
     apply_release,
     release_key,
@@ -424,12 +431,23 @@ def release_file(
         except RecursionError:
             # Brackets nested past the interpreter's limit: not a report this gate wrote.
             raise ValueError("stored report is not readable") from None
+        prior_release = (
+            path is None
+            and isinstance(prior, dict)
+            and prior.get("verdict") == Verdict.advisory.value
+            and prior.get("policy_reason") == DOCUMENT_RELEASE
+        )
         if (
             not isinstance(prior, dict)
             or prior.get("sha256") != digest
             or prior.get("policy") != ScanPolicy.agent_document.value
-            or prior.get("verdict") != Verdict.block.value
-            or prior.get("policy_reason") != DOCUMENT_HOLD
+            or (
+                not prior_release
+                and (
+                    prior.get("verdict") != Verdict.block.value
+                    or prior.get("policy_reason") != DOCUMENT_HOLD
+                )
+            )
             or prior.get("incomplete_reason") is not None
         ):
             raise ValueError("the last report is not a complete agent-document policy hold")
@@ -468,6 +486,8 @@ def release_file(
             raise ValueError("the scan differs from the reviewed report; scan and review again")
         log = release_log(home.root)
         key = release_key(result)
+        if prior_release and not log.contains(key):
+            raise ValueError("the prior release has no matching verified audit entry")
         head = log.append(key, reason=reason)
         released = reviewed_result(
             replace(result, path=str(target if path else dest / target.name))
