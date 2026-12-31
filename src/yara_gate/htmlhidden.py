@@ -38,7 +38,9 @@ Checked against headless Chromium on generated documents and on single-rule prob
 import colorsys
 import html
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import lru_cache
 from html.entities import html5 as _REFERENCES
 from itertools import chain, pairwise
 from typing import Literal, NamedTuple
@@ -298,6 +300,7 @@ _CSS_STRING = {
     "'": re.compile(r"(?:[^'\\\n\r\f]|\\.)*+", re.DOTALL),
 }
 _CSS_IMPORTANT = re.compile(r"![ \t\n\r\f]*important\Z")
+_CSS_QUOTED_URL = re.compile(r"""[ \t\n\r\f]*+["']""")
 # An address written without quotes: everything to the closing parenthesis is the address, and
 # a quote or a comment opener inside it is not one. One with a quote, a parenthesis, a
 # backslash, or a space in the middle is read by rules this reader does not follow.
@@ -541,7 +544,7 @@ def _css_parts(style: str) -> list[str] | None:
                 if style[max(0, at - 3) : at].translate(_ASCII_LOWER) == "url":
                     address = _CSS_URL.match(style, position)
                     if address is None:
-                        if style[position:].lstrip(_CSS_SPACE)[:1] not in ('"', "'"):
+                        if _CSS_QUOTED_URL.match(style, position) is None:
                             return None
                     else:
                         current.append(style[at : address.end()])
@@ -706,8 +709,18 @@ class _Sight(NamedTuple):
 _PLAIN = _Sight(False, False, False, False, 0, False, False)
 
 
+def _inline_style(value: str) -> dict[str, str] | None:
+    return _css_declarations(_attribute_text(value))
+
+
 def _sight_of(
-    tag: str, attrs: dict[str, str], parent: _Sight, facts: _PageFacts, *, foreign: bool
+    tag: str,
+    attrs: dict[str, str],
+    parent: _Sight,
+    facts: _PageFacts,
+    styles: Callable[[str], dict[str, str] | None],
+    *,
+    foreign: bool,
 ) -> _Sight:
     """The sight of an element from its own attributes and its parent's sight."""
     if parent.gone:
@@ -739,7 +752,7 @@ def _sight_of(
     else:
         veiled, blend, tucked = False, 0, False
         style = attrs.get("style")
-        rules = _css_declarations(_attribute_text(style)) if style is not None else {}
+        rules = styles(style) if style is not None else {}
         # A class or id a stylesheet may use to restyle this element.
         hooked = facts.restyles and ("class" in attrs or "id" in attrs)
         if rules is None or hooked or foreign or "all" in rules:
@@ -960,6 +973,9 @@ class _Tree:
 
     def __init__(self, facts: _PageFacts, out: _Pieces) -> None:
         self.facts = facts
+        # Reopening a formatting element can reuse its declarations. Keep at
+        # most one stack's worth of styles, and never share them across inputs.
+        self.styles = lru_cache(maxsize=_MAX_DEPTH)(_inline_style)
         self.out = out
         self.stack: list[_Frame] = []
         # How many HTML elements of each name are open; svg and math elements are not counted.
@@ -1132,7 +1148,12 @@ class _Tree:
         del self.pending[base:]
         for tag, attrs in entries:
             parent = self.outer()
-            self.push(tag, _sight_of(tag, attrs, parent, self.facts, foreign=False), attrs, parent)
+            self.push(
+                tag,
+                _sight_of(tag, attrs, parent, self.facts, self.styles, foreign=False),
+                attrs,
+                parent,
+            )
 
     def start_body(self) -> None:
         """Text or an element that belongs in a body makes one, where none is written yet."""
@@ -1187,7 +1208,7 @@ class _Tree:
             if home != "tr" and tag != "tr":
                 self.push("tr", self.sight(), _NO_ATTRS, self.sight())
         parent = self.sight()
-        sight = _sight_of(tag, attrs, parent, self.facts, foreign=False)
+        sight = _sight_of(tag, attrs, parent, self.facts, self.styles, foreign=False)
         self.push(tag, sight, attrs, parent)
         return sight, ""
 
@@ -1237,7 +1258,7 @@ class _Tree:
             else:
                 # Every element here is an svg or math element, whatever its name: a style or
                 # a title inside an svg holds markup, not text as written.
-                sight = _sight_of(tag, attrs, self.sight(), self.facts, foreign=True)
+                sight = _sight_of(tag, attrs, self.sight(), self.facts, self.styles, foreign=True)
                 if not slashed:
                     self.push(tag, sight, attrs, sight, self.context[-1])
                 return sight, ""
@@ -1333,7 +1354,7 @@ class _Tree:
                 return _PLAIN, "none"
         parent = self.outer()
         root = tag in _FOREIGN_ROOTS
-        sight = _sight_of(tag, attrs, parent, self.facts, foreign=root)
+        sight = _sight_of(tag, attrs, parent, self.facts, self.styles, foreign=root)
         if tag in _NOT_DRAWN:
             return sight, "skip"
         if tag in _AS_WRITTEN:
@@ -1494,7 +1515,10 @@ class _Tree:
             for name, _, attrs, _, _ in rebuilt:
                 parent = self.outer()
                 self.push(
-                    name, _sight_of(name, attrs, parent, self.facts, foreign=False), attrs, parent
+                    name,
+                    _sight_of(name, attrs, parent, self.facts, self.styles, foreign=False),
+                    attrs,
+                    parent,
                 )
 
 

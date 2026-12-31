@@ -142,7 +142,7 @@ _LITERAL_ESCAPES = {
 
 # PDF name escapes can spell the /Font resource key as well as the names it lists.
 _FONT_KEY = rb"(/(?:F|#46)(?:o|#6[fF])(?:n|#6[eE])(?:t|#74))"
-_FONT_RESOURCES = re.compile(_FONT_KEY + rb"[\x00\t\n\f\r ]*(<<.{0,8192}?>>)", re.DOTALL)
+_FONT_RESOURCE_START = re.compile(_FONT_KEY + rb"[\x00\t\n\f\r ]*+<<")
 _FONT_RESOURCE_REF = re.compile(
     _FONT_KEY + rb"[\x00\t\n\f\r ]+([0-9]{1,10})[\x00\t\n\f\r ]+([0-9]{1,5})[\x00\t\n\f\r ]+R\b"
 )
@@ -673,6 +673,25 @@ def _page_content(data: bytes, stream: PdfStream) -> bool:
     return dictionary is not None and not (_NOT_PAGE_KEYS & dictionary.keys())
 
 
+def _font_resources(source: bytes, budget: Budget) -> Iterator[tuple[int, bytes]]:
+    """Inline font dictionaries under the existing 8 KiB grammar, in one forward pass."""
+    position = 0
+    searched = 0
+    close = -1
+    while match := _FONT_RESOURCE_START.search(source, position):
+        budget.check()
+        opening = match.end() - 2
+        position = match.end()
+        limit = min(len(source), position + 8192 + 2)
+        if close < position:
+            # Reuse the searched range when adjacent keys have no closing dictionary.
+            close = source.find(b">>", max(position, searched - 1), limit)
+            searched = limit if close < 0 else close + 2
+        if close >= position and close + 2 <= limit:
+            yield match.end(1), source[opening : close + 2]
+            position = close + 2
+
+
 def _fonts(
     data: bytes,
     streams: list[PdfStream],
@@ -691,15 +710,13 @@ def _fonts(
     suspect_keys: dict[int, dict[int, bytes | set[bytes]]] = {}
     for index, source in enumerate(sources):
         budget.check()
-        for match in _FONT_RESOURCES.finditer(source):
-            body = match.group(2)
+        for key_end, body in _font_resources(source, budget):
             dictionaries.append(body)
             if _FONT_REF_CUE.search(body):
-                suspect_keys.setdefault(index, {})[match.end(1)] = body
-        indirect.update(
-            (int(match.group(2)), int(match.group(3)))
-            for match in _FONT_RESOURCE_REF.finditer(source)
-        )
+                suspect_keys.setdefault(index, {})[key_end] = body
+        for match in _FONT_RESOURCE_REF.finditer(source):
+            budget.check()
+            indirect.add((int(match.group(2)), int(match.group(3))))
     # One pass over the file finds every wanted object; a lookup per key would rescan it.
     definitions.prime(indirect)
     suspect_indirect: dict[int, set[bytes]] = {}
@@ -715,6 +732,7 @@ def _fonts(
         for index, source in enumerate(sources):
             budget.check()
             for match in _FONT_RESOURCE_REF.finditer(source):
+                budget.check()
                 if referenced := suspect_indirect.get(int(match.group(2))):
                     suspect_keys.setdefault(index, {})[match.end(1)] = referenced
     for index, keys in suspect_keys.items():
@@ -2397,7 +2415,7 @@ _TOKEN = re.compile(
     rb"(%[^\r\n]*)"
     rb"|(\()"
     rb"|(<<|>>)"
-    rb"|<([^>]*)>"
+    rb"|<([^<>]*)>"
     rb"|(\[)"
     rb"|(\])"
     rb"|/([^\x00\t\n\f\r ()<>\[\]{}/%]*)"
