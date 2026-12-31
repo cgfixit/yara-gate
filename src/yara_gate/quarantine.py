@@ -98,6 +98,10 @@ def default_home() -> GatePaths:
     return GatePaths(Path.home() / "YaraGate")
 
 
+class InboxSourceMissing(FileNotFoundError):
+    """The submitted inbox entry disappeared before it could be consumed."""
+
+
 class IntakeRejected(Exception):
     """The entry is unsafe to open or exceeds the intake byte limit."""
 
@@ -707,6 +711,8 @@ def _open_regular(src: Path) -> int:
         flags |= nonblock
     try:
         fd = os.open(src, flags)
+    except FileNotFoundError as exc:
+        raise InboxSourceMissing(*exc.args) from exc
     except OSError as exc:
         if exc.errno == errno.ELOOP:
             raise IntakeRejected("symlink rejected") from exc
@@ -734,7 +740,10 @@ def _open_regular_checked(src: Path) -> int:
     reason = _reject_reason(before)
     if reason is not None:
         raise IntakeRejected(reason)
-    fd = os.open(src, os.O_RDONLY | _BINARY)
+    try:
+        fd = os.open(src, os.O_RDONLY | _BINARY)
+    except FileNotFoundError as exc:
+        raise InboxSourceMissing(*exc.args) from exc
     info = os.fstat(fd)
     reason = _reject_reason(info)
     if reason is None and not os.path.samestat(before, info):
@@ -748,6 +757,8 @@ def _open_regular_checked(src: Path) -> int:
 def _lstat_or_raise(src: Path) -> os.stat_result:
     try:
         return src.lstat()
+    except FileNotFoundError as exc:
+        raise InboxSourceMissing(*exc.args) from exc
     except OSError as exc:
         raise IntakeRejected("not a regular file") from exc
 
@@ -847,6 +858,10 @@ def _reject_entry(
     home: GatePaths, src: Path, reason: str, policy: ScanPolicy = ScanPolicy.default
 ) -> ScanResult:
     """Move the inbox entry aside. Never readlink and never open the target."""
+    try:
+        src.lstat()
+    except FileNotFoundError as exc:
+        raise InboxSourceMissing(*exc.args) from exc
     home.ensure()
     rejected = home.quarantine / "_rejected"
     rejected.mkdir(parents=True, exist_ok=True)

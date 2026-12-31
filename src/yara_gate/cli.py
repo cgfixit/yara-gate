@@ -788,7 +788,7 @@ def _scan_path(
     *,
     use_releases: bool = False,
 ) -> int:
-    from yara_gate.quarantine import process_inbox_file, scan_in_place
+    from yara_gate.quarantine import InboxSourceMissing, process_inbox_file, scan_in_place
 
     home.ensure()
     try:
@@ -807,14 +807,19 @@ def _scan_path(
         if failed:
             result = _refuse_path(home, item, "directory not readable", policy)
         elif _is_under(item, home.inbox):
-            result = process_inbox_file(
-                home,
-                item,
-                rules_dir=rules,
-                timeout_s=timeout_s,
-                policy=policy,
-                use_releases=use_releases,
-            )
+            try:
+                result = process_inbox_file(
+                    home,
+                    item,
+                    rules_dir=rules,
+                    timeout_s=timeout_s,
+                    policy=policy,
+                    use_releases=use_releases,
+                )
+            except InboxSourceMissing:
+                typer.echo("incomplete: missing path", err=True)
+                worst = 2
+                continue
         elif (item.is_symlink() or item.is_junction()) and (not follow_symlinks or item.is_dir()):
             result = _refuse_path(home, item, "symlink not followed", policy)
         else:

@@ -119,7 +119,7 @@ The caller knows which kind of content it is reading; the scanner does not guess
 | `clean/<sha256>/` | Clean, advisory under the default policy, notes only under `agent-document`, or a reviewed release |
 | `blocked/<sha256>/` | A block finding, any advisory or note under `agent-ingest` or `agent-strict`, an advisory under `agent-document`, or a reader coverage gap under `agent-strict` |
 | `reports/<sha256>.{sarif,json}` | Latest report pair for the digest, written before the file moves |
-| `reports/events/<scan-id>.json` | One versioned record per saved scan, including repeat scans of the same bytes |
+| `reports/events/<scan-id>.json` | One versioned record per saved scan, including repeat scans of the same bytes. An inbox entry already consumed by another submitter adds no rejection event. |
 
 ```mermaid
 flowchart LR

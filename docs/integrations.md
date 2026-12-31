@@ -55,7 +55,10 @@ The default human-readable output is unchanged when `--json` is absent.
 A caller may close stderr. Scanned files still produce reports and the same exit codes.
 
 Diagnostics for failures before a file can be scanned go to stderr and return
-exit 2. A missing path therefore produces no JSON record, nor does an empty path
+exit 2. An inbox entry consumed by another submitter before intake is also a
+missing path. It creates no rejection event, and the remaining files and targets
+are still scanned. Storage failures remain errors that stop the command.
+A missing path therefore produces no JSON record, nor does an empty path
 argument (`incomplete: empty path`), which is not taken for the working directory, so an
 unset shell variable scans nothing. An empty directory also produces no records, but exits 0. A directory scan emits multiple records
 and returns the highest exit code; earlier completed records do not establish
