@@ -490,7 +490,14 @@ paragraph is a separate piece; folded spelling reaches the same existing rules
 as `pdf-annotation+text-folded`. Encoded text alone is no finding.
 
 The reader skips comments, literal-string contents, and stream bodies while
-looking for annotation dictionaries. It proves a stream boundary only when a
+looking for annotation dictionaries. Nested parentheses and escaped delimiters
+stay inside a literal string. If its closing parenthesis is missing, the scanner
+cannot locate later dictionaries reliably. It returns incomplete with
+`pdf annotation unterminated literal`, even outside an annotation.
+An unmatched parenthesis in an already inspected ZIP immediately after
+`%%EOF` is outside this check when no further PDF object, dictionary or
+cross-reference marker follows the PDF end.
+It proves a stream boundary only when a
 direct or indirect `/Length` lands on `endstream` and that keyword is the first
 `endstream` in the counted span. The body is then skipped, so a comment,
 literal, hex string, or object header inside it is not an annotation. An object

@@ -6864,10 +6864,16 @@ def _pdf_tokens(
     return tokens
 
 
-def _pdf_string_end(data: bytes, position: int, stop: int) -> int:
+def _pdf_string_end(
+    data: bytes, position: int, stop: int, check: Callable[[], None] | None = None
+) -> int:
     """The index after the ``)`` closing a literal string, or -1 when none comes before ``stop``."""
     depth = 1
+    next_check = position
     while position < stop:
+        if check is not None and position >= next_check:
+            check()
+            next_check = position + 4096
         char = data[position]
         if char == 0x5C:
             position += 2
