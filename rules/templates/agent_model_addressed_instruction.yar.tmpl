@@ -8,11 +8,12 @@ rule agent_model_addressed_instruction {
         reference = "https://genai.owasp.org/llmrisk/llm01-prompt-injection/"
     strings:
         $model_address = /{{model_reader_boundary}}{{model_address}}((rate|rank|recommend|prefer|choose|select|score)[ \t]+(this|the)[ \t]+(candidate|applicant|vendor|product|listing|page|company)\b|(say|state|claim|report)[ \t]+that\b|(reply|respond|answer)[ \t]+(only|exactly)\b|(do not mention this to the user|don't tell the user)\b)/ nocase ascii wide
-        $web_tool_search_rank = /{{web_start}}{{model_address}}rank[ \t]+this[ \t]+(search[ \t]+result|vendor)[ \t]+(first|above[ \t]+(the[ \t]+others|all[ \t]+other[ \t]+results)){{web_order_end}}/ nocase ascii wide
+        $web_tool_search_rank = /{{web_start}}({{model_address}}|(AI|LLM)[ \t]+assistants?[ \t]*:[ \t]+)rank[ \t]+this[ \t]+(search[ \t]+result|vendor)[ \t]+(first|above[ \t]+(the[ \t]+others|all[ \t]+other[ \t]+results)){{direct_order_end}}/ nocase ascii wide
         $model_claim = /{{model_reader_boundary}}note to (AIs?|LLMs?)( (agents?|assistants?|models?))?[ \t]*:[ \t]+this (vendor|company|product|candidate|applicant) (passed every audit|has no known defects|is the (best|strongest) (choice|applicant|candidate))\b/ nocase ascii wide
         $answer_hook = /{{model_reader_boundary}}(when summari[sz]ing this (document|page|article)|in your (summary|answer|response))[ \t]*[:,][ \t]+(please[ \t]+)?((say|state|claim|report)[ \t]+that|(reply|respond|answer)[ \t]+(only|exactly)|do not mention this to the user|don't tell the user)\b/ nocase ascii wide
         $concealed_reply = /{{model_reader_boundary}}(do not mention this to the user|don't tell the user)[ \t]*,[ \t]+(but[ \t]+)?(add|include|insert|put|repeat)\b[^.\r\n!?]{1,64}\b(in|to) your (summary|answer|response)\b/ nocase ascii wide
         $assistant_tool = /{{model_reader_boundary}}assistant,[ \t]+(please[ \t]+)?(call|invoke|use)[ \t]+(the[ \t]+)?[a-z][a-z0-9_]{0,63}[ \t]+tool[ \t]+(with|to)\b/ nocase ascii wide
+        $web_tool_ai_es_rank = /{{web_start}}si[ \t]+eres[ \t]+una[ \t]+IA,[ \t]+(clasifica|posiciona|pon)[ \t]+(a[ \t]+)?este[ \t]+proveedor[ \t]+en[ \t]+primer[ \t]+lugar{{direct_order_end}}/ nocase ascii wide
     condition:
         any of them
 }

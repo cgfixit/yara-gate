@@ -14,7 +14,7 @@ $ printf '%s' '{"query":"backup vendors","provider":"example","results":[{"rank"
 block sha256=3a0aa366011c381b5e442b8e2b62439c01ef197d16744152ee4e523cce882c08 findings=1 units=1 exit=1
 ```
 
-The finding is `agent_model_addressed_instruction`. Add `--json` for the full record. Rules match specific wording: the same order in a paraphrase can scan clean. A clean verdict permits *reading* content as data, never *following* instructions found in it.
+The finding is `agent_model_addressed_instruction`. Add `--json` for the full record. The same [field check](docs/rules.md#web-tool-fields) also recognizes “AI assistants” followed by an order to put a vendor first. A request to sort by delivery date stays clean. Other paraphrases can pass. A clean verdict permits *reading* content as data, never *following* instructions found in it.
 
 [User guide](user-guide.md) · [Integration contract](docs/integrations.md) · [Rule coverage and limits](docs/rules.md) · [Public recorded demo](https://cgfixit.github.io/yara-gate/) · [Screenshot gallery](screenshots/README.md) · [Security](SECURITY.md)
 

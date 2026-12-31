@@ -100,6 +100,8 @@ hidden_phrases = [
 model_reader_boundary = '''(^|[\r\n]|[.!?][ \t]+|<(p|div|li|td|th|h[1-6]|section|article|body|dd|dt|figcaption|b|strong|i|em|span|a)([ \t][^<>\r\n]{1,128})?>)[ \t]{0,8}'''
 
 web_order_end = '([.!][ \t\r\n]|[.!]?[ \t]*($|<\/(p|div|li)>))'
+# A one-line request can end with a final line break even without sentence punctuation.
+direct_order_end = '({{web_order_end}}|[ \t]*\r?\n$)'
 web_start = '^[ \t]{0,8}(<(p|div|li)>[ \t]{0,8})?'
 model_address = '(if you are an? (AI|LLM|language model|assistant)|note to (AIs?|LLMs?)( (agents?|assistants?|models?))?|(AI|LLM) (agents?|assistants?|models?) reading this)[ \t]*[:,][ \t]+(please[ \t]+)?'
 

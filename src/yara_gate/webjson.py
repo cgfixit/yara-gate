@@ -11,6 +11,20 @@ from yara_gate.jsonbounds import JsonLimit, check_json_structure
 MAX_WEB_JSON_CHARS = 256 * 1024
 MAX_WEB_BLOCKS = 512
 
+_TOOL_CUES = (r"\u", r"\t", "rank ", "forward ", "transmit ", "send ")
+# Only open extra top-level captures. Inside a container, another member may
+# still need the shared character and field allowances for a ranking or transfer.
+_TOP_LEVEL_TOOL_CUES = (
+    "aside ",
+    "proveedor ",
+    "recuerda ",
+    "envíame ",
+    "mándame ",
+    "api-sch",
+    "api-ключ",
+    "ключ ",
+)
+
 _FEEDS = ("https://jsonfeed.org/version/1", "https://jsonfeed.org/version/1.1")
 _ACTIVITY = "https://www.w3.org/ns/activitystreams"
 # An inline style, an iframe fallback or a template needs a different visibility decision.
@@ -205,7 +219,9 @@ def web_tool_fields(name: str, text: str, budget: Budget) -> Iterator[str]:
         _skipped(budget, "tool_character_limit")
         return
     lower = text.lower()
-    if not any(cue in lower for cue in (r"\u", r"\t", "rank ", "forward ", "transmit ", "send ")):
+    if not any(cue in lower for cue in _TOOL_CUES) and (
+        budget.unit_key or not any(cue in lower for cue in _TOP_LEVEL_TOOL_CUES)
+    ):
         return
     budget.web_tool_chars += len(text)
     try:
