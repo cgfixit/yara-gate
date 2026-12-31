@@ -303,16 +303,15 @@ the host has, since each worker may use up to `memory_bytes`.
 ## Synced folders (Dropbox, OneDrive, iCloud Drive)
 
 A sync client's folder is never the gate's inbox. Inbox intake copies its input
-into `quarantine/<sha256>/<name>` and then removes the inbox entry (unless another
-file has replaced it during the copy); a sync client would
-treat that as a deletion and propagate it to every other device and shared-folder
-member. Both `watch` and an explicit inbox scan consume dotfiles and client
+into `quarantine/<sha256>/<name>` and removes the inbox entry if its identity, size
+and timestamps still match. A sync client would treat that as a deletion and
+propagate it to every other device and shared-folder member. Both `watch` and an explicit inbox scan consume dotfiles and client
 metadata (`.dropbox`, `.DS_Store`, `desktop.ini`). The watcher holds a dropped
-directory intact as incomplete; explicit `scan DIRECTORY` still recurses. The inbox settle logic
-also takes a file whose last write is a second old, so a writer that pauses longer
-than that is scanned truncated and the rest of its write is lost with the removed
-inbox entry. On Windows, intake has no `O_NOFOLLOW`: it refuses a symlink,
-junction, hardlink, or cloud-file placeholder from its `lstat` before opening, then
+directory intact as incomplete. Explicit `scan DIRECTORY` still recurses. The watcher
+waits for 1.5 seconds of inactivity on a fresh file. A longer pause can still put a
+partial copy in `clean/` and lose the rest of the write after removal. Close the file
+outside the inbox and publish it by rename. Windows lacks `O_NOFOLLOW`. Intake
+refuses a symlink, junction, hardlink, or cloud-file placeholder from its `lstat`, then
 requires the opened file to match that `lstat` (#102, exercised by
 `docs/verification/check_intake.py` on the `windows-latest` CI job). `watch` still
 needs macOS or Linux, and a real Dropbox or OneDrive placeholder has not been

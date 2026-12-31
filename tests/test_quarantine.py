@@ -468,6 +468,41 @@ def test_drain_of_settled_files_does_not_sleep_per_file(tmp_path: Path, rules_co
     assert elapsed < 4.0
 
 
+def test_watcher_waits_across_a_pause_and_restarts_on_growth(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rules_copy: Path
+) -> None:
+    home = _home(tmp_path)
+    target = home.inbox / "letter.txt"
+    handler = _InboxHandler(home, rules_copy, 30)
+    first = b"The first half.\n"
+    last = b"The other half.\n"
+    start = time.time_ns()
+    now = start
+    monkeypatch.setattr(time, "time_ns", lambda: now)
+    with target.open("wb") as handle:
+        handle.write(first)
+        handle.flush()
+        os.utime(target, ns=(start, start))
+        for elapsed in (0, 500_000_000, 1_000_000_000, 1_200_000_000):
+            now = start + elapsed
+            _drain(handler, home, wait=False)
+            assert target.is_file()
+            assert not any(home.clean.iterdir())
+        handle.write(last)
+    updated = now
+    os.utime(target, ns=(updated, updated))
+    for elapsed in (300_000_000, 800_000_000, 1_300_000_000):
+        now = updated + elapsed
+        _drain(handler, home, wait=False)
+        assert target.is_file()
+    now = updated + 1_800_000_000
+    _drain(handler, home, wait=False)
+    digest = hashlib.sha256(first + last).hexdigest()
+    assert (home.clean / digest / target.name).read_bytes() == first + last
+    assert not target.exists()
+    assert handler._pending == {}
+
+
 def test_watch_pass_waits_for_a_file_still_being_written(tmp_path: Path, rules_copy: Path) -> None:
     home = GatePaths(tmp_path / "gate")
     home.ensure()
@@ -492,8 +527,7 @@ def test_watch_pass_waits_for_a_file_still_being_written(tmp_path: Path, rules_c
         time.sleep(0.1)
     thread.join()
     assert not scanned_early
-    # The file settles once two looks 0.5 s apart agree or its mtime is 1 s old. Poll until the
-    # clean slot appears so a slow runner cannot race the settle window this test exercises.
+    # Poll through the quiet period so a slow runner cannot race the last write.
     digest = hashlib.sha256(b"".join(chunks)).hexdigest()
     deadline = time.monotonic() + 5.0
     while not (home.clean / digest).is_dir() and time.monotonic() < deadline:
@@ -582,3 +616,129 @@ def test_explicit_retry_uses_the_requested_policy(
     assert (home.blocked / result.sha256 / source.name).is_file()
     assert not (home.clean / result.sha256).exists()
     assert len(list((home.reports / "events").glob("*.json"))) == 1
+
+
+@pytest.mark.parametrize("phase", ["copy", "unlink", "scan"])
+def test_changed_source_is_retained_without_admitting_snapshot(
+    tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch, phase: str
+) -> None:
+    home = _home(tmp_path)
+    source = home.inbox / "growing.txt"
+    original = clean_text()
+    addition = b"The final section of the document.\n"
+    source.write_bytes(original)
+    copy = quarantine._copy_fd
+    unlink = quarantine._unlink_entry
+    scan = quarantine.scan_file
+
+    def append() -> None:
+        with source.open("ab") as writer:
+            writer.write(addition)
+
+    def copy_then_append(fd: int, dest: Path) -> None:
+        copy(fd, dest)
+        append()
+
+    def append_then_unlink(src: Path, info: os.stat_result) -> None:
+        append()
+        unlink(src, info)
+
+    def scan_then_append(*args: object, **kwargs: object) -> object:
+        result = scan(*args, **kwargs)
+        append()
+        return result
+
+    with monkeypatch.context() as patch:
+        if phase == "copy":
+            patch.setattr(quarantine, "_copy_fd", copy_then_append)
+        elif phase == "unlink":
+            patch.setattr(quarantine, "_unlink_entry", append_then_unlink)
+        else:
+            patch.setattr(quarantine, "_unlink_entry", lambda *_: None)
+            patch.setattr(quarantine, "scan_file", scan_then_append)
+        result = process_inbox_file(home, source, rules_dir=rules_copy)
+    assert result.verdict is Verdict.incomplete
+    assert result.incomplete_reason == "entry changed during intake"
+    assert source.read_bytes() == original + addition
+    assert not list(home.clean.iterdir())
+    assert not list(home.blocked.iterdir())
+    assert not list(home.quarantine.glob(".staged-*"))
+    assert not (home.quarantine / "_rejected").exists()
+    again = process_inbox_file(home, source, rules_dir=rules_copy)
+    assert again.verdict is Verdict.clean
+    assert again.sha256 == hashlib.sha256(original + addition).hexdigest()
+    assert (home.clean / again.sha256 / source.name).read_bytes() == original + addition
+    assert not source.exists()
+
+
+def test_changed_resubmission_preserves_previous_copy_and_report(
+    tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = _home(tmp_path)
+    source = home.inbox / "notes.txt"
+    source.write_bytes(clean_text())
+    previous = process_inbox_file(home, source, rules_dir=rules_copy)
+    report = home.reports / f"{previous.sha256}.json"
+    report_bytes = report.read_bytes()
+    source.write_bytes(clean_text())
+    copy = quarantine._copy_fd
+
+    def copy_then_append(fd: int, dest: Path) -> None:
+        copy(fd, dest)
+        with source.open("ab") as writer:
+            writer.write(b"Final paragraph.\n")
+
+    monkeypatch.setattr(quarantine, "_copy_fd", copy_then_append)
+    result = process_inbox_file(home, source, rules_dir=rules_copy)
+    assert result.verdict is Verdict.incomplete
+    assert source.is_file()
+    assert (home.clean / previous.sha256 / source.name).read_bytes() == clean_text()
+    assert report.read_bytes() == report_bytes
+    assert not home.pending_intake.exists()
+
+
+def test_recovery_holds_snapshot_when_original_source_grew(
+    tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = _home(tmp_path)
+    source = home.inbox / "growing.txt"
+    source.write_bytes(clean_text())
+    with monkeypatch.context() as patch:
+        patch.setattr(quarantine, "_unlink_entry", lambda *_: None)
+        placed = quarantine.intake(home, source, rules_dir=rules_copy)
+    with source.open("ab") as writer:
+        writer.write(b"Final paragraph.\n")
+    with quarantine._gate_lock(home):
+        result = quarantine._finish_pending_intake(home)
+    assert result is not None and result.verdict is Verdict.incomplete
+    assert result.incomplete_reason == "entry changed during intake"
+    assert source.read_bytes() == clean_text() + b"Final paragraph.\n"
+    assert placed.is_file()
+    assert not list(home.clean.iterdir())
+    assert not home.pending_intake.exists()
+
+
+def test_recovery_holds_change_observed_at_unlink(
+    tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = _home(tmp_path)
+    source = home.inbox / "growing.txt"
+    source.write_bytes(clean_text())
+    with monkeypatch.context() as patch:
+        patch.setattr(quarantine, "_unlink_entry", lambda *_: None)
+        placed = quarantine.intake(home, source, rules_dir=rules_copy)
+    unlink = quarantine._unlink_entry
+
+    def append_then_unlink(src: Path, copied: os.stat_result) -> bool:
+        with src.open("ab") as writer:
+            writer.write(b"Final paragraph.\n")
+        return unlink(src, copied)
+
+    monkeypatch.setattr(quarantine, "_unlink_entry", append_then_unlink)
+    with quarantine._gate_lock(home):
+        result = quarantine._finish_pending_intake(home)
+    assert result is not None and result.verdict is Verdict.incomplete
+    assert result.incomplete_reason == "entry changed during intake"
+    assert source.read_bytes() == clean_text() + b"Final paragraph.\n"
+    assert placed.is_file()
+    assert not list(home.clean.iterdir())
