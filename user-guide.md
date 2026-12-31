@@ -44,7 +44,7 @@ The last line is `SELFTEST PASS` and the exit code is 0. That command uses a tem
 
 ## 2. Download the curated rules once
 
-Scanning works offline with the 89 shipped local rules before this optional step. The curated packs (YARA Forge core, signature-base, and Elastic protections-artifacts) add known-malware signatures. To add them, run this once:
+Scanning works offline with the 95 shipped local rules before this optional step. The curated packs (YARA Forge core, signature-base, and Elastic protections-artifacts) add known-malware signatures. To add them, run this once:
 
 ```bash
 uv run --no-sync yara-gate setup
@@ -325,7 +325,7 @@ intended policy. Apply the new result to the replacement bytes only.
 
 Run `yara-gate demo` for the local scan workbench backed by the real scanner.
 Without a checkout, the [public recorded demo](https://cgfixit.github.io/yara-gate/)
-replays saved results for 179 inert examples. Alongside 87 attack and benign-control
+replays saved results for 191 inert examples. Alongside 93 attack and benign-control
 pairs are four incomplete scans and one mail coverage example. Choose **Search snippet** to compare
 a request for first place with an ordinary comparison of support hours. In **Answer change**,
 both pages display `BLUE-17`. Only one hidden template tells the assistant to conceal
@@ -348,7 +348,7 @@ Open the printed `http://127.0.0.1:8765/` URL. Stop the server with Control-C. T
    the paste limit is 64 KiB. Pastes use the name `paste.txt`. Use the CLI/library
    with the original type/name for files, model inputs, and larger content.
    The list holds the catalog the public demo records, grouped by intake channel:
-   87 attacks paired with benign twins. For the [web tool examples](docs/rules.md#web-tool-fields),
+   93 attacks paired with benign twins. For the [web tool examples](docs/rules.md#web-tool-fields),
    select a built-in sample to keep the capture's filename. The other pairs include RSS, PDF form
    tooltips and dropdown labels, and UTF-32 text. Choose **Mail coverage**, select
    `agent-strict` and scan the sample. The mail reader reports one unsupported part
