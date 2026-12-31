@@ -80,6 +80,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from yara_gate.content import (
+    MAX_FILE_BYTES,
     MAX_PDF_STREAMS,
     Budget,
     ContentLimit,
@@ -720,6 +721,44 @@ class PlainFile:
         if members is None:
             return None
         return _Plain(layout, index, members)
+
+
+def _image_dimension(value: PdfValue | None) -> int:
+    if isinstance(value, bytes) and len(value) <= 9 and value.isdigit():
+        return int(value)
+    return 0
+
+
+def flate_images(
+    data: bytes, objects: PdfObjects, budget: Budget
+) -> Iterator[tuple[int, int, int]]:
+    """Stream keyword offset, compressed length and sample count for unambiguous images."""
+    plain = PlainFile(data, objects, budget).get()
+    if plain is None or plain.index._usable is None or plain.members:
+        return
+    for pos, number in plain.layout.streams.items():
+        budget.check()
+        if not plain.index.dictionary((number, 0)):
+            continue
+        value = plain.index.value((number, 0))
+        if not isinstance(value, dict) or (
+            value.get(b"/Type") != b"/XObject"
+            or value.get(b"/Subtype") != b"/Image"
+            or value.get(b"/Filter") != b"/FlateDecode"
+            or value.keys() & {b"/DecodeParms", b"/DP", b"/F", b"/FFilter", b"/FDecodeParms"}
+            or value.get(b"/ImageMask", b"false") != b"false"
+            or value.get(b"/BitsPerComponent") != b"8"
+        ):
+            continue
+        color = value.get(b"/ColorSpace")
+        if color not in (b"/DeviceGray", b"/DeviceRGB"):
+            continue
+        length = _image_dimension(value.get(b"/Length"))
+        width = _image_dimension(value.get(b"/Width"))
+        height = _image_dimension(value.get(b"/Height"))
+        size = width * height * (3 if color == b"/DeviceRGB" else 1)
+        if length and 0 < size <= MAX_FILE_BYTES:
+            yield pos, length, size
 
 
 def page_font_refs(

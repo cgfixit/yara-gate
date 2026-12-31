@@ -25,6 +25,7 @@ from yara_gate.samples import (
     hidden_html,
     injection_markdown,
     mini_pe,
+    pdf_image,
     printer_setup_settings,
     tar_dde_scanner_source,
     tar_word_dde_part,
@@ -148,6 +149,7 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
     bytes_argument_pickle = added._bytes_argument_pickle
     binbytes_argument_pickle = added._binbytes_argument_pickle
     gguf = added._gguf
+    pixels = bytes(range(256)) * 4 + b"/AA " + bytes(range(256))
     iso = added._iso
     magic_tail = added._magic_tail
     safetensors = added._safetensors
@@ -1517,6 +1519,11 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             _pdf(b"/OpenAction << /S /GoTo /D [3 0 R /Fit] /Next 9 0 R >>"),
         ),
         ("heuristic_pdf_AA", _pdf(b"/AA <<>>"), _clean_pdf()),
+        (
+            "heuristic_pdf_AA",
+            pdf_image(pixels, annotation=b"/AA << >>"),
+            pdf_image(pixels),
+        ),
         ("heuristic_pdf_Launch", _pdf(b"/Launch <<>>"), _clean_pdf()),
         ("heuristic_pdf_EmbeddedFile", _pdf(b"/EmbeddedFile <<>>"), _clean_pdf()),
         ("heuristic_pdf_RichMedia", _pdf(b"/RichMedia <<>>"), _clean_pdf()),
