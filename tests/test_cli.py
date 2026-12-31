@@ -63,6 +63,49 @@ def test_cli_scan_of_inbox_symlink_exits_2(tmp_path: Path) -> None:
     assert not any((home / "clean").glob("*"))
 
 
+@pytest.mark.parametrize("nested", [False, True])
+def test_case_alias_uses_inbox_intake(tmp_path: Path, rules_copy: Path, nested: bool) -> None:
+    home = tmp_path / "gate"
+    inbox = home / "inbox"
+    inbox.mkdir(parents=True)
+    alias = home / "INBOX"
+    if not alias.exists():
+        alias.mkdir()
+    same = alias.samefile(inbox)
+    parent = alias / "nested" if nested else alias
+    parent.mkdir(exist_ok=True)
+    path = parent / "notes.txt"
+    path.write_text("Tuesday meeting notes.")
+    proc = _run(home, "scan", str(path), "--rules", str(rules_copy))
+    assert proc.returncode == 0, proc.stderr
+    copies = list((home / "clean").glob("*/notes.txt"))
+    assert path.exists() is not same
+    assert len(copies) == int(same)
+    if same:
+        assert copies[0].read_text() == "Tuesday meeting notes."
+
+
+@pytest.mark.skipif(os.name == "nt", reason="requires symlink creation")
+def test_inbox_alias_never_follows_final_link(tmp_path: Path, rules_copy: Path) -> None:
+    home = tmp_path / "gate"
+    inbox = home / "inbox"
+    inbox.mkdir(parents=True)
+    alias = home / "Inbox"
+    if not alias.exists():
+        alias.symlink_to(inbox, target_is_directory=True)
+    target = tmp_path / "outside.txt"
+    target.write_text("Ordinary notes.")
+    link = alias / "link.txt"
+    link.symlink_to(target)
+    proc = _run(home, "scan", str(link), "--follow-symlinks", "--rules", str(rules_copy))
+    assert proc.returncode == 2
+    assert "symlink rejected" in proc.stdout
+    assert target.read_text() == "Ordinary notes."
+    assert not link.is_symlink()
+    assert [entry.is_symlink() for entry in (home / "quarantine/_rejected").iterdir()] == [True]
+    assert not list((home / "clean").iterdir())
+
+
 def test_dir_scan_does_not_follow_symlinks(tmp_path: Path) -> None:
     home = tmp_path / "gate"
     home.mkdir()
@@ -269,6 +312,37 @@ def test_package_exports_resolve_lazily() -> None:
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "ok"
+
+
+def test_missing_parent_does_not_stop_the_directory_scan(
+    tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typer.testing import CliRunner
+
+    from yara_gate import cli, quarantine
+
+    home = quarantine.GatePaths(tmp_path / "gate")
+    home.ensure()
+    folder = home.inbox / "nested"
+    folder.mkdir()
+    missing = folder / "gone.txt"
+    missing.write_text("First note.")
+    later = home.inbox / "later.txt"
+    later.write_text("Second note.")
+
+    def listing(path: Path) -> tuple[list[Path], list[Path]]:
+        missing.unlink()
+        folder.rmdir()
+        return [missing, later], []
+
+    monkeypatch.setattr(cli, "_list_files", listing)
+    result = CliRunner().invoke(
+        cli.app, ["scan", str(home.inbox), "--home", str(home.root), "--rules", str(rules_copy)]
+    )
+    assert result.exit_code == 2
+    assert "incomplete: missing path" in result.stderr
+    assert not later.exists()
+    assert [p.read_text() for p in home.clean.glob("*/later.txt")] == ["Second note."]
 
 
 def test_missing_inbox_entry_continues_directory_and_later_targets(

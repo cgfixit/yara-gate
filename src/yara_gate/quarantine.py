@@ -104,6 +104,17 @@ class GatePaths:
             os.chmod(folder, stat.S_IRWXU)
 
 
+def inbox_relative(path: Path, inbox: Path) -> Path | None:
+    """Find the inbox ancestor by directory identity, without resolving the final entry."""
+    parent = path.parent.resolve(strict=True)
+    root = inbox.resolve(strict=True)
+    identity = root.stat()
+    for ancestor in (parent, *parent.parents):
+        if os.path.samestat(ancestor.stat(), identity):
+            return parent.relative_to(ancestor) / path.name
+    return None
+
+
 def default_home() -> GatePaths:
     return GatePaths(Path.home() / "YaraGate")
 
@@ -141,7 +152,12 @@ def intake(
     earlier copy under any name comes back through quarantine and is replaced.
     """
     home.ensure()
-    source = (src.parent.resolve() / src.name).relative_to(home.inbox.resolve())
+    try:
+        source = inbox_relative(src, home.inbox)
+    except FileNotFoundError as exc:
+        raise InboxSourceMissing(*exc.args) from exc
+    if source is None:
+        raise ValueError("submission is outside the inbox")
     fd = _open_regular(src)
     consumed = False
     try:
@@ -182,8 +198,14 @@ def intake(
             os.replace(staged, dest)
         finally:
             staged.unlink(missing_ok=True)
+        placed_info = dest.lstat()
         for item in slot.iterdir():
-            if item.name != dest.name and not item.is_dir():
+            if item.name == dest.name:
+                continue
+            if os.path.samestat(item.lstat(), placed_info):
+                # A replacement can preserve the old spelling on a case-insensitive volume.
+                item.rename(dest)
+            elif not item.is_dir():
                 item.unlink()
         scan_rules = (rules_dir or default_rules_dir()).absolute()
         atomic_write_text(
@@ -291,12 +313,13 @@ def _finish_pending_intake(
     ):
         raise ValueError("invalid pending intake")
     source_path = home.inbox.resolve() / source
-    if (
-        retry_source is not None
-        and retry_source.parent.resolve() / retry_source.name == source_path
-    ):
+    if retry_source is not None:
         try:
-            if _source_stamp(source_path.lstat()) == source_stamp:
+            if (
+                _source_stamp(source_path.lstat()) == source_stamp
+                and _source_stamp(retry_source.lstat()) == source_stamp
+                and source_path.parent.samefile(retry_source.parent)
+            ):
                 # Intake will replace the pending record using the settings of this submission.
                 return None
         except FileNotFoundError:

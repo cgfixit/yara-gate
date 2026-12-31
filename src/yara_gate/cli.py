@@ -774,7 +774,12 @@ def _scan_path(
     *,
     use_releases: bool = False,
 ) -> int:
-    from yara_gate.quarantine import InboxSourceMissing, process_inbox_file, scan_in_place
+    from yara_gate.quarantine import (
+        InboxSourceMissing,
+        inbox_relative,
+        process_inbox_file,
+        scan_in_place,
+    )
 
     home.ensure()
     try:
@@ -790,9 +795,16 @@ def _scan_path(
     worst = 0
     pending = [(item, False) for item in files] + [(item, True) for item in unreadable]
     for item, failed in pending:
+        try:
+            inside = not failed and inbox_relative(item, home.inbox) is not None
+        except OSError as exc:
+            reason = "missing path" if isinstance(exc, FileNotFoundError) else type(exc).__name__
+            typer.echo(f"incomplete: {reason}", err=True)
+            worst = 2
+            continue
         if failed:
             result = _refuse_path(home, item, "directory not readable", policy)
-        elif _is_under(item, home.inbox):
+        elif inside:
             try:
                 result = process_inbox_file(
                     home,
@@ -896,15 +908,6 @@ def _refuse_path(
     )
     write_reports(home.reports, result)
     return result
-
-
-def _is_under(path: Path, root: Path) -> bool:
-    """True when path is inside root. The final component is never resolved."""
-    try:
-        (path.parent.resolve() / path.name).relative_to(root.resolve())
-    except (OSError, ValueError):
-        return False
-    return True
 
 
 # The installed script name is `watch`. Typer uses the function name, so alias it.

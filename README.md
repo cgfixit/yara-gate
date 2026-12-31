@@ -110,6 +110,8 @@ The caller knows which kind of content it is reading; the scanner does not guess
 
 ## Drop folder
 
+Inbox membership follows the directory the filesystem identifies. On a case-insensitive volume, `INBOX` and `inbox` can name the same drop folder. The gate still rejects links inside it.
+
 `yara-gate watch` (macOS and Linux) and `yara-gate scan` on an inbox path take files through `~/YaraGate/`, or the directory given by `--home`. Folders are created with mode `0700`. Windows ignores those mode bits, so keep the gate home inside your user profile there.
 
 | Directory | Role |

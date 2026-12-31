@@ -82,6 +82,13 @@ Leave that process running. Copy or save untrusted files into:
 ~/YaraGate/inbox/
 ```
 
+An explicit scan identifies the inbox by its directory, including alternate
+capitalizations that the filesystem resolves to the same place. A distinct
+directory stays outside the gate. Even with `--follow-symlinks`, intake rejects
+an inbox link without opening its target.
+When a retry names the same retained entry with different capitalization, the
+gate uses the retry's policy and keeps the submitted name in the report.
+
 Watch also scans files that were already in the inbox when it started, including
 dotfiles. Dropped directories are held intact as incomplete in
 `quarantine/_rejected/`; use an explicit `scan DIRECTORY` to scan recursively.
