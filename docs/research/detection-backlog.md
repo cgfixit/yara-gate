@@ -427,6 +427,12 @@ was decoded: 300,004 values against a budget of 100,000 on `bed66d4`, complete a
 Since November 22 the budget is read again on the text the comment pass produces
 ([record](../verification/2026-11-22-jsonc-structure-budget.md)).
 
+Model-header checks now accept a complete 128,256-entry GGUF vocabulary while retaining
+`heuristic_gguf_header` on truncated arrays and excessive nesting. Fixed-size arrays are
+checked by byte width and variable-sized records observe the scanner deadline. Focused
+synthetic checks also retain the safetensors header finding on decoding errors and give
+undecodable MCP JSON an explicit incomplete reason. Ordinary JSON semantics are unchanged.
+
 ### Code-relay refusal timing
 
 Issue [#269](https://github.com/cgfixit/yara-gate/issues/269) replaces the

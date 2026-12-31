@@ -799,3 +799,107 @@ def test_each_new_filter_reference_looks_at_the_deadline() -> None:
 
     pdf_streams(data, Counting(time.monotonic() + 30))
     assert looks >= count
+
+
+def _gguf_array(element: int, count: int, values: bytes) -> bytes:
+    import struct
+
+    key = b"tokenizer.ggml.tokens"
+    return (
+        b"GGUF"
+        + struct.pack("<IQQQ", 3, 0, 1, len(key))
+        + key
+        + struct.pack("<IIQ", 9, element, count)
+        + values
+    )
+
+
+@pytest.mark.parametrize("element,width", [(0, 1), (2, 2), (4, 4), (10, 8)])
+def test_gguf_large_fixed_arrays_use_byte_width(element: int, width: int) -> None:
+    from yara_gate.heuristics import model_header_findings
+
+    data = _gguf_array(element, 128_256, b"\0" * (128_256 * width))
+    checks = 0
+
+    def check() -> None:
+        nonlocal checks
+        checks += 1
+
+    assert model_header_findings(Path("model.gguf"), data, check) == []
+    assert checks <= 4
+    assert [f.rule_id for f in model_header_findings(Path("model.gguf"), data[:-1])] == [
+        "heuristic_gguf_header"
+    ]
+
+
+def test_gguf_large_string_array_and_depth() -> None:
+    import struct
+
+    from yara_gate.heuristics import model_header_findings
+
+    data = _gguf_array(8, 128_256, (struct.pack("<Q", 1) + b"x") * 128_256)
+    assert model_header_findings(Path("model.gguf"), data) == []
+    assert [f.rule_id for f in model_header_findings(Path("model.gguf"), data[:-1])] == [
+        "heuristic_gguf_header"
+    ]
+    nested = _gguf_array(9, 1, struct.pack("<IQ", 9, 1) * 70 + struct.pack("<IQ", 0, 0))
+    assert [f.rule_id for f in model_header_findings(Path("model.gguf"), nested)] == [
+        "heuristic_gguf_header"
+    ]
+
+
+def test_gguf_variable_array_observes_scanner_deadline() -> None:
+    import struct
+
+    from yara_gate.heuristics import model_header_findings
+
+    checks = 0
+
+    def check() -> None:
+        nonlocal checks
+        checks += 1
+        if checks == 12:
+            raise ContentLimit("timeout")
+
+    data = _gguf_array(8, 100, (struct.pack("<Q", 1) + b"x") * 100)
+    with pytest.raises(ContentLimit, match="timeout"):
+        model_header_findings(Path("model.gguf"), data, check)
+    assert checks == 12
+
+
+@pytest.mark.parametrize(
+    "header",
+    [b'{"description":"\xff"}', b'{"description":' + b"3" * 5000 + b"}", b"[" * 1100 + b"]" * 1100],
+)
+def test_safetensors_decode_failures_keep_header_finding(header: bytes) -> None:
+    from yara_gate.heuristics import model_header_findings
+
+    data = len(header).to_bytes(8, "little") + header
+    assert [f.rule_id for f in model_header_findings(Path("model.safetensors"), data)] == [
+        "heuristic_safetensors_header"
+    ]
+
+
+@pytest.mark.parametrize(
+    "body", [b'{"description":"\xff"}', b'{"description":' + b"3" * 5000 + b"}"]
+)
+def test_mcp_decode_failure_is_explicit(body: bytes) -> None:
+    from yara_gate.heuristics import mcp_tool_findings
+
+    assert mcp_tool_findings(Path("mcp.json"), body) == ([], "mcp json cannot be decoded")
+
+
+def test_ordinary_json_keeps_decoder_semantics() -> None:
+    from yara_gate.heuristics import mcp_tool_findings, model_header_findings
+
+    for body in (
+        b'{"description":"ordinary notes"}',
+        b'{"description":}',
+        b'{"count":' + b"3" * 5000 + b"}",
+    ):
+        assert mcp_tool_findings(Path("ordinary.json"), body) == ([], None)
+    header = b'{"__metadata__":{"description":"ordinary notes"}}'
+    assert (
+        model_header_findings(Path("model.safetensors"), len(header).to_bytes(8, "little") + header)
+        == []
+    )

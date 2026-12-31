@@ -12,6 +12,7 @@ import importlib.util
 import io
 import pickle
 import shutil
+import struct
 import tempfile
 import zipfile
 from pathlib import Path
@@ -158,6 +159,13 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
     bytes_argument_pickle = added._bytes_argument_pickle
     binbytes_argument_pickle = added._binbytes_argument_pickle
     gguf = added._gguf
+    vocabulary = (
+        b"GGUF"
+        + struct.pack("<IQQQ", 3, 0, 1, 1)
+        + b"a"
+        + struct.pack("<IIQ", 9, 0, 128_256)
+        + bytes(128_256)
+    )
     iso = added._iso
     magic_tail = added._magic_tail
     safetensors = added._safetensors
@@ -1298,6 +1306,7 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
         ),
         ("heuristic_safetensors_header", safetensors(False), safetensors(True)),
         ("heuristic_gguf_header", gguf(False), gguf(True)),
+        ("heuristic_gguf_header", vocabulary[:-1], vocabulary),
         ("heuristic_keras_unsafe_call", keras("unsafe"), keras("dense")),
         ("heuristic_keras_lambda", keras("lambda"), keras("dense")),
         (

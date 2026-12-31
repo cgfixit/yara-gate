@@ -411,7 +411,9 @@ This can hold a legitimate dense notebook or generated config. It is a coverage
 limit, not a malware finding; do not interpret missing derived findings as clean.
 A potentially relevant MCP input requiring comments/trailing-comma decoding beyond
 the existing 1 MiB JSONC cap is also incomplete (`mcp json exceeds comment limit`).
-Malformed inputs within the budget retain their existing treatment.
+Invalid encoding and overlong integers in a relevant MCP input return incomplete
+with `mcp json cannot be decoded`. Ordinary JSON syntax errors keep their
+existing treatment.
 
 This bounds tree amplification, not total process memory: input buffers, decoded
 strings, rules, and other readers still use memory. The file and expansion budgets
@@ -425,6 +427,14 @@ In addition to the format-specific checks below, `heuristic_embedded_pe`,
 `heuristic_embedded_elf`, and `heuristic_embedded_macho` block validated executable
 headers inside another file. They differ from document-member and nested-archive
 executable findings, which depend on container position.
+
+For GGUF, the 100,000 limit below applies to tensor and metadata-pair
+counts. A complete 128,256-token vocabulary can pass. The scanner checks
+fixed-width arrays by byte count and variable-length entries by record
+boundaries and the scan deadline. It allows 64 levels of arrays, counting
+the outermost array as level one. A truncated array or a 65th level triggers
+the GGUF header finding. A safetensors header with invalid encoding, an
+overlong integer or excessive JSON nesting retains its header finding.
 
 Legacy Office macro inspection reports `heuristic_office_autoexec` for an
 `olevba` auto-exec indicator, and `heuristic_office_shell`,
