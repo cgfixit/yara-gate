@@ -19,11 +19,13 @@ rule dev_git_config_exec {
         $diff = /(^|\n)[ \t]*\[[ \t]*diff[ \t]+"[^"\r\n]{1,64}"[ \t]*\][^\r\n]*(\r?\n([ \t]*[^ \t\[\r\n][^\r\n]*)?){0,400}\r?\n[ \t]*textconv[ \t]*=[^\r\n]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|DownloadString|nc|ncat)\b|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii wide
         // diff.external and diff.<driver>.command are checked by pairing section headers with
         // single-line key values in the condition so YARA-X never walks backward 400 lines from
-        // common words like "external=" or "command=". Stopping the pre-command gap at =, #, and ;
-        // prevents 240-byte forward rescans on repeated assignments and ignores inline comments;
-        // nc/ncat require a separator so tool paths such as /usr/local/bin/nc-diff stay clean.
+        // common words like "external=" or "command=". $diff_drv_hdr accepts quoted
+        // [diff "driver"] and the deprecated [diff.driver] form git still executes. Stopping the
+        // pre-command gap at =, #, and ; prevents 240-byte forward rescans on repeated assignments
+        // and ignores inline comments; nc/ncat require a separator so tool paths such as
+        // /usr/local/bin/nc-diff stay clean.
         $diff_hdr = /(^|\n)[ \t]*\[[ \t]*diff[ \t]*\]/ nocase ascii
-        $diff_drv_hdr = /(^|\n)[ \t]*\[[ \t]*diff[ \t]+"[^"\r\n]{1,64}"[ \t]*\]/ nocase ascii
+        $diff_drv_hdr = /(^|\n)[ \t]*\[[ \t]*diff([ \t]+"[^"\r\n]{1,64}"|\.[A-Za-z][A-Za-z0-9.-]{0,63})[ \t]*\]/ nocase ascii
         $section_hdr = /(^|\n)[ \t]*\[[ \t]*[A-Za-z][A-Za-z0-9.-]{0,63}([ \t]+"[^"\r\n]{0,64}")?[ \t]*\]/ ascii
         $diff_ext_inline = /(^|\n)[ \t]*\[[ \t]*diff[ \t]*\][ \t]+external[ \t]*=[ \t]*(\\[ \t]*\r?\n)?[^=\r\n#;]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|DownloadString)\b|([ \t"'|;&=])(nc|ncat)([ \t\r\n]|$)|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n#;]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii
         $diff_ext_val = /(^|\n)[ \t]*external[ \t]*=[ \t]*(\\[ \t]*\r?\n)?[^=\r\n#;]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|DownloadString)\b|([ \t"'|;&=])(nc|ncat)([ \t\r\n]|$)|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n#;]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii

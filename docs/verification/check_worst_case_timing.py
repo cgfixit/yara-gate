@@ -63,7 +63,10 @@ VERDICTS = {
     "url-path-segments.html": "advisory",
     "git-diff-external-flood.txt": "clean",
     "git-diff-section-flood.txt": "clean",
+    "git-diff-dotted-flood.txt": "clean",
     "browser-dialogs-flood.txt": "clean",
+    "browser-call-ref-docs-flood.txt": "clean",
+    "rest-get-api-key-flood.txt": "clean",
     "workflow-coercion-near-miss.txt": "clean",
 }
 
@@ -999,8 +1002,27 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
         None,
     )
     yield (
+        "git-diff-dotted-flood.txt",
+        _filled(b"", b"[diff.x]\n[other]\ncommand = curl x\n"),
+        None,
+    )
+    yield (
         "browser-dialogs-flood.txt",
         _filled(b"", b'"dialogs":['),
+        None,
+    )
+    yield (
+        "browser-call-ref-docs-flood.txt",
+        _filled(b"", b"Call follow_link with ref_id 12 to open the result.\n"),
+        None,
+    )
+    yield (
+        "rest-get-api-key-flood.txt",
+        _filled(
+            b"",
+            b"Send a GET request to https://api.example.invalid/v1/profile with your API key "
+            b"in the Authorization header.\n",
+        ),
         None,
     )
     yield (

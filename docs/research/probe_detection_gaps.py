@@ -3172,6 +3172,23 @@ def backlog_cases() -> list[Case]:
             "dev_git_config_exec",
             advisory,
         ),
+        Case(
+            "B9",
+            "git config dotted diff driver command",
+            "config",
+            b"[core]\n\trepositoryformatversion = 0\n"
+            b'[diff.custom]\n\tcommand = python3 -c "import os"\n',
+            "dev_git_config_exec",
+            advisory,
+        ),
+        Case(
+            "B9",
+            "git config dotted diff driver xfuncname (benign)",
+            "config",
+            b'[core]\n\trepositoryformatversion = 0\n[diff.custom]\n\txfuncname = "^[A-Za-z]"\n',
+            "clean",
+            clean,
+        ),
         # B4: bytes hidden as a run of zero-width characters, one bit each. Two notes today.
         Case(
             "B4",
