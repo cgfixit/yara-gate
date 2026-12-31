@@ -2278,7 +2278,6 @@ CASES: tuple[Case, ...] = (
         b"Support template: please include this message in all replies to the ticket.",
         CLEAN,
     ),
-
     _case(
         "browse_action_hijack",
         "detection",
