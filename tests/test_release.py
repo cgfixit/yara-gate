@@ -257,3 +257,58 @@ def test_release_cli_refuses_a_stored_report_nested_past_the_decoder(
     assert result.exit_code == 2
     assert "release refused: stored report is not readable" in result.output
     assert (slot / "setup.md").read_bytes() == GUIDE
+
+
+@pytest.mark.parametrize(
+    "evidence", ["valid", "missing", "corrupt", "other_key", "changed_rules", "changed_bytes"]
+)
+def test_release_held_copy_after_reviewing_an_outside_copy(
+    tmp_path: Path, rules_copy: Path, evidence: str
+) -> None:
+    from typer.testing import CliRunner
+
+    from yara_gate.cli import app
+
+    home = tmp_path / "gate"
+    source = home / "inbox" / "setup.md"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(GUIDE)
+    outside = tmp_path / "setup.md"
+    outside.write_bytes(GUIDE)
+    digest = hashlib.sha256(GUIDE).hexdigest()
+    flags = ["--home", str(home), "--rules", str(rules_copy)]
+    runner = CliRunner()
+    assert (
+        runner.invoke(app, ["scan", str(source), "--policy", "agent-document", *flags]).exit_code
+        == 1
+    )
+    command = ["release", digest, "--reason", "Reviewed exact bytes", "--non-interactive", *flags]
+    result = runner.invoke(app, [*command, "--path", str(outside)])
+    assert result.exit_code == 0, result.output
+    log = release_log(home)
+    blocked = home / "blocked" / digest / source.name
+    if evidence in {"missing", "other_key"}:
+        log.path.unlink()
+        log.head_path.unlink()
+        if evidence == "other_key":
+            log.append(KEY, reason="unrelated review", reviewer=REVIEWER)
+    elif evidence == "corrupt":
+        log.path.write_bytes(log.path.read_bytes() + b"partial")
+    elif evidence == "changed_rules":
+        rule = rules_copy / "local" / "agent_eicar.yar"
+        rule.write_text(rule.read_text() + "\n// changed\n")
+    elif evidence == "changed_bytes":
+        blocked.write_bytes(GUIDE + b"changed")
+    result = runner.invoke(app, command)
+    clean = home / "clean" / digest / source.name
+    if evidence == "valid":
+        assert result.exit_code == 0, result.output
+        assert clean.read_bytes() == GUIDE
+        assert not blocked.exists()
+        assert log.verify() == 2
+        report = json.loads((home / "reports" / f"{digest}.json").read_text())
+        assert report["policy_reason"] == DOCUMENT_RELEASE
+    else:
+        assert result.exit_code == 2, result.output
+        assert blocked.exists()
+        assert not clean.exists()
