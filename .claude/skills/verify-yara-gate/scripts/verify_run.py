@@ -130,7 +130,9 @@ def _post_demo(url: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
 
 
 def _wait_for_port(log: Path, pattern: re.Pattern[str], proc: subprocess.Popen[bytes]) -> int:
-    deadline = time.monotonic() + 30
+    # HTTPServer.server_bind calls socket.getfqdn. On a host whose reverse lookup of
+    # 127.0.0.1 takes tens of seconds, 30 s is shorter than a successful start.
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         found = pattern.search(log.read_text(encoding="utf-8", errors="replace"))
         if found:
@@ -138,7 +140,8 @@ def _wait_for_port(log: Path, pattern: re.Pattern[str], proc: subprocess.Popen[b
         if proc.poll() is not None:
             _fail(f"process exited {proc.returncode} before it printed its port; see {log}")
         time.sleep(0.1)
-    _fail(f"no port printed within 30 s; see {log}")
+    proc.terminate()
+    _fail(f"no port printed within 60 s; see {log}")
     raise AssertionError
 
 
@@ -207,12 +210,14 @@ def cmd_up(args: argparse.Namespace) -> None:
         log = evidence / "demo.log"
         argv = [str(_yara_gate()), "demo", "--port", "0", "--rules", str(rules)]
         proc = _start(argv, log)
-        port = _wait_for_port(log, _URL, proc)
         state["processes"]["demo"] = {
             "pid": proc.pid,
-            "url": f"http://127.0.0.1:{port}/",
+            "url": "",
             "tokens": ["demo", str(rules)],
         }
+        _save(state)
+        port = _wait_for_port(log, _URL, proc)
+        state["processes"]["demo"]["url"] = f"http://127.0.0.1:{port}/"
         _save(state)
     if args.pages:
         site = scratch / "pages"
@@ -230,12 +235,14 @@ def cmd_up(args: argparse.Namespace) -> None:
         log = evidence / "pages-server.log"
         argv = [sys.executable, "-u", "-m", "http.server", "0", "--bind", "127.0.0.1"]
         proc = _start([*argv, "--directory", str(site)], log)
-        port = _wait_for_port(log, _SERVING, proc)
         state["processes"]["pages"] = {
             "pid": proc.pid,
-            "url": f"http://127.0.0.1:{port}/yara-gate/",
+            "url": "",
             "tokens": ["http.server", str(site)],
         }
+        _save(state)
+        port = _wait_for_port(log, _SERVING, proc)
+        state["processes"]["pages"]["url"] = f"http://127.0.0.1:{port}/yara-gate/"
         _save(state)
     if args.watch:
         log = evidence / "watch.log"
