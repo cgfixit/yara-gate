@@ -403,16 +403,12 @@ def export(target: Path) -> int:
 
 def _vendor_installed(root: Path) -> bool:
     """True when ``root`` records a vendor inventory and every recorded file is present."""
-    from yara_gate.rules import installed_inventory
+    from yara_gate.rules import vendor_installed
 
     try:
-        installed = installed_inventory(root)
-        if not installed:
-            return False
-        # Python 3.12's is_file raises on a denied stat. A tree that cannot be read is not
-        # installed: the section never gates, so it must not turn the bundled result into 2.
-        return all((root / "vendor" / name).is_file() for name in installed)
+        return vendor_installed(root)
     except (OSError, ValueError):
+        # The optional installed comparison must not change the bundled result.
         return False
 
 

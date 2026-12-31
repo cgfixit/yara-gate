@@ -192,7 +192,7 @@ Reports never contain the matched bytes. Paths are shortened only at the user's 
 
 ## Rules and hunting
 
-- `setup`, `rules install --allow-network`, and `rules update --allow-network` are the only commands that use the network. Each checks SHA-256 pins and swaps the vendor tree only after the new rules compile; a failed or oversized download (over 20,000 rule files or 300 MiB expanded) keeps the previous tree.
+- `setup`, `rules install --allow-network`, and `rules update --allow-network` are the only commands that use the network. Setup checks the recorded inventory before downloading. Each checks SHA-256 pins and swaps the vendor tree only after the new rules compile; a failed or oversized download (over 20,000 rule files or 300 MiB expanded) keeps the previous tree.
 - Packaged rules load first, then your own in `<root>/local/`, then the vendor packs. A local rule that does not compile, or a recorded vendor file that is missing, makes the scan exit 2.
 - [Classic YARA 4.x rules](rules/README.md#rules-written-for-classic-yara) mostly load unchanged, and a rule without `verdict_on_match` blocks on a match. `include` is disabled, so the fingerprint covers every compiled source.
 - `yara-gate hunt --confirmed <sha256> --reason "…" --scope path/to/search` writes a candidate rule from a file already in `blocked/`. It must hit that file and none of the benign files, and blocks nothing until `yara-gate rules promote <id>`.

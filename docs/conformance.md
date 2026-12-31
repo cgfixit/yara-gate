@@ -65,7 +65,7 @@ unless [`vendor-overrides.json`](../rules/vendor-overrides.json) grades them, an
 a failed kit. No vendor expectation is shipped: the comparison is against the bundled
 expectations, and the summary carries the installed tree's `ruleset_sha256` so two runs can
 be told apart. A recorded vendor file that is missing or cannot be read skips the section
-(`"installed": null`).
+(`"installed": null`). An invalid or unreadable inventory also skips this optional comparison.
 
 ## Agreement mode
 
