@@ -195,15 +195,27 @@ class AuditLog:
             }
             line = (json.dumps(entry, sort_keys=True, ensure_ascii=True) + "\n").encode("ascii")
             flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_BINARY", 0)
-            fd = os.open(self.path, flags, 0o600)
-            try:
-                if os.write(fd, line) != len(line):
-                    raise AuditLogError("audit append was incomplete")
-                os.fsync(fd)
-            finally:
-                os.close(fd)
+            existed = self.path.exists()
+            published = False
             head = hashlib.sha256(line).hexdigest()
-            _replace_text(self.head_path, head + "\n")
+            try:
+                with os.fdopen(os.open(self.path, flags, 0o600), "ab", buffering=0) as handle:
+                    fd = handle.fileno()
+                    size = os.fstat(fd).st_size
+                    try:
+                        if os.write(fd, line) != len(line):
+                            raise AuditLogError("audit append was incomplete")
+                        os.fsync(fd)
+                        _replace_text(self.head_path, head + "\n")
+                        published = True
+                    except BaseException:
+                        os.ftruncate(fd, size)
+                        os.fsync(fd)
+                        raise
+            except BaseException:
+                if not existed and not published:
+                    self.path.unlink(missing_ok=True)
+                raise
         return head
 
     def verify(self, *, expected_head: str | None = None) -> int:

@@ -177,7 +177,7 @@ def sniff(data: bytes) -> str:
         return "macho"
     if data.startswith(b"\x1f\x8b"):
         return "gzip"
-    if _mostly_text(data) or utf16_encoding(data) is not None:
+    if mostly_text(data[:4096]) or utf16_encoding(data) is not None:
         return "text"
     return "unknown"
 
@@ -286,14 +286,19 @@ def mismatch(path: Path, kind: str) -> bool:
     return expected != kind
 
 
-def _mostly_text(data: bytes) -> bool:
-    if not data:
-        return True
-    sample = data[:4096]
-    # ESC (27) opens the colour and cursor sequences of terminal output, so a coloured log is
-    # text; text-folded removes the sequences whole.
-    odd = sum(1 for byte in sample if byte < 9 or (13 < byte < 32 and byte != 27))
-    return odd / len(sample) < 0.05
+# ESC opens the colour and cursor sequences of terminal output. A coloured log is text.
+_ODD = bytes(i for i in range(32) if i < 9 or (i > 13 and i != 27))
+
+
+def mostly_text(data: bytes) -> bool:
+    """Fewer than 5% control bytes, using bounded scratch space even for a whole file."""
+    odd = 0
+    for start in range(0, len(data), 1 << 20):
+        chunk = data[start : start + (1 << 20)]
+        odd += len(chunk) - len(chunk.translate(None, _ODD))
+        if odd * 20 >= len(data):
+            return False
+    return True
 
 
 def _pe_at(data: bytes, offset: int) -> bool:

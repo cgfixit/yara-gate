@@ -28,6 +28,7 @@ from yara_gate.content import (
     decoded_text,
     feed_texts,
     folded_text,
+    has_text_view,
     html_text_blocks,
     markdown_texts,
     notebook_texts,
@@ -1091,7 +1092,7 @@ def _readings(data: bytes, decoded: tuple[str, str] | None) -> list[tuple[str, s
 
 
 def _decoded_text(name: str, data: bytes, budget: Budget) -> tuple[str, str] | None:
-    if sniff(data) != "text":
+    if not has_text_view(data, name=name):
         return None
     try:
         return decoded_text(name, data, budget)

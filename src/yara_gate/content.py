@@ -6,6 +6,7 @@ import binascii
 import bisect
 import bz2
 import codecs
+import copy
 import email
 import email.errors
 import email.header
@@ -32,7 +33,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import IO, Any, NamedTuple
 
-from yara_gate.filetype import Package, sniff, utf16_encoding
+from yara_gate.filetype import Package, mostly_text, raster_image, sniff, utf16_encoding
 from yara_gate.heuristics import (
     _PDF_LEX,
     _PDF_VALUE_WINDOW,
@@ -444,7 +445,7 @@ class ContentUnit:
 _BZIP2 = re.compile(rb"BZh[1-9](?:1AY&SY|\x17rE8P\x90)")
 # A newc or crc cpio header: the magic and thirteen 8-digit hex fields.
 _CPIO_NEWC = re.compile(rb"07070[12][0-9A-Fa-f]{104}")
-_CPIO_PADDING = re.compile(rb"\0*")
+_ZERO_PADDING = re.compile(rb"\0*")
 _AR_MAGIC = b"!<arch>\n"
 
 
@@ -718,13 +719,13 @@ class _Inflate(io.RawIOBase):
         while not self._inflater.eof:
             source = self._inflater.unconsumed_tail
             if not source:
-                if self._position >= self._stop:
-                    raise zlib.error("deflate data ends early")
                 source = self._data[self._position : min(self._stop, self._position + 64 * 1024)]
                 self._position += len(source)
             out = self._inflater.decompress(source, size)
             if out:
                 return out
+            if not source and not self._inflater.eof:
+                raise zlib.error("deflate data ends early")
         return b""
 
     def readinto(self, buffer: Any) -> int:
@@ -734,9 +735,10 @@ class _Inflate(io.RawIOBase):
 
     def tell_input(self) -> int:
         """The offset just past the deflate data read so far."""
-        return (
-            self._position - len(self._inflater.unused_data) - len(self._inflater.unconsumed_tail)
+        remaining = (
+            self._inflater.unused_data if self._inflater.eof else self._inflater.unconsumed_tail
         )
+        return self._position - len(remaining)
 
 
 def _open_zip(data: bytes) -> zipfile.ZipFile | None:
@@ -1079,14 +1081,22 @@ def _zip_members(
             _check_member_name(info.orig_filename)
             if stat.S_IFMT(info.external_attr >> 16) not in _ZIP_PLAIN_MODES:
                 raise ContentLimit("archive contains unsupported member")
-            if info.is_dir():
-                continue
             if info.file_size > MAX_FILE_BYTES:
                 raise ContentLimit("archive member exceeds 100MB")
             if info.flag_bits & 1:
                 raise ContentLimit("archive unreadable or encrypted")
-            with opened.open(info) as stream:
+            if info.compress_type == zipfile.ZIP_STORED and info.compress_size != info.file_size:
+                raise zipfile.BadZipFile("stored member size mismatch")
+            # ZipExtFile trims output to file_size before checking the CRC. Give it room
+            # for one more byte so a valid checksum of just the prefix cannot pass.
+            checked = copy.copy(info)
+            checked.file_size += 1
+            with opened.open(checked) as stream:
                 data = budget.read(stream)
+            if len(data) != info.file_size or (info.is_dir() and data):
+                raise zipfile.BadZipFile("member size mismatch")
+            if info.is_dir():
+                continue
             if Package.ODF in listed and _PACKAGE_PARTS.get(info.filename.lower()) is Package.ODF:
                 _cover_manifest(data, budget, unit.member_path)
             yield index, info.filename, data, listed
@@ -1122,7 +1132,8 @@ def _members(unit: ContentUnit, kind: str, budget: Budget) -> Iterator[tuple[int
     elif kind == "tar":
         # Stream mode avoids collecting all member metadata before enforcing the count cap.
         with tarfile.open(fileobj=io.BytesIO(unit.data), mode="r|") as archive:
-            for index, entry in enumerate(archive):
+            count = 0
+            for count, entry in enumerate(archive, 1):
                 budget.member()
                 _check_member_name(entry.name)
                 if entry.isdir():
@@ -1135,97 +1146,134 @@ def _members(unit: ContentUnit, kind: str, budget: Budget) -> Iterator[tuple[int
                 if extracted is None:
                     raise ContentLimit("archive member unreadable")
                 with extracted:
-                    yield index, entry.name, budget.read(extracted)
+                    yield count - 1, entry.name, budget.read(extracted)
+            # After the first entry tarfile stops on a bad header as well as on
+            # a zero block. Its offset still points at the next expected header.
+            end = archive.offset
+            if any(unit.data[end : end + tarfile.BLOCKSIZE]):
+                raise tarfile.ReadError("invalid next tar header")
+            tail = re.compile(rb"[^\0]").search(unit.data, end)
+            if tail:
+                budget.member()
+                with io.BytesIO(unit.data) as remainder:
+                    remainder.seek(tail.start())
+                    yield count, "tar-tail", budget.read(remainder)
     elif kind == "ar":
         yield from _ar_members(unit, budget)
     elif kind == "cpio":
         yield from _cpio_members(unit, budget)
     else:
-        # A compressed stream holds one member; a .tar.gz names its member by the stem.
+        # A .tar.gz names the decoded member by its stem.
         budget.member()
         name = Path(unit.name).stem
         if unit.name.lower().endswith((".tgz", ".txz", ".tbz", ".tbz2", ".tlz")):
             name += ".tar"
-        with _STREAMS[kind](unit.data) as compressed:
-            yield 0, name, budget.read(compressed)
+        if kind == "gzip":
+            with gzip.GzipFile(fileobj=io.BytesIO(unit.data)) as compressed:
+                yield 0, name, budget.read(compressed)
+            return
+        reader = (
+            _Inflate(unit.data, 0, None, zlib.MAX_WBITS)
+            if kind == "zlib"
+            else _Frames(unit.data, kind, budget)
+        )
+        with io.BufferedReader(reader) as stream:
+            yield 0, name, budget.read(stream)
+        end = _past_padding(unit.data, reader.tell_input())
+        if end < len(unit.data):
+            budget.member()
+            yield 1, f"{kind}-tail", budget.read(io.BytesIO(unit.data[end:]))
 
 
-class _Lzip(io.RawIOBase):
-    """The data of an lzip file's members in order, each checked against its trailer.
+def _past_padding(data: bytes, position: int) -> int:
+    padding = _ZERO_PADDING.match(data, position)
+    return padding.end() if padding else position
 
-    A member is the header, an LZMA stream with an end marker (lc 3, lp 0, pb 2), and 20
-    bytes: the CRC-32 and size of its data, then its own size. Bytes after the last member
-    that do not begin another are ignored, as ``lzip -d`` ignores them.
+
+class _Frames(io.RawIOBase):
+    """Read adjacent frames together and keep the precise end of the last one.
+
+    BZ2File and LZMAFile read ahead and can discard a suffix. Use the decoders'
+    unused_data to put the cursor back at the boundary after each frame.
     """
 
-    def __init__(self, data: bytes) -> None:
+    def __init__(self, data: bytes, kind: str, budget: Budget) -> None:
         self._data = data
+        self._kind = kind
+        self._budget = budget
         self._position = 0
-        self._decoder: lzma.LZMADecompressor | None = None
-        self._crc = 0
-        self._size = 0
+        self._decoder: bz2.BZ2Decompressor | lzma.LZMADecompressor | None = None
+        self._start = self._crc = self._size = 0
 
     def readable(self) -> bool:
         return True
 
-    def read(self, size: int = -1) -> bytes:
-        size = size if size > 0 else 64 * 1024
-        while True:
-            decoder = self._decoder
-            if decoder is None:
-                decoder = self._start()
-                if decoder is None:
-                    return b""
-                out = decoder.decompress(memoryview(self._data)[self._position + 6 :], size)
-            else:
-                out = decoder.decompress(b"", size)
-            self._crc = zlib.crc32(out, self._crc)
-            self._size += len(out)
-            if decoder.eof:
-                self._finish(decoder.unused_data)
-            elif not out and decoder.needs_input:
-                raise EOFError("lzip member ends early")
-            if out:
-                return out
+    def tell_input(self) -> int:
+        return self._position
 
     def readinto(self, buffer: Any) -> int:
-        chunk = self.read(len(buffer))
-        buffer[: len(chunk)] = chunk
-        return len(chunk)
+        if not buffer:
+            return 0
+        while True:
+            self._budget.check()
+            if self._decoder is None:
+                self._decoder = self._next_frame()
+                if self._decoder is None:
+                    return 0
+            decoder = self._decoder
+            chunk = b""
+            if decoder.needs_input:
+                chunk = self._data[self._position : self._position + 64 * 1024]
+                if not chunk:
+                    raise EOFError("compressed member ends early")
+                self._position += len(chunk)
+            out = decoder.decompress(chunk, len(buffer))
+            if self._kind == "lzip":
+                self._crc = zlib.crc32(out, self._crc)
+                self._size += len(out)
+            if decoder.eof:
+                self._position -= len(decoder.unused_data)
+                if self._kind == "lzip":
+                    self._finish_lzip()
+                self._decoder = None
+            if out:
+                buffer[: len(out)] = out
+                return len(out)
 
-    def _start(self) -> lzma.LZMADecompressor | None:
-        if not self._data.startswith(b"LZIP", self._position):
+    def _next_frame(self) -> bz2.BZ2Decompressor | lzma.LZMADecompressor | None:
+        data, pos = self._data, self._position
+        if self._kind == "bzip2":
+            return bz2.BZ2Decompressor() if _BZIP2.match(data, pos) else None
+        if self._kind == "xz":
+            # XZ permits groups of four padding zeros between streams.
+            end = _past_padding(data, pos)
+            if (end - pos) % 4 == 0 and data.startswith(b"\xfd7zXZ\x00", end):
+                self._position = end
+                return lzma.LZMADecompressor(lzma.FORMAT_XZ)
+        if self._kind in ("xz", "lzma"):
+            if _lzma_alone(data[pos : pos + 14]):
+                return lzma.LZMADecompressor(lzma.FORMAT_ALONE)
             return None
-        if _LZIP.match(self._data, self._position) is None:
+        if not data.startswith(b"LZIP", pos):
+            return None
+        if _LZIP.match(data, pos) is None:
             raise ValueError("lzip header malformed")
-        coded = self._data[self._position + 5]
+        coded = data[pos + 5]
         dictionary = 1 << (coded & 0x1F)
         dictionary -= dictionary // 16 * (coded >> 5)
         lzma1 = {"id": lzma.FILTER_LZMA1, "dict_size": dictionary, "lc": 3, "lp": 0, "pb": 2}
-        self._decoder = lzma.LZMADecompressor(lzma.FORMAT_RAW, filters=[lzma1])
+        self._start = pos
+        self._position += 6
         self._crc = self._size = 0
-        return self._decoder
+        return lzma.LZMADecompressor(lzma.FORMAT_RAW, filters=[lzma1])
 
-    def _finish(self, rest: bytes) -> None:
-        trailer = rest[:20]
-        if len(trailer) < 20:
+    def _finish_lzip(self) -> None:
+        if self._position + 20 > len(self._data):
             raise EOFError("lzip trailer missing")
-        crc, size = struct.unpack_from("<IQ", trailer)
-        if crc != self._crc or size != self._size:
+        crc, size, stored = struct.unpack_from("<IQQ", self._data, self._position)
+        self._position += 20
+        if crc != self._crc or size != self._size or stored != self._position - self._start:
             raise ValueError("lzip member does not match its trailer")
-        self._position = len(self._data) - len(rest) + 20
-        self._decoder = None
-
-
-# The single-stream formats: each opens the unit's bytes as a stream of its one member.
-_STREAMS: dict[str, Callable[[bytes], IO[bytes] | gzip.GzipFile]] = {
-    "gzip": lambda data: gzip.GzipFile(fileobj=io.BytesIO(data)),
-    "xz": lambda data: lzma.LZMAFile(io.BytesIO(data)),
-    "bzip2": lambda data: bz2.BZ2File(io.BytesIO(data)),
-    "lzma": lambda data: lzma.LZMAFile(io.BytesIO(data), format=lzma.FORMAT_ALONE),
-    "lzip": lambda data: io.BufferedReader(_Lzip(data)),
-    "zlib": lambda data: io.BufferedReader(_Inflate(data, 0, None, zlib.MAX_WBITS)),
-}
 
 
 def _ar_members(unit: ContentUnit, budget: Budget) -> Iterator[tuple[int, str, bytes]]:
@@ -1302,7 +1350,7 @@ def _cpio_members(unit: ContentUnit, budget: Budget) -> Iterator[tuple[int, str,
             # An initramfs concatenates archives: early microcode, then a compressed main
             # archive, or two archives after one xz stream decodes. Padding zeros are skipped;
             # another header continues the walk, and any other tail is a member of its own.
-            position = _CPIO_PADDING.match(data, position).end()  # type: ignore[union-attr]
+            position = _past_padding(data, position)
             if position >= len(data):
                 return
             if _CPIO_NEWC.match(data, position) is not None:
@@ -2105,6 +2153,22 @@ def unescape_html(text: str, budget: Budget | None = None) -> str:
     return "".join(pieces)
 
 
+def has_text_view(data: bytes, *, name: str = "") -> bool:
+    """Keep the original file kind and add a reading when only the prefix looks binary."""
+    kind = sniff(data)
+    if kind == "text":
+        return True
+    if kind == "unknown":
+        return len(data) > 4096 and not raster_image(Path(name).suffix, data) and mostly_text(data)
+    if kind == "pdf":
+        return (
+            _PDF_STREAM.search(data) is None
+            and _PDF_OBJ_HEADER.search(data) is None
+            and mostly_text(data)
+        )
+    return False
+
+
 def text_views(
     data: bytes, budget: Budget, *, name: str = "", known: tuple[str, str] | None = None
 ) -> Iterator[tuple[str, bytes]]:
@@ -2113,7 +2177,7 @@ def text_views(
     The views use ``decoded_text`` unless the caller supplies a reading as ``known``.
     The scanner also supplies the reading from a validated UTF-32 byte order mark.
     """
-    if known is None and sniff(data) != "text":
+    if known is None and not has_text_view(data, name=name):
         return
     try:
         text, reading = known or decoded_text(name, data, budget)
@@ -6800,10 +6864,16 @@ def _pdf_tokens(
     return tokens
 
 
-def _pdf_string_end(data: bytes, position: int, stop: int) -> int:
+def _pdf_string_end(
+    data: bytes, position: int, stop: int, check: Callable[[], None] | None = None
+) -> int:
     """The index after the ``)`` closing a literal string, or -1 when none comes before ``stop``."""
     depth = 1
+    next_check = position
     while position < stop:
+        if check is not None and position >= next_check:
+            check()
+            next_check = position + 4096
         char = data[position]
         if char == 0x5C:
             position += 2

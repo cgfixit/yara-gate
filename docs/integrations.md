@@ -57,6 +57,8 @@ read to the end" before you trust a clean record for one of those formats
 ([reader coverage](rules.md#reader-coverage)).
 
 The default human-readable output is unchanged when `--json` is absent.
+A caller may close stderr. Scanned files still produce reports and the same exit codes.
+
 Diagnostics for failures before a file can be scanned go to stderr and return
 exit 2. A missing path therefore produces no JSON record, nor does an empty path
 argument (`incomplete: empty path`), which is not taken for the working directory, so an
@@ -1155,7 +1157,10 @@ identity. Windows records the username with `uid: null`. Use a private gate
 home with OS access controls. The chain detects inconsistent edits and
 deletions, and cannot authenticate a log and head both rewritten by someone
 with access to that home. Preserve the printed head with your review evidence.
-Keep secrets and file content out of the reason. If the log fails verification,
+Keep secrets and file content out of the reason. A failure before the new head is
+published restores the prior log length or removes a newly created log. If the
+rollback itself fails or the process is killed mid-write, verification can still fail.
+An existing corrupt log is never repaired by an append. If the log fails verification,
 the scanner keeps the hold. Previously moved copies require a new scan to
 re-evaluate their disposition.
 

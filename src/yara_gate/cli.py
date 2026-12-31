@@ -680,7 +680,7 @@ def _setup_hint(rules: Path | None) -> None:
 
     The scan itself never downloads. Pipes, hooks, and --json callers see no extra output.
     """
-    if not sys.stderr.isatty():
+    if sys.stderr is None or not sys.stderr.isatty():
         return
     from yara_gate.rules import default_rules_dir, lock_for_install
 
