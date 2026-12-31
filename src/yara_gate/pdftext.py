@@ -1694,14 +1694,18 @@ def _cmap(
     lengths: set[int] = set()
     for kind, body in _cmap_sections(data, budget):
         work.lex(body)
-        items = [
-            _hex_bytes(token.group(1)) if token.group(1) is not None else token.group()
+        # Delimiters are syntax (str). Hex tokens are always data (bytes),
+        # even when <5B> or <5D> decodes to a bracket.
+        items: list[bytes | str] = [
+            _hex_bytes(token.group(1))
+            if token.group(1) is not None
+            else token.group().decode("ascii")
             for token in _CMAP_TOKEN.finditer(body)
         ]
         if kind == b"codespacerange":
             if any(len(item) > _MAX_CMAP_CODE_BYTES for item in items):
                 raise ContentLimit("pdf cmap source code exceeds four bytes")
-            lengths.update(len(item) for item in items[0::2] if item)
+            lengths.update(len(item) for item in items[0::2] if isinstance(item, bytes) and item)
         elif kind == b"bfchar":
             work.spend(len(items) // 2)
             for source, target in zip(items[0::2], items[1::2], strict=False):
@@ -1709,7 +1713,7 @@ def _cmap(
                     break
                 if len(source) > _MAX_CMAP_CODE_BYTES:
                     raise ContentLimit("pdf cmap source code exceeds four bytes")
-                if source and target not in (b"[", b"]"):
+                if isinstance(source, bytes) and source and isinstance(target, bytes):
                     work.spend(0, len(source) + 2 * len(target))
                     mapping[source] = _utf16(target)
                     if carried:
@@ -1745,7 +1749,7 @@ def _cmap_sections(data: bytes, budget: Budget) -> Iterator[tuple[bytes, bytes]]
 
 
 def _cmap_ranges(
-    items: list[bytes], mapping: dict[bytes, str], carried: dict[bytes, str], work: _Cmaps
+    items: list[bytes | str], mapping: dict[bytes, str], carried: dict[bytes, str], work: _Cmaps
 ) -> None:
     """Add bfrange entries to ``mapping``.
 
@@ -1762,18 +1766,25 @@ def _cmap_ranges(
     while index + 2 < len(items) and len(mapping) < MAX_CMAP_ENTRIES:
         low, high, target = items[index], items[index + 1], items[index + 2]
         index += 3
-        if not low or len(low) != len(high) or low in (b"[", b"]") or high in (b"[", b"]"):
+        if (
+            not isinstance(low, bytes)
+            or not isinstance(high, bytes)
+            or not low
+            or len(low) != len(high)
+        ):
             continue
         if len(low) > _MAX_CMAP_CODE_BYTES:
             raise ContentLimit("pdf cmap source code exceeds four bytes")
         first, last = int.from_bytes(low, "big"), int.from_bytes(high, "big")
         if last < first or last - first > 0xFFFF:
             continue
-        if target == b"[":
+        if target == "[":
             # <lo> <hi> [<dst> <dst> ...]: one target per code.
             targets: list[bytes] = []
-            while index < len(items) and items[index] != b"]":
-                targets.append(items[index])
+            while index < len(items) and items[index] != "]":
+                item = items[index]
+                if isinstance(item, bytes):
+                    targets.append(item)
                 index += 1
             index += 1
             targets = targets[: last - first + 1]
@@ -1783,7 +1794,7 @@ def _cmap_ranges(
                 mapping[code] = _utf16(each)
                 carried.pop(code, None)
             continue
-        if target == b"]":
+        if not isinstance(target, bytes):
             continue
         width = max(len(target), 2)
         count = last - first + 1
