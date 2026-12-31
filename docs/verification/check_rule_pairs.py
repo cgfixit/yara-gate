@@ -149,8 +149,8 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
     bytes_argument_pickle = added._bytes_argument_pickle
     binbytes_argument_pickle = added._binbytes_argument_pickle
     gguf = added._gguf
-    pixels = bytes(range(256)) * 4 + b"/AA " + bytes(range(256))
     iso = added._iso
+    pixels = bytes(range(256)) * 4 + b"/AA " + bytes(range(256))
     magic_tail = added._magic_tail
     safetensors = added._safetensors
     zipped = added._zip
