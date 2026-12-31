@@ -603,6 +603,33 @@ def test_retry_consumes_original_left_after_pending_copy(
     assert len(list((home.reports / "events").glob("*.json"))) == 1
 
 
+def test_case_alias_retry_uses_the_requested_policy(
+    tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from yara_gate.held import held_items
+
+    home = _home(tmp_path)
+    folder = home.inbox / "folder"
+    folder.mkdir()
+    source = folder / "notes.txt"
+    source.write_bytes(injection_markdown())
+    alias = home.root / "INBOX" / "FOLDER" / "NOTES.TXT"
+    if not alias.exists():
+        pytest.skip("requires a case-insensitive volume")
+    with monkeypatch.context() as patch:
+        patch.setattr(quarantine, "_unlink_entry", lambda *_: False)
+        quarantine.intake(home, source, rules_dir=rules_copy)
+    result = process_inbox_file(home, alias, rules_dir=rules_copy, policy=ScanPolicy.agent_ingest)
+    assert result.verdict is Verdict.block
+    assert result.policy is ScanPolicy.agent_ingest
+    assert not source.exists()
+    assert not home.pending_intake.exists()
+    assert (home.blocked / result.sha256 / alias.name).is_file()
+    assert [p.name for p in (home.blocked / result.sha256).iterdir()] == [alias.name]
+    assert held_items(home)[0]["sha256"] == result.sha256
+    assert len(list((home.reports / "events").glob("*.json"))) == 1
+
+
 def test_explicit_retry_uses_the_requested_policy(
     tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

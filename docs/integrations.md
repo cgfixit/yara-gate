@@ -305,6 +305,11 @@ the host has, since each worker may use up to `memory_bytes`.
 
 ## Synced folders (Dropbox, OneDrive, iCloud Drive)
 
+The CLI identifies the inbox by directory identity. A different spelling of
+the same directory still uses intake, including for nested files. The final
+entry is never resolved to decide membership. A distinct folder on a
+case-sensitive volume still uses in-place scanning.
+
 A sync client's folder is never the gate's inbox. Inbox intake copies its input
 into `quarantine/<sha256>/<name>` and then removes the inbox entry (unless another
 file has replaced it during the copy); a sync client would
