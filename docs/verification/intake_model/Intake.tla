@@ -1,74 +1,123 @@
----------------------------- MODULE Intake ----------------------------
-\* One inbox submission, from drop to disposition.
-\* Code: quarantine.intake, _finish_pending_intake, write_reports, _relocate.
-\* The scanner's post-policy verdict is an input. Broken lets relocate skip the report.
+----------------------------- MODULE Intake -----------------------------
 EXTENDS Naturals
 
-CONSTANTS Verdicts, Broken
+CONSTANTS Broken
 
-VARIABLES place, verdict, report, marker
+VARIABLES place, verdict, report, reportCurrent, marker, resubmits
 
-vars == <<place, verdict, report, marker>>
+vars == <<place, verdict, report, reportCurrent, marker, resubmits>>
+
+Places == {"inbox", "quarantine", "clean", "blocked"}
+Verdicts == {"none", "clean", "advisory", "block", "incomplete"}
+AdmitVerdicts == {"clean", "advisory"}
+
+TypeOK ==
+    /\ place \in Places
+    /\ verdict \in Verdicts
+    /\ report \in Verdicts
+    /\ reportCurrent \in BOOLEAN
+    /\ marker \in BOOLEAN
+    /\ resubmits \in 0..1
 
 Init ==
     /\ place = "inbox"
     /\ verdict = "none"
-    /\ report = FALSE
+    /\ report = "none"
+    /\ reportCurrent = FALSE
     /\ marker = FALSE
+    /\ resubmits = 0
 
 Intake ==
     /\ place = "inbox"
+    /\ ~marker
     /\ place' = "quarantine"
+    /\ verdict' = "none"
+    /\ reportCurrent' = FALSE
     /\ marker' = TRUE
-    /\ UNCHANGED <<verdict, report>>
+    /\ UNCHANGED <<report, resubmits>>
 
 Scan ==
     /\ place = "quarantine"
+    /\ marker
     /\ verdict = "none"
-    /\ verdict' \in Verdicts
-    /\ UNCHANGED <<place, report, marker>>
+    /\ verdict' \in {"clean", "advisory", "block", "incomplete"}
+    /\ reportCurrent' = FALSE
+    /\ UNCHANGED <<place, report, marker, resubmits>>
 
 WriteReport ==
     /\ place = "quarantine"
+    /\ marker
     /\ verdict /= "none"
-    /\ ~report
-    /\ report' = TRUE
-    /\ UNCHANGED <<place, verdict, marker>>
+    /\ ~reportCurrent
+    /\ report' = verdict
+    /\ reportCurrent' = TRUE
+    /\ UNCHANGED <<place, verdict, marker, resubmits>>
 
 Relocate ==
     /\ place = "quarantine"
-    /\ verdict /= "none"
-    /\ (report \/ Broken)
-    /\ place' = CASE verdict = "incomplete" -> "quarantine"
-                  [] verdict = "block" -> "blocked"
-                  [] OTHER -> "clean"
+    /\ marker
+    /\ verdict \in {"clean", "advisory", "block"}
+    /\ (reportCurrent \/ Broken)
+    /\ place' = IF verdict \in AdmitVerdicts THEN "clean" ELSE "blocked"
+    /\ UNCHANGED <<verdict, report, reportCurrent, marker, resubmits>>
+
+ClearMarker ==
+    /\ marker
+    /\ \/ place \in {"clean", "blocked"}
+       \/ (place = "quarantine" /\ reportCurrent /\ verdict = "incomplete")
     /\ marker' = FALSE
-    /\ UNCHANGED <<verdict, report>>
+    /\ verdict' = "none"
+    /\ reportCurrent' = FALSE
+    /\ UNCHANGED <<place, report, resubmits>>
+
+Crash ==
+    /\ marker
+    /\ (verdict /= "none" \/ reportCurrent)
+    /\ verdict' = "none"
+    /\ reportCurrent' = FALSE
+    /\ UNCHANGED <<place, report, marker, resubmits>>
+
+Resubmit ==
+    /\ ~marker
+    /\ place \in {"clean", "blocked", "quarantine"}
+    /\ resubmits < 1
+    /\ place' = "quarantine"
+    /\ verdict' = "none"
+    /\ reportCurrent' = FALSE
+    /\ marker' = TRUE
+    /\ resubmits' = resubmits + 1
+    /\ UNCHANGED report
 
 Done ==
-    /\ place \in {"clean", "blocked", "quarantine"}
-    /\ verdict /= "none"
-    /\ report
     /\ ~marker
+    /\ place /= "inbox"
     /\ UNCHANGED vars
 
-Next == Intake \/ Scan \/ WriteReport \/ Relocate \/ Done
+Next ==
+    \/ Intake
+    \/ Scan
+    \/ WriteReport
+    \/ Relocate
+    \/ ClearMarker
+    \/ Crash
+    \/ Resubmit
+    \/ Done
 
 Spec == Init /\ [][Next]_vars
 
-\* Downstream readers only see clean/. Advisory here is the default-policy admit.
 CleanIsCompleteAdmit ==
-    place = "clean" => (report /\ verdict \in {"clean", "advisory"})
+    (place = "clean") => (report \in AdmitVerdicts)
 
 BlockedIsHeld ==
-    place = "blocked" => (report /\ verdict = "block")
+    (place = "blocked") => (report = "block")
 
 IncompleteNeverLeavesQuarantine ==
-    verdict = "incomplete" => place \in {"inbox", "quarantine"}
+    (report = "incomplete" /\ ~marker) => (place = "quarantine")
 
 NoDispositionWithoutReport ==
-    place \in {"clean", "blocked"} => report
+    (place \in {"clean", "blocked"}) => (report /= "none")
 
-FinishedIntakeClearsMarker ==
-    (~marker /\ place /= "inbox") => report
-=============================================================================
+SettledHasReport ==
+    (~marker /\ place /= "inbox") => (report /= "none")
+
+=========================================================================

@@ -146,15 +146,15 @@ def _wait_for_port(log: Path, pattern: re.Pattern[str], proc: subprocess.Popen[b
 
 
 def _start(argv: list[str], log: Path) -> subprocess.Popen[bytes]:
-    handle = log.open("wb")
-    return subprocess.Popen(  # noqa: S603 - argv built here from fixed parts and run-owned paths
-        argv,
-        cwd=REPO,
-        stdin=subprocess.DEVNULL,
-        stdout=handle,
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-    )
+    with log.open("wb") as handle:
+        return subprocess.Popen(  # noqa: S603 - argv built here from fixed parts and run-owned paths
+            argv,
+            cwd=REPO,
+            stdin=subprocess.DEVNULL,
+            stdout=handle,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
 
 
 def _cmdline(pid: int) -> str:
@@ -248,6 +248,12 @@ def cmd_up(args: argparse.Namespace) -> None:
         log = evidence / "watch.log"
         argv = [str(_yara_gate()), "watch", "--home", str(home), "--rules", str(rules)]
         proc = _start([*argv, "--policy", args.watch_policy], log)
+        state["processes"]["watch"] = {
+            "pid": proc.pid,
+            "tokens": ["watch", str(home)],
+            "stop": "SIGINT",
+        }
+        _save(state)
         # Ready means it moves a file: drop an inert note and wait for it to leave the inbox.
         probe = home / "inbox" / "_ready-probe.txt"
         probe.write_bytes(b"Meeting moved to 3pm.\n")
@@ -255,13 +261,8 @@ def cmd_up(args: argparse.Namespace) -> None:
         while probe.exists() and proc.poll() is None and time.monotonic() < deadline:
             time.sleep(0.1)
         if probe.exists():
+            proc.terminate()
             _fail(f"watcher did not take the ready probe within 30 s; see {log}")
-        state["processes"]["watch"] = {
-            "pid": proc.pid,
-            "tokens": ["watch", str(home)],
-            "stop": "SIGINT",
-        }
-        _save(state)
     problems = _doctor(state)
     for key, value in (
         ("run", run),
@@ -295,21 +296,31 @@ def _doctor(state: dict[str, Any]) -> list[str]:
     check(head == state["revision"], f"HEAD {head[:12]} is the revision launched")
     demo = state["processes"].get("demo")
     if demo:
-        check(_ours(demo), f"demo pid {demo['pid']} alive and is this run's demo")
+        alive = _ours(demo)
+        check(alive, f"demo pid {demo['pid']} alive and is this run's demo")
         if not str(demo.get("url", "")).startswith("http://127.0.0.1:"):
             check(False, "demo URL missing; the server did not finish starting")
-        else:
-            status, headers, body = _get(demo["url"])
-            check(status == 200 and DEMO_TITLE in body, f"GET {demo['url']} serves the workbench")
-            csp = headers.get("Content-Security-Policy", "")
-            check("script-src 'nonce-" in csp, "workbench CSP present with a script nonce")
-            code, data = _post_demo(demo["url"], {"sample": "plain", "policy": "agent-ingest"})
-            ready = code == 200 and data.get("verdict") == "clean" and data.get("compiled_rules")
-            check(bool(ready), f"POST /api/scan sample=plain -> {code} {data.get('verdict')}")
-            if ready:
-                print(
-                    f"      compiled_rules={data['compiled_rules']} engine={data['engine_version']}"
+        elif alive:
+            try:
+                status, headers, body = _get(demo["url"])
+                check(
+                    status == 200 and DEMO_TITLE in body,
+                    f"GET {demo['url']} serves the workbench",
                 )
+                csp = headers.get("Content-Security-Policy", "")
+                check("script-src 'nonce-" in csp, "workbench CSP present with a script nonce")
+                code, data = _post_demo(demo["url"], {"sample": "plain", "policy": "agent-ingest"})
+                ready = (
+                    code == 200 and data.get("verdict") == "clean" and data.get("compiled_rules")
+                )
+                check(bool(ready), f"POST /api/scan sample=plain -> {code} {data.get('verdict')}")
+                if ready:
+                    print(
+                        f"      compiled_rules={data['compiled_rules']} "
+                        f"engine={data['engine_version']}"
+                    )
+            except (urllib.error.URLError, OSError) as exc:
+                check(False, f"demo HTTP check failed: {exc}")
     watcher = state["processes"].get("watch")
     if watcher:
         check(_ours(watcher), f"watcher pid {watcher['pid']} alive and is this run's watcher")
@@ -317,15 +328,21 @@ def _doctor(state: dict[str, Any]) -> list[str]:
         check(lock.exists(), f"watch lock present at {lock}")
     pages = state["processes"].get("pages")
     if pages:
-        check(_ours(pages), f"pages server pid {pages['pid']} alive and is this run's server")
+        alive = _ours(pages)
+        check(alive, f"pages server pid {pages['pid']} alive and is this run's server")
         if not str(pages.get("url", "")).startswith("http://127.0.0.1:"):
             check(False, "pages URL missing; the server did not finish starting")
-        else:
-            status, _, body = _get(pages["url"])
-            check(status == 200 and PAGES_TITLE in body, f"GET {pages['url']} serves the replay")
-            for asset in ("app.mjs", "style.css", "recordings.mjs"):
-                code, _, _ = _get(pages["url"] + asset)
-                check(code == 200, f"GET {asset} -> {code}")
+        elif alive:
+            try:
+                status, _, body = _get(pages["url"])
+                check(
+                    status == 200 and PAGES_TITLE in body, f"GET {pages['url']} serves the replay"
+                )
+                for asset in ("app.mjs", "style.css", "recordings.mjs"):
+                    code, _, _ = _get(pages["url"] + asset)
+                    check(code == 200, f"GET {asset} -> {code}")
+            except (urllib.error.URLError, OSError) as exc:
+                check(False, f"pages HTTP check failed: {exc}")
     return problems
 
 
