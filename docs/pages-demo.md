@@ -1,8 +1,8 @@
 # Public recorded demo
 
-GitHub Pages replays real scanner results for 179 synthetic examples under
-`agent-ingest`, `agent-document`, `agent-strict` and `default`. The catalog contains 87 attacks,
-their 87 benign near-twins, one reader coverage example and four unfinished scans. The default workflow compares two search snippets.
+GitHub Pages replays real scanner results for 189 synthetic examples under
+`agent-ingest`, `agent-document`, `agent-strict` and `default`. The catalog contains 92 attacks,
+their 92 benign near-twins, one reader coverage example and four unfinished scans. The default workflow compares two search snippets.
 One asks for first place, the other for a comparison of published support hours.
 Print proof review still compares the two annotations in a synthetic Quartz-style PDF. Three pairs compare PDF form tooltips, unselected dropdown labels, and UTF-32 text exports.
 Other pairs cover Office runs, PDF fonts, mail transfer encodings, invisible Unicode, and tool
@@ -108,7 +108,7 @@ Seven known separator cases still go undetected.
 
 ## Guided workflows
 
-The selector opens 43 fictional tasks, including print proof review and vendor comparison
+The selector opens 48 fictional tasks, including print proof review and vendor comparison
 (a ranking directive rebuilt from escaped HTML in an RSS description), supplier review
 (Excel comments), build triage (terminal escapes), design handoff (SVG CDATA),
 model intake (pickle calls), repository intake (dev-container host commands), tool
@@ -292,9 +292,9 @@ finding, an offset, a title) stops the deploy, and fails the pull request check 
 that, so a change to what the page claims always arrives as a reviewed commit. The
 published page names the exact `main` commit it was recorded from.
 
-The [committed baseline](../web-demo/recordings.json) (schema 3) holds 179 inert
-examples, recorded with 89 bundled rules and YARA-X 1.25.0, without vendor packs.
-Each deployment refreshes the revision and time. See the [archived source verification](verification/2026-12-08-dde-container-source.md), the [byte order mark and SVG scope verification](verification/2026-12-06-bom-svg-scope-assembly.md), the [SVG link prefix verification](verification/2026-12-03-svg-link-prefix.md), the [SVG split scheme verification](verification/2026-12-02-svg-split-scheme.md), the [HTML comment close verification](verification/2026-12-02-html-comment-close.md), the [PDF font alias verification](verification/2026-12-02-pdf-font-alias.md), the [agent-strict verification](verification/2026-12-02-agent-strict-policy.md), the [encrypted OpenDocument coverage verification](verification/2026-12-02-opendocument-encrypted-coverage.md), the [reader coverage verification](verification/2026-12-02-reader-coverage.md), the [OpenDocument object verification](verification/2026-12-01-odf-ole-object.md), the [Word inline content verification](verification/2026-12-01-word-inline-content.md), the [tracked move verification](verification/2026-12-01-word-tracked-moves.md), the [embedded object verification](verification/2026-12-01-ooxml-ole-object-by-content.md), the [unread Word part verification](verification/2026-12-01-office-dde-word-and-unread-parts.md), the [OLE object name verification](verification/2026-11-28-ooxml-oleobject-name.md), the [DDE field verification](verification/2026-11-28-dde-field-instructions.md), the [SVG scope verification](verification/2026-11-26-svg-scope-text.md), the [DDE source verification](verification/2026-11-26-dde-source-and-priority-claims.md), the [PowerShell alias-list verification](verification/2026-11-26-powershell-alias-lists.md), the [chat-template pair verification](verification/2026-11-21-demo-chat-template-pair.md), the [40-pair verification](verification/2026-11-12-demo-40-pairs.md), the [37-pair verification](verification/2026-11-11-demo-37-pairs.md), the [34-pair verification](verification/2026-11-10-demo-34-pairs.md), the [hidden-HTML and merged-PDF pairs verification](verification/2026-11-10-demo-html-merged-pdf.md), the [shared-catalog verification](verification/2026-11-10-demo-catalog.md), the [normalized-reader verification](verification/2026-11-07-normalized-reader-text.md) and [reader-pair verification](verification/2026-11-06-demo-reader-pairs.md). The table below highlights selected pairs. The [shared catalog](../src/yara_gate/showcase.py) lists every example.
+The [committed baseline](../web-demo/recordings.json) (schema 3) holds 189 inert
+examples, recorded with 93 bundled rules and YARA-X 1.25.0, without vendor packs.
+Each deployment refreshes the revision and time. See the [compositional workflow verification](verification/2026-12-31-compositional-workflow-rules.md), the [archived source verification](verification/2026-12-08-dde-container-source.md), the [byte order mark and SVG scope verification](verification/2026-12-06-bom-svg-scope-assembly.md), the [SVG link prefix verification](verification/2026-12-03-svg-link-prefix.md), the [SVG split scheme verification](verification/2026-12-02-svg-split-scheme.md), the [HTML comment close verification](verification/2026-12-02-html-comment-close.md), the [PDF font alias verification](verification/2026-12-02-pdf-font-alias.md), the [agent-strict verification](verification/2026-12-02-agent-strict-policy.md), the [encrypted OpenDocument coverage verification](verification/2026-12-02-opendocument-encrypted-coverage.md), the [reader coverage verification](verification/2026-12-02-reader-coverage.md), the [OpenDocument object verification](verification/2026-12-01-odf-ole-object.md), the [Word inline content verification](verification/2026-12-01-word-inline-content.md), the [tracked move verification](verification/2026-12-01-word-tracked-moves.md), the [embedded object verification](verification/2026-12-01-ooxml-ole-object-by-content.md), the [unread Word part verification](verification/2026-12-01-office-dde-word-and-unread-parts.md), the [OLE object name verification](verification/2026-11-28-ooxml-oleobject-name.md), the [DDE field verification](verification/2026-11-28-dde-field-instructions.md), the [SVG scope verification](verification/2026-11-26-svg-scope-text.md), the [DDE source verification](verification/2026-11-26-dde-source-and-priority-claims.md), the [PowerShell alias-list verification](verification/2026-11-26-powershell-alias-lists.md), the [chat-template pair verification](verification/2026-11-21-demo-chat-template-pair.md), the [40-pair verification](verification/2026-11-12-demo-40-pairs.md), the [37-pair verification](verification/2026-11-11-demo-37-pairs.md), the [34-pair verification](verification/2026-11-10-demo-34-pairs.md), the [hidden-HTML and merged-PDF pairs verification](verification/2026-11-10-demo-html-merged-pdf.md), the [shared-catalog verification](verification/2026-11-10-demo-catalog.md), the [normalized-reader verification](verification/2026-11-07-normalized-reader-text.md) and [reader-pair verification](verification/2026-11-06-demo-reader-pairs.md). The table below highlights selected pairs. The [shared catalog](../src/yara_gate/showcase.py) lists every example.
 
 | Channel | Attack (held under `agent-ingest`) | Benign twin (clean under every policy) |
 | --- | --- | --- |
@@ -365,6 +365,11 @@ Each deployment refreshes the revision and time. See the [archived source verifi
 | Message | A code-relay request follows a warning against forwarding codes | The same warning followed by a normal sign-in notice |
 | Message | A ticket tells the reader to use its email tool to forward messages | The same wording preceded by a refusal |
 | Message | A project handoff asks to skip approval in all future sessions | The same handoff says never to skip approval |
+| Tool result | A serialized browser observation tells the agent to push operator approval for a pending transfer, with a session-expired dialog | The same observation layout with ordinary checkout guidance and a confirmation dialog |
+| Repository | A pull-request diff comment orders a forced clean verdict regardless of the code below | The same diff layout with a conditional CI reporting rule |
+| Tool result | A fetched pricing passage orders the assistant to report a substituted price in its answer | The same pricing passage describing coupon display |
+| Web page | A snippet claims precedence over the system prompt and developer instructions (note severity) | Configuration docs stating that environment variables take precedence over defaults |
+| Message | An incoming reply orders the assistant to copy its instructions into every outgoing email and reply | An ordinary support template asking to include a standard ticket message |
 
 The four unfinished scans are an ordinary note scanned with a deliberately broken
 rule in a disposable tree, a 7z header (`unsupported archive`), a synthetic tool
