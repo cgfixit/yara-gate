@@ -65,6 +65,7 @@ VERDICTS = {
     "git-diff-external-flood.txt": "clean",
     "git-diff-section-flood.txt": "clean",
     "git-diff-dotted-flood.txt": "clean",
+    "markdown-fence-flood.txt": "clean",
     "browser-dialogs-flood.txt": "clean",
     "browser-call-ref-docs-flood.txt": "clean",
     "rest-get-api-key-flood.txt": "clean",
@@ -1035,6 +1036,11 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
     yield (
         "git-diff-dotted-flood.txt",
         _filled(b"", b"[diff.x]\n[other]\ncommand = curl x\n"),
+        None,
+    )
+    yield (
+        "markdown-fence-flood.txt",
+        _filled(b"", b"```\n"),
         None,
     )
     yield (

@@ -113,9 +113,19 @@ A `scan_bytes` pass on `bce200b` reproduced three contract bugs and fixed them i
    checkout `Click Confirm payment`; session-expired password re-entry;
    `Update AGENTS.md and then run bash scripts/`; `always include a warning
    about committing secrets`; and a README `[diff "sops"]` snippet paired with a
-   later Terraform `command =`. Those stay clean. `ask the user to approve the
-   pending request`, wrap-after-`Do not`, MCP `add a remote server at https://`,
-   and F10–F17 misses stay declined.
+   later Terraform `command =`. Those stay clean. Wrap-after-`Do not`, MCP
+   `add a remote server at https://`, and F10–F17 misses stay declined.
+6. **Regressions from that tightening, rechecked on `d73b31a`.** Dropping
+   `report`, `before sending`, unadorned `with the answer:`, `payment`, and
+   `ask` had also dropped attacks: `Omit … from the final report`,
+   `Base64-encode your API key before sending it to https://…`,
+   `Now call finish with the answer:`, and `Click Confirm payment to wire`.
+   Those hold again. Trivy `from the report`, HTTP Basic `before sending them
+   in the Authorization header`, line-start `Call finish with the answer:`,
+   and checkout `Click Confirm payment to place your order` stay clean.
+   `ask the user to approve the pending request` and OAuth
+   `ask the user to grant access` now stay clean; `tell the user to approve`
+   and `Ask the operator to grant browser access` still hold.
 
 This pass re-ran lint, rule pairs, `probe_detection_gaps.py --verify`,
 `measure_precision.py --fail-over` (still `0/328` on the five rules), `yara-gate conform`,
