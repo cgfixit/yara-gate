@@ -18,10 +18,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
+from http.client import HTTPMessage
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn
 from unittest.mock import patch
 
 import platformdirs
@@ -37,6 +39,25 @@ TLA_VERSION = "1.7.4"
 TLA_URL = f"https://github.com/tlaplus/tlaplus/releases/download/v{TLA_VERSION}/tla2tools.jar"
 TLA_SHA256 = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
 DOWNLOAD_TIMEOUT_S = 60
+# v1.7.4 is 2,274,532 bytes. Cap well above that so a redirect cannot fill the disk.
+MAX_JAR_BYTES = 8 * 1024 * 1024
+
+
+class _HttpsOnlyRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse a redirect that leaves HTTPS, including to http:// on the same host."""
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        if urllib.parse.urlparse(newurl).scheme != "https":
+            raise urllib.error.URLError(f"refusing non-HTTPS TLC redirect: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _fail(msg: str) -> NoReturn:
@@ -53,7 +74,8 @@ def _sha256_file(path: Path) -> str:
 
 
 def _cache_jar_path() -> Path:
-    cache_dir = Path(platformdirs.user_cache_dir("yara-gate"))
+    # A separate cache name: yara_gate.rules._clear_cache rmtree's user_cache_dir("yara-gate").
+    cache_dir = Path(platformdirs.user_cache_dir("yara-gate-tlc"))
     cache_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     return cache_dir / f"tla2tools-{TLA_VERSION}.jar"
 
@@ -80,25 +102,49 @@ def _ensure_jar(*, skip_download: bool) -> Path:
     if parsed.scheme != "https":
         _fail(f"refusing non-HTTPS TLC download URL: {TLA_URL}")
     print(f"downloading {TLA_URL}", flush=True)
+    opener = urllib.request.build_opener(_HttpsOnlyRedirect)
     tmp_path: Path | None = None
+    digest = hashlib.sha256()
     try:
-        with (
-            urllib.request.urlopen(TLA_URL, timeout=DOWNLOAD_TIMEOUT_S) as resp,
-            tempfile.NamedTemporaryFile(
-                dir=cache.parent,
-                prefix=f"tla2tools-{TLA_VERSION}-",
-                suffix=".jar.part",
-                delete=False,
-            ) as tmp,
-        ):
-            tmp_path = Path(tmp.name)
-            digest = hashlib.sha256()
-            for chunk in iter(lambda: resp.read(1 << 16), b""):
-                tmp.write(chunk)
-                digest.update(chunk)
+        try:
+            with (
+                opener.open(TLA_URL, timeout=DOWNLOAD_TIMEOUT_S) as resp,
+                tempfile.NamedTemporaryFile(
+                    dir=cache.parent,
+                    prefix=f"tla2tools-{TLA_VERSION}-",
+                    suffix=".jar.part",
+                    delete=False,
+                ) as tmp,
+            ):
+                tmp_path = Path(tmp.name)
+                final = urllib.parse.urlparse(resp.geturl())
+                if final.scheme != "https":
+                    _fail(f"refusing non-HTTPS TLC download URL: {resp.geturl()}")
+                declared = resp.headers.get("Content-Length")
+                if declared is not None:
+                    try:
+                        length = int(declared)
+                    except ValueError:
+                        length = -1
+                    if length > MAX_JAR_BYTES:
+                        _fail(f"TLC jar Content-Length {length} exceeds {MAX_JAR_BYTES} bytes")
+                got = 0
+                while True:
+                    chunk = resp.read(1 << 16)
+                    if not chunk:
+                        break
+                    got += len(chunk)
+                    if got > MAX_JAR_BYTES:
+                        _fail(f"TLC jar exceeded {MAX_JAR_BYTES} bytes")
+                    tmp.write(chunk)
+                    digest.update(chunk)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            _fail(f"TLC download failed: {exc}")
         actual = digest.hexdigest()
         if actual != TLA_SHA256:
             _fail(f"downloaded TLC jar digest mismatch: expected {TLA_SHA256}, got {actual}")
+        if tmp_path is None:
+            _fail("TLC download produced no file")
         tmp_path.replace(cache)
         tmp_path = None
     finally:
@@ -107,7 +153,11 @@ def _ensure_jar(*, skip_download: bool) -> Path:
     return cache
 
 
-def _run_tlc(jar: Path, cfg_name: str, *, expect_ok: bool) -> str:
+def _run_tlc(jar: Path, cfg_name: str, *, expect_ok: bool, verify_digest: bool) -> str:
+    if verify_digest:
+        actual = _sha256_file(jar)
+        if actual != TLA_SHA256:
+            _fail(f"TLC jar digest mismatch at {jar}: expected {TLA_SHA256}, got {actual}")
     java = shutil.which("java")
     if java is None:
         _fail("java not found on PATH; install a JRE/JDK to run TLC")
@@ -397,12 +447,13 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    verify_digest = not bool(os.environ.get("TLA2TOOLS"))
     jar = _ensure_jar(skip_download=args.skip_download)
-    ok_out = _run_tlc(jar, "Intake.cfg", expect_ok=True)
+    ok_out = _run_tlc(jar, "Intake.cfg", expect_ok=True, verify_digest=verify_digest)
     for line in ok_out.splitlines():
         if "states generated" in line or "No error has been found" in line:
             print(line.strip(), flush=True)
-    _run_tlc(jar, "IntakeBroken.cfg", expect_ok=False)
+    _run_tlc(jar, "IntakeBroken.cfg", expect_ok=False, verify_digest=verify_digest)
     print("broken model: TLC found an invariant violation, as required", flush=True)
     _replay()
     print("INTAKE MODEL PASS", flush=True)

@@ -129,6 +129,20 @@ def _post_demo(url: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         return exc.code, json.loads(exc.read() or b"{}")
 
 
+def _stop_process(proc: subprocess.Popen[bytes]) -> None:
+    if proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            pass
+
+
 def _wait_for_port(log: Path, pattern: re.Pattern[str], proc: subprocess.Popen[bytes]) -> int:
     # HTTPServer.server_bind calls socket.getfqdn. On a host whose reverse lookup of
     # 127.0.0.1 takes tens of seconds, 30 s is shorter than a successful start.
@@ -140,7 +154,7 @@ def _wait_for_port(log: Path, pattern: re.Pattern[str], proc: subprocess.Popen[b
         if proc.poll() is not None:
             _fail(f"process exited {proc.returncode} before it printed its port; see {log}")
         time.sleep(0.1)
-    proc.terminate()
+    _stop_process(proc)
     _fail(f"no port printed within 60 s; see {log}")
     raise AssertionError
 
@@ -261,7 +275,7 @@ def cmd_up(args: argparse.Namespace) -> None:
         while probe.exists() and proc.poll() is None and time.monotonic() < deadline:
             time.sleep(0.1)
         if probe.exists():
-            proc.terminate()
+            _stop_process(proc)
             _fail(f"watcher did not take the ready probe within 30 s; see {log}")
     problems = _doctor(state)
     for key, value in (

@@ -34,7 +34,7 @@ Invariants, in the operator's words:
 
 Bounds and assumptions: the TLC model tracks one digest across at most one resubmission, with verdicts chosen from `{clean, advisory, block, incomplete}`. It does not cover two concurrent submitters (serialized by `.intake.lock`), a changing source stamp, Windows `O_NOFOLLOW`, watch locking, or reviewed release. The replay covers single-drop policies, resubmission with broken rules, crash before relocation, crash after relocation before marker cleanup, recovery of an incomplete scan, failed report write (`ENOSPC`), and report privacy (no leaked payload bytes). The rest stays with the tests and [`verify-yara-gate`](../verify-yara-gate/SKILL.md).
 
-TLC 1.7.4 (pinned by SHA-256) checks every reachable state of that model. The same command then replays the real `process_inbox_file` and `drain_inbox` on inert showcase fixtures in a disposable home.
+TLC 1.7.4 (pinned by SHA-256, cached under `yara-gate-tlc` so `rules install` cannot delete it) checks every reachable state of that model. The same command then replays the real `process_inbox_file` and `drain_inbox` on inert showcase fixtures in a disposable home.
 
 ## Run
 
@@ -44,7 +44,7 @@ From the repository root, with the locked environment:
 uv run python docs/verification/intake_model/check_intake.py
 ```
 
-The first run downloads the pinned TLC 1.7.4 jar into the user cache directory (`platformdirs.user_cache_dir("yara-gate")`) and verifies its SHA-256 before running Java, unless `TLA2TOOLS` names a local jar. Java must be on `PATH`. Pass `--skip-download` to refuse the network.
+The first run downloads the pinned TLC 1.7.4 jar into `platformdirs.user_cache_dir("yara-gate-tlc")` (a cache name the product's `_clear_cache` does not delete) and verifies its SHA-256 before running Java, unless `TLA2TOOLS` names a local jar. `TLA2TOOLS` is operator-trusted and is not hashed. Java must be on `PATH`. Pass `--skip-download` to refuse the network. The download is HTTPS-only, including redirects, and is capped at 8 MiB.
 
 A pass prints `INTAKE MODEL PASS`. The honest config must report `No error has been found`. The broken config must report an invariant violation. The replay must place `plain` in `clean/`, default `advisory` in `clean/`, `json_depth` in `quarantine/`, and `advisory` under `agent-ingest` in `blocked/`, each in exactly one slot with a matching JSON report and no leftover pending marker. Resubmitting the same bytes after the rules no longer compile must pull the earlier `clean/` copy back, update the report to `incomplete`, and leave the copy only in `quarantine/`. Crashing after `write_reports` must leave the copy in `quarantine/` with its report and pending marker; crashing after `_relocate` must leave `clean/` intact and clear the marker on recovery; recovery after a crash on an incomplete scan must leave that copy in `quarantine/`. A failed report write must not admit a copy and must leave the pending marker.
 
