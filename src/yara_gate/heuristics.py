@@ -2164,14 +2164,12 @@ def _gguf_value(
 ) -> int | None:
     if check is not None:
         check()
-    if depth > _GGUF_MAX_DEPTH:
-        return None
     if value_type in _GGUF_WIDTHS:
         size = _GGUF_WIDTHS[value_type]
         return offset + size if size <= len(data) - offset else None
     if value_type == 8:
         return _gguf_string(data, offset)
-    if value_type != 9 or offset + 12 > len(data):
+    if value_type != 9 or depth >= _GGUF_MAX_DEPTH or offset + 12 > len(data):
         return None
     element = int.from_bytes(data[offset : offset + 4], "little")
     count = int.from_bytes(data[offset + 4 : offset + 12], "little")

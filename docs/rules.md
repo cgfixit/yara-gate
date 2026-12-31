@@ -421,12 +421,12 @@ headers inside another file. They differ from document-member and nested-archive
 executable findings, which depend on container position.
 
 For GGUF, the 100,000 limit below applies to tensor and metadata-pair
-counts. A vocabulary array may have more entries. A complete 128,256-token
-vocabulary fits if its data fits. Fixed-width values are checked by byte count,
-and variable-length entries by record boundaries and the scan deadline.
-Nested arrays have a 64-level limit. Truncation still triggers the GGUF header
-finding. A safetensors header with invalid encoding, an overlong integer or
-excessive JSON nesting retains the safetensors header finding.
+counts. A complete 128,256-token vocabulary can pass. The scanner checks
+fixed-width arrays by byte count and variable-length entries by record
+boundaries and the scan deadline. It allows 64 levels of arrays, counting
+the outermost array as level one. A truncated array or a 65th level triggers
+the GGUF header finding. A safetensors header with invalid encoding, an
+overlong integer or excessive JSON nesting retains its header finding.
 
 Legacy Office macro inspection reports `heuristic_office_autoexec` for an
 `olevba` auto-exec indicator, and `heuristic_office_shell`,

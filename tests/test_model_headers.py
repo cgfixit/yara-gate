@@ -141,13 +141,28 @@ def _byte_array(count: int) -> bytes:
         # Each file is well formed at any count: only the limit of 100,000 decides.
         lambda count: _gguf(pairs=count, body=(_text(b"k") + b"\0" * 5) * count),
         lambda count: _gguf(tensors=count, body=(_text(b"w") + b"\0" * 16) * count),
-        lambda count: _gguf(pairs=1, body=_byte_array(count)),
     ],
-    ids=["pairs", "tensors", "array-items"],
+    ids=["pairs", "tensors"],
 )
 def test_a_gguf_count_past_the_limit_is_held(build: Callable[[int], bytes]) -> None:
     assert _rules(build(100_000), "m.gguf") == set()
     assert _rules(build(100_001), "m.gguf") == {_GGUF}
+
+
+@pytest.mark.parametrize("count", [100_000, 100_001])
+def test_gguf_array_items_are_limited_by_available_bytes(count: int) -> None:
+    data = _gguf(pairs=1, body=_byte_array(count))
+    assert _rules(data, "m.gguf") == set()
+    assert _rules(data[:-1], "m.gguf") == {_GGUF}
+
+
+@pytest.mark.parametrize("element,body", [(0, b"x"), (8, _text(b"x"))], ids=["byte", "string"])
+def test_gguf_array_depth_counts_containers_only(element: int, body: bytes) -> None:
+    entry = _text(b"k") + (9).to_bytes(4, "little")
+    nested = (9).to_bytes(4, "little") + (1).to_bytes(8, "little")
+    leaf = element.to_bytes(4, "little") + (1).to_bytes(8, "little") + body
+    assert _rules(_gguf(pairs=1, body=entry + nested * 63 + leaf), "m.gguf") == set()
+    assert _rules(_gguf(pairs=1, body=entry + nested * 64 + leaf), "m.gguf") == {_GGUF}
 
 
 def test_the_gguf_check_goes_by_the_magic_or_the_suffix() -> None:
