@@ -71,16 +71,22 @@ def _rescan_slot(
 ) -> ScanResult | None:
     digest = slot.name
     if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
-        raise ValueError("invalid clean slot name; manual recovery required")
+        # Keep an untrusted name on one terminal line, including bidi and escape characters.
+        name = json.dumps(f"clean/{digest}", ensure_ascii=True)
+        raise ValueError(f"invalid clean slot name {name}; manual recovery required")
     info = slot.lstat()
     if (
         not stat.S_ISDIR(info.st_mode)
         or getattr(info, "st_file_attributes", 0) & _UNREAD_ATTRIBUTES
     ):
-        raise ValueError("clean slot is not a local directory; manual recovery required")
+        raise ValueError(
+            f"clean slot is not a local directory (clean/{digest}); manual recovery required"
+        )
     copies = list(slot.iterdir())
     if len(copies) != 1:
-        raise ValueError("clean slot must contain exactly one file; manual recovery required")
+        raise ValueError(
+            f"clean slot must contain exactly one file (clean/{digest}); manual recovery required"
+        )
     target = copies[0]
     result: ScanResult
     try:
@@ -137,7 +143,8 @@ def _rescan_slot(
         else slot
     )
     if destination != slot and os.path.lexists(destination):
-        raise ValueError("held slot already exists; manual recovery required")
+        held = f"{destination.parent.name}/{digest}"
+        raise ValueError(f"held slot already exists ({held}); manual recovery required")
     if not dry_run:
         write_reports(home.reports, result, stem=digest)
         if destination != slot:

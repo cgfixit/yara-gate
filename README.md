@@ -108,6 +108,8 @@ The caller knows which kind of content it is reading; the scanner does not guess
 - `yara-gate release SHA256 --home GATE --reason "…"` releases an inspected document held by `agent-document`. It rescans the file first and covers only those exact bytes, rules, and finding IDs. Block-severity findings and incomplete scans stay held, and the findings stay in the report.
 - `yara-gate rescan --home GATE --rules RULES --policy agent-ingest` rechecks admitted copies after rules, detector code, or policy change, and withdraws those that no longer pass. Stop the watcher and consumers first; `--dry-run` previews. Rules that cannot scan at all stop it with exit 2 before any copy moves. See [revalidating admitted files](docs/integrations.md#revalidating-admitted-files).
 
+If `rescan` stops on a stray entry such as `clean/.DS_Store`, stderr identifies the entry. Keep consumers paused until you repair the layout and rerun the full pass.
+
 ## Drop folder
 
 `yara-gate watch` (macOS and Linux) and `yara-gate scan` on an inbox path take files through `~/YaraGate/`, or the directory given by `--home`. Folders are created with mode `0700`. Windows ignores those mode bits, so keep the gate home inside your user profile there.

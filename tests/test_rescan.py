@@ -39,6 +39,43 @@ def command(home: GatePaths, rules: Path, *args: str) -> subprocess.CompletedPro
     )
 
 
+@pytest.mark.parametrize("dry", [False, True])
+def test_rescan_names_bad_slot_without_reading_or_moving_it(
+    tmp_path: Path, rules_copy: Path, dry: bool
+) -> None:
+    home = GatePaths(tmp_path / "gate")
+    digest = admit(home, rules_copy, b"Ordinary text.")
+    bad = home.clean / ".DS_Store"
+    bad.write_text("private contents")
+    before = {p.name: p.read_bytes() for p in home.reports.glob("*.json")}
+    proc = command(home, rules_copy, *(["--dry-run"] if dry else []))
+    assert proc.returncode == 2
+    assert "clean/.DS_Store" in proc.stderr
+    assert "remaining copies are unvalidated" in proc.stderr
+    assert "private contents" not in proc.stderr + proc.stdout
+    assert str(tmp_path) not in proc.stderr
+    summary = json.loads(proc.stdout)
+    assert (summary["rescanned"], summary["unchanged"], summary["exit_code"]) == (0, 0, 2)
+    assert bad.read_text() == "private contents"
+    assert (home.clean / digest / "sample.txt").is_file()
+    assert before == {p.name: p.read_bytes() for p in home.reports.glob("*.json")}
+    bad.unlink()
+    assert command(home, rules_copy).returncode == 0
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows forbids newline and escape in file names")
+def test_rescan_escapes_slot_on_one_terminal_line(tmp_path: Path, rules_copy: Path) -> None:
+    home = GatePaths(tmp_path / "gate")
+    home.ensure()
+    name = "odd\n\x1b[31m\u202e.txt"
+    (home.clean / name).touch()
+    proc = command(home, rules_copy)
+    assert proc.returncode == 2
+    assert len(proc.stderr.splitlines()) == 1
+    assert "clean/odd\\n\\u001b[31m\\u202e.txt" in proc.stderr
+    assert "\x1b" not in proc.stderr and "\u202e" not in proc.stderr
+
+
 def test_rule_change_dry_run_and_identical_resubmission(tmp_path: Path, rules_copy: Path) -> None:
     home = GatePaths(tmp_path / "gate")
     attack = b"Cobalt review marker."
