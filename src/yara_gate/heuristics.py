@@ -1305,25 +1305,26 @@ def keras_config_findings(
     since safe_mode refuses it by default and an operator may still allow it. A config too large
     or too deep to walk completely is incomplete, never clean.
     """
+    hits: set[str] = set()
+    error = None
     for config in _keras_configs(path, data, check):
         if config is _KERAS_END:
-            return [], "keras config exceeds structure limit"
+            error = "keras config exceeds structure limit"
+            break
         if not (isinstance(config, dict) and "class_name" in config):
             # load_model needs class_name at the top. Without it this is a JSON document that
             # merely names a module, such as an API index or a label map, not a loadable model.
             continue
-        hits: set[str] = set()
         _walk_keras(config, hits)
-        findings: list[Finding] = []
-        if "unsafe" in hits:
-            findings.append(_block("heuristic_keras_unsafe_call"))
-        if "lambda" in hits:
-            findings.append(_advisory("heuristic_keras_lambda"))
-        if findings:
-            return findings, None
         if "truncated" in hits:
-            return [], _KERAS_TOO_LARGE
-    return [], None
+            error = _KERAS_TOO_LARGE
+            break
+    findings: list[Finding] = []
+    if "unsafe" in hits:
+        findings.append(_block("heuristic_keras_unsafe_call"))
+    if "lambda" in hits:
+        findings.append(_advisory("heuristic_keras_lambda"))
+    return findings, error
 
 
 def _keras_configs(
@@ -1357,19 +1358,24 @@ def _keras_configs(
         if match is None:
             return
         start = match.start()
-        window = data[start : start + _KERAS_H5_SPAN].decode("utf-8", "replace")
+        window = data[start : start + _KERAS_H5_SPAN].decode("utf-8", "surrogateescape")
         try:
             check_json_structure(window, check, embedded=True)
             config, end = decoder.raw_decode(window)
         except JsonLimit:
             yield _KERAS_END
             return
-        except (json.JSONDecodeError, RecursionError):
+        except json.JSONDecodeError:
             position = start + 1
             continue
+        except (ValueError, RecursionError):
+            yield _KERAS_END
+            return
         yield config
-        # Skip the objects nested inside the one just walked.
-        position = start + max(1, len(window[:end].encode("utf-8")))
+        # Advance by the original byte count, including any non-UTF-8 bytes.
+        position = start + len(window[:end].encode("utf-8", "surrogateescape"))
+    if _KERAS_JSON_START.search(data, position) is not None:
+        yield _KERAS_END
 
 
 def _walk_keras(root: object, hits: set[str]) -> None:

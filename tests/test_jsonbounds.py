@@ -13,6 +13,26 @@ from yara_gate.models import Verdict
 from yara_gate.scanner import scan_bytes
 
 
+@pytest.mark.parametrize("name", ["weights.h5", "model.hdf5", "catalog"])
+def test_embedded_config_budget_counts_top_level_candidates(name: str) -> None:
+    prefix = b"\x89HDF\r\n\x1a\n"
+    config = b'{"class_name":"Adam","config":{"class_name":"Dense"}}\0'
+    four = prefix + config * 4
+    assert keras_config_findings(Path(name), four + b'{"notes":true}') == ([], None)
+    result = scan_bytes(four + config, name=name)
+    assert result.verdict is Verdict.incomplete
+    assert result.incomplete_reason == "keras config exceeds structure limit"
+
+
+def test_config_limit_keeps_a_finding_and_does_not_advance_past_binary_bytes() -> None:
+    plain = b'{"class_name":"Dense"}'
+    first = b'{"class_name":"__lambda__"}'
+    binary = b'{"class_name":"Dense","label":"\xff"}'
+    hits, error = keras_config_findings(Path("m.h5"), first + plain * 2 + binary + plain)
+    assert [hit.rule_id for hit in hits] == ["heuristic_keras_lambda"]
+    assert error == "keras config exceeds structure limit"
+
+
 def test_structure_boundary_and_string_comment_punctuation() -> None:
     check_json_structure("[" + "0," * (MAX_JSON_STRUCTURE - 1) + "0]")
     with pytest.raises(JsonLimit):
