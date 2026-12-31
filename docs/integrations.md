@@ -52,6 +52,8 @@ read to the end" before you trust a clean record for one of those formats
 ([reader coverage](rules.md#reader-coverage)).
 
 The default human-readable output is unchanged when `--json` is absent.
+A caller may close stderr. Scanned files still produce reports and the same exit codes.
+
 Diagnostics for failures before a file can be scanned go to stderr and return
 exit 2. An inbox entry consumed by another submitter before intake is also a
 missing path. It creates no rejection event, and the remaining files and targets
@@ -281,6 +283,13 @@ if __name__ == "__main__":  # the pool starts workers with "spawn"
 - **Bounded.** At most `workers` scans run and `max_pending` more wait. A call
   past that raises `PoolBusy` before any work; `close` makes a waiting call
   raise `PoolClosed`. Neither returns a record, so neither can be read as clean.
+- **Startup.** Each worker prepares the effective rules before accepting its first
+  job, under the memory limit and a separate 120-second startup allowance. Each job
+  still checks the current rule inventory and digest. Invalid rules return an
+  incomplete scan. Rule preparation is excluded from the scanner's cooperative
+  deadline, while input reading and hashing count and `scan_seconds` records full
+  scan elapsed time. A live rule edit can still exhaust a job's hard deadline. Its
+  replacement prepares the changed rules during startup.
 - **Hard deadline.** The parent kills a worker still scanning `kill_after_s`
   seconds after it got the job (`timeout_s` plus 30 by default). The answer is
   `incomplete` with `hard deadline`. `kill_after_s` must be positive and at most
@@ -299,7 +308,7 @@ if __name__ == "__main__":  # the pool starts workers with "spawn"
   replaced before it gets a job.
 
 Every answer is the `ScanResult` that `scan_bytes` would give, so the read rules
-above apply unchanged. The pool writes nothing and touches no gate home. It bounds
+above apply unchanged. The pool writes no scan reports and touches no gate home. It bounds
 work per scan, not the service: size `workers` and `max_pending` to the memory
 the host has, since each worker may use up to `memory_bytes`.
 
@@ -311,16 +320,18 @@ entry is never resolved to decide membership. A distinct folder on a
 case-sensitive volume still uses in-place scanning.
 
 A sync client's folder is never the gate's inbox. Inbox intake copies its input
-into `quarantine/<sha256>/<name>` and then removes the inbox entry (unless another
-file has replaced it during the copy); a sync client would
-treat that as a deletion and propagate it to every other device and shared-folder
-member. Both `watch` and an explicit inbox scan consume dotfiles and client
+into `quarantine/<sha256>/<name>` and removes the inbox entry if its identity, size
+and timestamps still match. Intake compares the open handle across the copy and
+the path across removal and recovery. This keeps Windows timestamp differences
+between a handle and a path from rejecting an unchanged file. A sync client would
+propagate removal to every other device and shared-folder member. Both `watch`
+and an explicit inbox scan consume dotfiles and client
 metadata (`.dropbox`, `.DS_Store`, `desktop.ini`). The watcher holds a dropped
-directory intact as incomplete; explicit `scan DIRECTORY` still recurses. The inbox settle logic
-also takes a file whose last write is a second old, so a writer that pauses longer
-than that is scanned truncated and the rest of its write is lost with the removed
-inbox entry. On Windows, intake has no `O_NOFOLLOW`: it refuses a symlink,
-junction, hardlink, or cloud-file placeholder from its `lstat` before opening, then
+directory intact as incomplete. Explicit `scan DIRECTORY` still recurses. The watcher
+waits for 1.5 seconds of inactivity on a fresh file. A longer pause can still put a
+partial copy in `clean/` and lose the rest of the write after removal. Close the file
+outside the inbox and publish it by rename. Windows lacks `O_NOFOLLOW`. Intake
+refuses a symlink, junction, hardlink, or cloud-file placeholder from its `lstat`, then
 requires the opened file to match that `lstat` (#102, exercised by
 `docs/verification/check_intake.py` on the `windows-latest` CI job). `watch` still
 needs macOS or Linux, and a real Dropbox or OneDrive placeholder has not been
@@ -1100,7 +1111,12 @@ guessed hash. Multiple reports claiming the same rejected path are also unassoci
 This is a best-effort snapshot during concurrent intake or release, not a transaction
 or a content-integrity check. Poll again when entries move. Report paths must match
 the held name and digest slot (including its prior quarantine/clean location after a
-move). A stale report can still describe older rules or a previous same-name copy.
+move). Gate homes are made absolute when the command or `GatePaths` object is
+created, without resolving symlinks. New intake reports therefore keep the same
+association when read from another working directory. Legacy relative report
+paths do not record their original working directory and remain unassociated
+when they cannot match exactly. A stale report can still describe older rules or
+a previous same-name copy.
 Never use `release_eligible`, an empty index, or the absence of a finding as admission
 authority. The release command below freshly verifies the bytes, rules, findings,
 and audit trail before authorizing a release.
@@ -1120,7 +1136,9 @@ reviewed source file as `--path`. For the pre-read example, use
 `YARA_GATE_HOME` and the reviewed source path. The command rescans the bytes,
 checks the ruleset and findings against the last report for the digest, and
 moves a blocked copy to `clean/<sha256>/` after recording the review. An
-in-place file stays in place. Releases require a terminal by default. Use
+in-place file stays in place. If its release replaces the stored report for a held
+copy of the same bytes, releasing that held copy still requires fresh review, a
+matching fresh scan and verified prior audit evidence. Releases require a terminal by default. Use
 `--non-interactive` only to record a completed human review in a non-TTY session.
 A refusal exits 2 with `release refused: <reason>`; standard input closed at start
 counts as no terminal. A release whose confirmation line cannot be written exits 2
@@ -1151,7 +1169,10 @@ identity. Windows records the username with `uid: null`. Use a private gate
 home with OS access controls. The chain detects inconsistent edits and
 deletions, and cannot authenticate a log and head both rewritten by someone
 with access to that home. Preserve the printed head with your review evidence.
-Keep secrets and file content out of the reason. If the log fails verification,
+Keep secrets and file content out of the reason. A failure before the new head is
+published restores the prior log length or removes a newly created log. If the
+rollback itself fails or the process is killed mid-write, verification can still fail.
+An existing corrupt log is never repaired by an append. If the log fails verification,
 the scanner keeps the hold. Previously moved copies require a new scan to
 re-evaluate their disposition.
 

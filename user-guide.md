@@ -50,7 +50,7 @@ Scanning works offline with the 89 shipped local rules before this optional step
 uv run --no-sync yara-gate setup
 ```
 
-`setup` downloads the packs pinned in `rules.lock`, checks each sha256, and compiles them before it replaces anything. Running it is the consent to use the network. Running it again prints `already set up` without touching the network while every recorded vendor file is present; `--force` downloads again. Until it has run, a scan on a terminal prints `note: vendor packs not installed; run 'yara-gate setup' once` on stderr and still scans with the shipped rules. Pipes, hooks, and `--json` callers do not see that line. The scan path itself never downloads anything.
+`setup` checks that every pack name is a single portable directory name before downloading. It downloads the packs pinned in `rules.lock`, checks each sha256, and compiles them before it replaces anything. Running it is the consent to use the network. Running it again prints `already set up` without touching the network while every recorded vendor file is present; `--force` downloads again. Until it has run, a scan on a terminal prints `note: vendor packs not installed; run 'yara-gate setup' once` on stderr and still scans with the shipped rules. Pipes, hooks, and `--json` callers do not see that line. The scan path itself never downloads anything.
 
 `rules install` does the same download on demand, but only with the flag; without it, it exits 2 and prints `refusing: pass --allow-network`:
 
@@ -100,7 +100,12 @@ the command. Removing an entry after the rejection check can still leave a
 report because reports are written before relocation.
 These rejections print a reason and use `reports/rejected-<token>.json`; the token
 is not a content hash. Write outside the inbox and rename completed files into
-it; temporary dotfiles inside the inbox are not exempt. When it finishes a file it prints a line like:
+it. Temporary dotfiles inside the inbox are not exempt. Intake checks the source
+again after copying and before admission. An observed change returns incomplete
+and leaves the source for retry. A change found before staging leaves prior
+copies and reports intact. The watcher waits 1.5 seconds after a fresh write. A
+longer pause can still look like completion. The final check and unlink are separate
+filesystem operations. When it finishes a file it prints a line like:
 
 ```text
 clean sha256=<64 hex chars>
@@ -129,6 +134,11 @@ a blocked inbox copy. See [reviewed document releases](docs/integrations.md#revi
 for in-place files, audit records, and rescan behavior.
 
 Stop watch with Control-C. One watch runs per gate home: it holds an operating-system lock on `~/YaraGate/.watch.lock`, so a second start exits 2 with `watch already running`. The lock is released when the watcher exits or crashes, so a stale file or a reused process ID never keeps the next start out. A `.watch.pid` left by an earlier release is ignored and removed.
+
+A relative `--home` is anchored to the directory where you start the command.
+`install-agent` records that absolute home in its plist, so launchd can start
+from a different directory. This does not resolve symlinks or expand a literal
+`~` passed to commands other than `held`. Let your shell expand `~` when needed.
 
 On startup, watch finishes a recorded pending intake using its original policy,
 rules root, and timeout before accepting new drops. If the scan is incomplete,

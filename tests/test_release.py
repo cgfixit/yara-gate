@@ -134,6 +134,82 @@ def test_an_external_head_catches_a_consistent_rewrite(tmp_path: Path) -> None:
         log.verify(expected_head=recorded)
 
 
+def test_close_error_after_publishing_first_head_keeps_both_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import contextmanager
+
+    log = AuditLog(tmp_path / "log.jsonl")
+    fdopen = os.fdopen
+
+    @contextmanager
+    def close_error(fd: int, mode: str, buffering: int):
+        with fdopen(fd, mode, buffering=buffering) as handle:
+            yield handle
+        raise OSError("late close error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fdopen", close_error)
+        with pytest.raises(OSError, match="late close error"):
+            log.append(KEY, reason="reviewed", reviewer=REVIEWER)
+    assert log.verify() == 1
+    assert log.contains(KEY)
+
+
+@pytest.mark.parametrize("existing", [False, True])
+@pytest.mark.parametrize("failure", ["head", "short_write", "fsync"])
+def test_failed_audit_append_preserves_verified_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing: bool, failure: str
+) -> None:
+    from yara_gate import release
+
+    log = AuditLog(tmp_path / "log.jsonl")
+    if existing:
+        log.append(KEY, reason="earlier review", reviewer=REVIEWER)
+    before = log.path.read_bytes() if existing else None
+    head = log.head()
+    write = os.write
+    fsync = os.fsync
+    failed = False
+
+    def fail_head(path: Path, text: str) -> None:
+        raise OSError("head unavailable")
+
+    def short_write(fd: int, data: bytes) -> int:
+        return write(fd, data[:10])
+
+    def fail_fsync(fd: int) -> None:
+        nonlocal failed
+        if not failed:
+            failed = True
+            raise OSError("sync unavailable")
+        fsync(fd)
+
+    with monkeypatch.context() as patch:
+        if failure == "head":
+            patch.setattr(release, "_replace_text", fail_head)
+        elif failure == "short_write":
+            patch.setattr(os, "write", short_write)
+        else:
+            patch.setattr(os, "fsync", fail_fsync)
+        with pytest.raises((OSError, AuditLogError)):
+            log.append(KEY, reason="failed review", reviewer=REVIEWER)
+    assert log.verify(expected_head=head) == int(existing)
+    assert (log.path.read_bytes() if log.path.exists() else None) == before
+    assert log.contains(KEY) is existing
+    log.append(KEY, reason="retry review", reviewer=REVIEWER)
+    assert log.verify() == int(existing) + 1
+
+
+def test_append_does_not_repair_existing_corruption(tmp_path: Path) -> None:
+    log = _two_entries(tmp_path)
+    log.path.write_bytes(log.path.read_bytes() + b"partial")
+    before = log.path.read_bytes()
+    with pytest.raises(AuditLogError):
+        log.append(KEY, reason="new review", reviewer=REVIEWER)
+    assert log.path.read_bytes() == before
+
+
 def test_concurrent_appends_keep_the_chain(tmp_path: Path) -> None:
     log = AuditLog(tmp_path / "log.jsonl")
     threads = [
@@ -257,3 +333,58 @@ def test_release_cli_refuses_a_stored_report_nested_past_the_decoder(
     assert result.exit_code == 2
     assert "release refused: stored report is not readable" in result.output
     assert (slot / "setup.md").read_bytes() == GUIDE
+
+
+@pytest.mark.parametrize(
+    "evidence", ["valid", "missing", "corrupt", "other_key", "changed_rules", "changed_bytes"]
+)
+def test_release_held_copy_after_reviewing_an_outside_copy(
+    tmp_path: Path, rules_copy: Path, evidence: str
+) -> None:
+    from typer.testing import CliRunner
+
+    from yara_gate.cli import app
+
+    home = tmp_path / "gate"
+    source = home / "inbox" / "setup.md"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(GUIDE)
+    outside = tmp_path / "setup.md"
+    outside.write_bytes(GUIDE)
+    digest = hashlib.sha256(GUIDE).hexdigest()
+    flags = ["--home", str(home), "--rules", str(rules_copy)]
+    runner = CliRunner()
+    assert (
+        runner.invoke(app, ["scan", str(source), "--policy", "agent-document", *flags]).exit_code
+        == 1
+    )
+    command = ["release", digest, "--reason", "Reviewed exact bytes", "--non-interactive", *flags]
+    result = runner.invoke(app, [*command, "--path", str(outside)])
+    assert result.exit_code == 0, result.output
+    log = release_log(home)
+    blocked = home / "blocked" / digest / source.name
+    if evidence in {"missing", "other_key"}:
+        log.path.unlink()
+        log.head_path.unlink()
+        if evidence == "other_key":
+            log.append(KEY, reason="unrelated review", reviewer=REVIEWER)
+    elif evidence == "corrupt":
+        log.path.write_bytes(log.path.read_bytes() + b"partial")
+    elif evidence == "changed_rules":
+        rule = rules_copy / "local" / "agent_eicar.yar"
+        rule.write_text(rule.read_text() + "\n// changed\n")
+    elif evidence == "changed_bytes":
+        blocked.write_bytes(GUIDE + b"changed")
+    result = runner.invoke(app, command)
+    clean = home / "clean" / digest / source.name
+    if evidence == "valid":
+        assert result.exit_code == 0, result.output
+        assert clean.read_bytes() == GUIDE
+        assert not blocked.exists()
+        assert log.verify() == 2
+        report = json.loads((home / "reports" / f"{digest}.json").read_text())
+        assert report["policy_reason"] == DOCUMENT_RELEASE
+    else:
+        assert result.exit_code == 2, result.output
+        assert blocked.exists()
+        assert not clean.exists()

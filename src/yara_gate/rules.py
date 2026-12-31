@@ -4,6 +4,7 @@ import functools
 import hashlib
 import io
 import json
+import ntpath
 import os
 import re
 import secrets
@@ -17,7 +18,7 @@ import zipfile
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import IO, Any
 
 import platformdirs
@@ -98,12 +99,36 @@ class RuleIntegrityError(RuleDownloadError, ValueError):
     """A downloaded pack did not match its pinned sha256. The message names the pack."""
 
 
+class RulePackNameError(RuleDownloadError, ValueError):
+    """A pack name cannot be used as a portable directory name."""
+
+
+def _validate_pack_name(name: str) -> None:
+    # Python 3.13 moved this check from pathlib to the path module. Locks
+    # must work on Windows even when they are installed on a POSIX host.
+    reserved = getattr(ntpath, "isreserved", None)
+    if (
+        not isinstance(name, str)
+        or not name
+        or name in {".", ".."}
+        or "/" in name
+        or "\\" in name
+        or (reserved(name) if reserved else PureWindowsPath(name).is_reserved())
+        or name.endswith((".", " "))
+        or any(ord(char) < 32 or char in '<>:"|?*' for char in name)
+    ):
+        raise RulePackNameError("invalid pack name")
+
+
 @dataclass(kw_only=True, slots=True)
 class PackPin:
     name: str
     url: str
     pin: str
     sha256: str
+
+    def __post_init__(self) -> None:
+        _validate_pack_name(self.name)
 
     @classmethod
     def model_validate(cls, data: object) -> "PackPin":
@@ -1070,6 +1095,8 @@ def install_packs(
     lock = lock_for_install(root)
     if not lock.packs:
         raise ValueError("rules.lock has no packs")
+    for pack in lock.packs:
+        _validate_pack_name(pack.name)
     staging = _staging_dir(root)
     try:
         for pack in lock.packs:
@@ -1130,6 +1157,7 @@ def _fetch_git(
 
 
 def _extract_locked(pack: PackPin, blob: bytes, vendor: Path) -> None:
+    _validate_pack_name(pack.name)
     if pack.name == "yara-forge-core" or blob.startswith(b"PK"):
         _extract_zip(blob, vendor / "yara-forge")
         return

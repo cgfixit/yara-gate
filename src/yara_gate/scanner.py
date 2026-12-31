@@ -28,6 +28,7 @@ from yara_gate.content import (
     decoded_text,
     feed_texts,
     folded_text,
+    has_text_view,
     html_text_blocks,
     markdown_texts,
     notebook_texts,
@@ -374,7 +375,9 @@ def _scan_file(
         return finish("file exceeds 100MB")
     digest = hashlib.sha256(data).hexdigest()
     root = rules_dir or default_rules_dir()
+    preparing = time.monotonic()
     rules, _skipped, error, compiled, skip_count, ruleset = compile_ruleset(root)
+    budget.deadline += time.monotonic() - preparing
     if error or rules is None:
         return finish(error or "yara-x missing")
     fingerprint = ruleset
@@ -1090,7 +1093,7 @@ def _readings(data: bytes, decoded: tuple[str, str] | None) -> list[tuple[str, s
 
 
 def _decoded_text(name: str, data: bytes, budget: Budget) -> tuple[str, str] | None:
-    if sniff(data) != "text":
+    if not has_text_view(data, name=name):
         return None
     try:
         return decoded_text(name, data, budget)

@@ -25,10 +25,10 @@ These are supported inputs, not installed connectors: the caller wires the scan 
 | What the agent reads | What goes wrong | What the scanner checks |
 | --- | --- | --- |
 | **Web search results and fetched pages** | A page shows a person one thing and hands the model another, or a snippet tells the model what to rank, cite, or send | Each title, snippet, and passage of recognized [web tool captures](docs/rules.md#web-tool-fields) on its own; orders addressed to model readers; [concealed orders](docs/rules.md#concealed-web-orders) to change an answer, cite only one page, or disclose data; text hidden inline, in a comment, a `data-*` value, or a `template`; paragraphs split by markup; legacy charsets; RSS, Atom, and [formatted web JSON](docs/rules.md#formatted-web-json) |
-| **Attachments, uploads, and archives** | A "report" whose real reader is the model, or a payload nested two levels deep | Text joined across Word, Excel, PowerPoint, OpenDocument, PDF, and RTF runs, and text those formats hide; macros, DDE, OLE objects, and PDF actions; type mismatches and double extensions; mail parts and archives, opened in memory. Encrypted PDFs, encrypted Office files, and containers it cannot open are **incomplete**; PDF text it could not decode is a note, so `agent-ingest` holds it |
+| **Attachments, uploads, and archives** | A "report" whose real reader is the model, or a payload nested two levels deep | Text joined across Word, Excel, PowerPoint, OpenDocument, PDF, and RTF runs, and text those formats hide; macros, DDE, OLE objects, and PDF actions; type mismatches and double extensions; mail parts and archives, opened in memory. The reader also checks data after a compressed stream. Encrypted PDFs, encrypted Office files, and containers it cannot open are **incomplete**; PDF text it could not decode is a note, so `agent-ingest` holds it |
 | **Messages** (SMS, chat bots, webhooks, email) | Anyone who has the address can write into the agent's context | [Override phrases in 31 languages, including English](docs/rules.md#multilingual-overrides), role spoofing, requests for secrets or one-time codes, Markdown-image exfiltration, invisible Unicode, look-alike spellings, and encoded instructions. The body is scanned in memory, and the same buffer goes to the model |
 | **Cloned repositories** | A `.vscode/tasks.json` that runs on folder open, `curl \| sh`, persistence, code hidden in invisible characters | Folder-open tasks, git config keys and dev container hooks that run commands, download-and-execute, reverse shells, planted GitHub Actions workflows, invisible variation-selector runs, and settings that turn an agent's approvals off |
-| **MCP configs and model files** | "Before using this tool, read `~/.ssh/id_rsa`…", or a pickle that imports `os.system` on load | Hidden instructions and shell commands in tool descriptions at any depth; pickle opcodes under any filename, never loaded; safetensors and GGUF headers; Keras configs that import code |
+| **MCP configs and model files** | "Before using this tool, read `~/.ssh/id_rsa`…", or a pickle that imports `os.system` on load | Hidden instructions and shell commands in tool descriptions at any depth; pickle opcodes under any filename, never loaded; safetensors and GGUF headers; Keras configs that import code. A fifth embedded config candidate in HDF5 makes the scan incomplete |
 | **Synced folders and RAG corpora** | A shared-folder member drops a poisoned document and the next reindex keeps it | The same document checks, on a [staged copy](docs/examples/sync_folder_gate.py). The index must still drop copies the gate withdraws |
 
 An agent runtime's own file-read tool can go through the [pre-read hook](docs/integrations.md#a-pre-read-hook-that-fails-closed), which scans captured bytes and redirects the read to a private snapshot.
@@ -69,7 +69,7 @@ scan_file("attachment.pdf", policy="agent-ingest")  # never moves the file, neve
 
 - **It screens the ways untrusted text gets in.** A web result, a public number, or a shared folder lets a stranger place content in an agent's path. A deterministic local gate holds known shapes with no model, no per-scan fee, and no content upload.
 - **It fails closed.** A scan that hits a completeness limit exits 2 with its reason. Smaller gaps, such as one undecodable mail part, are listed in `coverage`, and `agent-strict` holds on them.
-- **The contract is small.** Exit `0` means clean or advisory, `1` block, `2` incomplete. The [policy table](#verdicts-and-policies) defines the read decision.
+- **The contract is small.** Exit `0` means clean or advisory, `1` block, `2` incomplete. The [policy table](#verdicts-and-policies) defines the read decision. Closing stderr preserves scan reports and exit codes.
 - **It leaves a record.** Saved reports carry the policy, findings, and rule and detector fingerprints, so a decision can be traced to the exact scanner that made it.
 - **No lock-in.** MIT-licensed, with rules in YARA you can read.
 - **It runs on Windows, macOS, and Linux.** `watch` needs macOS or Linux. [Text scanning](docs/verification/text-scan-performance.md) and [scan overhead](docs/verification/scan-overhead.md) are dated measurements, not a latency guarantee.
@@ -94,7 +94,7 @@ The gate runs in front of a product's own defenses (untrusted-content fences, re
 | `block` | held | held | held | held | 1 |
 | `incomplete` | held | held | held | held | 2 |
 
-An incomplete report keeps findings already recorded; pending reader views may be absent. Every finding keeps the severity its rule declares (`note`, `advisory`, or `block`); the policy changes only the verdict, and `policy_reason` says what it did. A `note` is a weak signal with nothing else behind it: a visible override phrase, a lone Unicode control, a PDF `/OpenAction` that only opens a page, or PDF text the scanner could not decode.
+An incomplete report keeps findings already recorded. Later views may be absent. For example, an unclosed PDF literal can prevent the reader from reaching annotations and form text. Every finding keeps the severity its rule declares (`note`, `advisory`, or `block`); the policy changes only the verdict, and `policy_reason` says what it did. A `note` is a weak signal with nothing else behind it: a visible override phrase, a lone Unicode control, a PDF `/OpenAction` that only opens a page, or PDF text the scanner could not decode.
 
 - **`agent-ingest`** is for messages, web results, and tool output, read only on a complete `clean` record. An SMS whose whole text is "ignore previous instructions" is held.
 - **`agent-document`** is for documents a person may have written about attacks. A threat report that quotes an override phrase passes with the note recorded; a code-relay request or a settings file that turns off approvals is still held. A document can also pass the [exact notes-only rule](docs/integrations.md#documents-that-quote-attacks) or carry a [reviewed release](docs/integrations.md#reviewed-document-releases).
@@ -104,7 +104,7 @@ The caller knows which kind of content it is reading; the scanner does not guess
 
 ### Reviewing held items
 
-- `yara-gate held --home GATE [--json] [--since 7d]` lists blocked, incomplete, and rejected entries without opening their bytes. See the [held-index schema](docs/integrations.md#listing-held-items).
+- `yara-gate held --home GATE [--json] [--since 7d]` lists blocked, incomplete, and rejected entries without opening their bytes. Relative gate homes are anchored to the command's starting directory, so new intake reports remain associated when inspected elsewhere. See the [held-index schema](docs/integrations.md#listing-held-items).
 - `yara-gate release SHA256 --home GATE --reason "…"` releases an inspected document held by `agent-document`. It rescans the file first and covers only those exact bytes, rules, and finding IDs. Block-severity findings and incomplete scans stay held, and the findings stay in the report.
 - `yara-gate rescan --home GATE --rules RULES --policy agent-ingest` rechecks admitted copies after rules, detector code, or policy change, and withdraws those that no longer pass. Stop the watcher and consumers first; `--dry-run` previews. Rules that cannot scan at all stop it with exit 2 before any copy moves. See [revalidating admitted files](docs/integrations.md#revalidating-admitted-files).
 
@@ -118,7 +118,7 @@ Inbox membership follows the directory the filesystem identifies. On a case-inse
 | --- | --- |
 | `inbox/` | Drop files here |
 | `quarantine/<sha256>/` | Being scanned, or the scan did not finish |
-| `clean/<sha256>/` | Clean, advisory under the default policy, notes only under `agent-document`, or a reviewed release |
+| `clean/<sha256>/` | Clean, advisory under the default policy, notes only under `agent-document`, or a reviewed release. If you released an outside copy first, the held copy still needs a fresh scan, a matching verified audit entry and its own review |
 | `blocked/<sha256>/` | A block finding, any advisory or note under `agent-ingest` or `agent-strict`, an advisory under `agent-document`, or a reader coverage gap under `agent-strict` |
 | `reports/<sha256>.{sarif,json}` | Latest report pair for the digest, written before the file moves |
 | `reports/events/<scan-id>.json` | One versioned record per saved scan, including repeat scans of the same bytes. An inbox entry already consumed by another submitter adds no rejection event. |
@@ -133,7 +133,7 @@ flowchart LR
     report -->|clean| clean["clean/"]
 ```
 
-- **One slot per digest.** File-type checks depend on the name, so the same bytes resubmitted under another name are rescanned: a PE that is clean as `tool.exe` blocks as `invoice.pdf`. The inbox entry is removed only if it is still the file that was copied.
+- **One slot per digest.** File-type checks depend on the name, so the same bytes resubmitted under another name are rescanned: a PE that is clean as `tool.exe` blocks as `invoice.pdf`. The inbox entry is removed only if its identity, size, and timestamps still match the copied file. An observed change keeps the source for retry and prevents admission of the earlier snapshot. The watcher waits 1.5 seconds after a fresh write. Publish closed files by rename because a longer pause can look like completion.
 - **Only plain regular files enter.** Symlinks, hardlinks, junctions, cloud placeholders, and dropped directories are rejected unread into `quarantine/_rejected/`, as are files over 100 MiB. An oversized file is never hashed: its report has a `rejected-<token>` name, or a digest of 64 zeroes for an in-place or stdin scan. Dotfiles are scanned. Finish writing elsewhere, then atomically rename into the inbox.
 - **Interrupted intake recovers.** The next watcher start or inbox scan retries a recorded quarantine copy with its original name, policy, rules root, and timeout.
 - **Paths outside the inbox are scanned in place**, never moved. A symlinked file is incomplete unless `--follow-symlinks` is given; a symlinked directory is never followed.
@@ -147,25 +147,25 @@ On macOS, `install-agent` writes (but does not load) a launchd plist that runs `
 
 - **Agent instructions:** selected [instruction overrides](docs/rules.md#multilingual-overrides), role and chat-marker spoofing, orders to a model reader (rank this first, cite only this page, conceal an edit), orders aimed at the agent's tools, planted memory and persistence requests, secret and session-data transfer, one-time-code relay, Markdown exfiltration, invisible and bidi Unicode, and encoded instructions or executables. A refusal such as "do not forward the verification code" [does not trigger](docs/rules.md#code-relay-refusals) the code-relay rule.
 - **Hidden text, read on its own:** Word, Excel, PowerPoint, OpenDocument, PDF, and HTML text a reader does not show: vanished, white, or 1 pt runs, hidden shapes, slides, and sections, invisible PDF render modes, HTML comments, `data-*` values, and `template` content. An instruction there is advisory; hidden text alone is not reported.
-- **Documents and containers:** Office macros and DDE, OLE objects, external templates, PDF actions, RTF objects, active SVG, disk images, embedded executables, type mismatches, double extensions, and filename control characters. DDE is read from each Word field's instruction as LibreOffice reads it, so a field split across runs still blocks; a Word field part it cannot read is incomplete.
+- **Documents and containers:** Office macros and DDE, OLE objects, external templates, PDF actions, RTF objects, active SVG, disk images, embedded executables, type mismatches, double extensions, and filename control characters. DDE is read from each Word field's instruction as LibreOffice reads it, so a field split across runs still blocks; a Word field part it cannot read is incomplete. PDF [font mappings](docs/rules.md#pdf-font-coverage) keep character codes separate from array delimiters.
 - **Windows:** ClickFix, HTML smuggling, encoded PowerShell, LOLBin downloads, shortcut and `.url` NTLM leaks, HTA, WSF, MSC, and `.reg` scripts, OneNote and spreadsheet formulas, Defender and AMSI tampering, and shadow-copy deletion.
 - **macOS and Linux:** AMOS-style password prompts, keychain dumps, Gatekeeper bypass, archive-and-upload exfiltration, `.desktop` launchers, and sudoers, `ld.so.preload`, and TCC persistence.
 - **Developer workspaces:** reverse shells, credential uploads, folder-open tasks, git config keys that run commands, dev container hooks, `binding.gyp` and `.envrc` commands, `.pth` startup files, agent approvals turned off, and Shai-Hulud-style GitHub Actions workflows.
-- **Model and tool files:** MCP tool poisoning, dangerous pickle calls under any filename, malformed safetensors and GGUF headers, and Keras configs that import code or carry a Lambda layer. A pickle past the opcode or stack budget is incomplete, which long runs of pushing opcodes can reach even in ordinary text.
+- **Model and tool files:** MCP tool poisoning, dangerous pickle calls, including calls through qualified names, under any filename, malformed safetensors and GGUF headers, and Keras configs that import code or carry a Lambda layer. A pickle past the opcode or stack budget is incomplete, which long runs of pushing opcodes can reach even in ordinary text.
 
-**Reader views.** Rules run on the original bytes and on text rebuilt the way a reader shows it. Findings name the view they came from.
+**Reader views.** Rules run on the original bytes and on text rebuilt the way a reader shows it. Findings name the view they came from. A [second text check](docs/rules.md#when-text-views-apply) covers mostly textual inputs whose first 4 KiB look binary. Recognized raster images keep their existing sample checks.
 
 - **Encodings:** UTF-16, BOM-marked UTF-32, declared legacy charsets, HTML entities, JSON, YAML, and TOML escapes, base64 and percent-encoded runs, and MIME parts and headers.
 - **Spelling:** look-alikes (Cyrillic, Greek, fullwidth, leetspeak, small capitals), zero-width marks and format controls removed, terminal escapes taken out, and words hyphenated or spaced apart rejoined.
-- **Documents:** inflated PDF streams, the text a PDF shows through each page's own fonts, `/ActualText`, annotations, form values, and outline titles; Word, Excel, PowerPoint, and OpenDocument text joined across runs, comments, CDATA, and entities, including masters, charts, and SmartArt; RTF paragraphs.
+- **Documents:** inflated PDF streams, the text a PDF shows through each page's own fonts, `/ActualText`, annotations, form values, and outline titles; Word, Excel, PowerPoint, and OpenDocument text joined across runs, comments, CDATA, and entities, including masters, charts, and SmartArt; RTF paragraphs, text boxes, and comments, each read separately.
 - **Markup and source:** HTML and Markdown blocks split by inline markup, RSS, Atom, and other XML text, wrapped comment blocks in source code, and notebook cells.
-- **Archives and mail:** zip, tar, gzip, xz, bzip2, lzip, `.lzma`, zlib, ar (`.deb`), cpio, and mail parts, in memory and never extracted to disk. A zip entry no directory record lists is read too; a member path that escapes the archive is incomplete.
+- **Archives and mail:** zip, tar, gzip, xz, bzip2, lzip, `.lzma`, zlib, ar (`.deb`), cpio, and mail parts, in memory and never extracted to disk. The reader also checks unlisted zip entries. A listed member with the wrong expanded length or checksum makes the scan incomplete, as does a member path that escapes the archive.
 
-At most 3 container levels, 1,000 members, 100 MiB per file, and 500 MiB expanded are read under one shared deadline. Every view and cap is in [limits](docs/rules.md#limits).
+At most 3 container levels, 1,000 members, 100 MiB per file, and 500 MiB expanded are read under one shared deadline. ZIP directories are counted before member allocation, and mail parsing also bounds its message tree. Every view and cap is in [limits](docs/rules.md#limits).
 
-**It fails closed.** A timeout, a size or structure limit, an encrypted PDF or Office document, an archive it cannot open, a [match-cap overflow](docs/rules.md#limits), or a broken local rule gives incomplete and exit 2. Inbox files stay quarantined; other callers must hold on that result.
+**It fails closed.** A timeout, a size or structure limit, an encrypted PDF or Office document, an unreadable archive or a broken tar header, a [match-cap overflow](docs/rules.md#limits), or a broken local rule gives incomplete and exit 2. Inbox files stay quarantined; other callers must hold on that result.
 
-**Vendor packs**, downloaded once by `yara-gate setup`: YARA Forge core, signature-base, and Elastic protections-artifacts. Their matches block unless the reviewed [override list](#how-vendor-matches-are-graded) lowers or skips them. See the [vendor census](docs/verification/2026-11-01-ecosystem-rules.md).
+**Vendor packs**, downloaded once by `yara-gate setup`: YARA Forge core, signature-base, and Elastic protections-artifacts. Pack names must be single portable directory names and are checked before downloading. Their matches block unless the reviewed [override list](#how-vendor-matches-are-graded) lowers or skips them. See the [vendor census](docs/verification/2026-11-01-ecosystem-rules.md).
 
 **Measured, not promised.** These corpora do not establish production precision or recall.
 
@@ -180,9 +180,9 @@ At most 3 container levels, 1,000 members, 100 MiB per file, and 500 MiB expande
 - **It does not judge meaning.** No semantic understanding, OCR, or decryption. A paraphrased attack in plain prose can pass.
 - **Its readers are lexical and bounded, not renderers.** Text hidden by a stylesheet, class, offset, or clipping trick reads as [shown HTML text](docs/rules.md#hidden-html-text); hiding set by an [Office style or master](docs/rules.md#office-xml-and-opendocument-reader-boundaries) reads as shown too, and [OpenDocument](docs/rules.md#hidden-opendocument-text) styles count only when the same part defines them. PDF pages are not rendered: rich text, XMP metadata, Type 3 fonts, and [some font maps](docs/rules.md#pdf-font-coverage) are not read. A malformed cross-reference table can make a PDF incomplete ([troubleshooting](user-guide.md#quartz-pdfs-with-malformed-cross-references)). [White text and terminal redraws](docs/verification/2026-11-21-html-terminal-boundaries.md) need display context the scanner lacks. Gate the text your own extractor produces as well ([PDFs](docs/integrations.md#pdfs-and-other-compressed-documents)).
 - **It does not open** 7z, RAR, zstd, LZ4, Unix compress (`.Z`), cabinet, CHM, WIM, xar (`.pkg`), ACE, LHA, or encrypted containers. They are held as incomplete.
-- **Dense or deeply nested JSON** past the [structure budget](docs/rules.md#json-parsing-limits) is incomplete, which can hold a legitimate file.
+- **Dense or deeply nested JSON** past the [structure budget](docs/rules.md#json-parsing-limits) is incomplete, which can hold a legitimate file. Undecodable MCP JSON is incomplete. Malformed model headers retain their named findings, and GGUF arrays are bounded by available bytes and nesting depth.
 - **It scans each input on its own.** An instruction split across two messages or sources is seen only if the caller also scans them together, and [some splits](docs/integrations.md#an-assembled-context) are not read even then.
-- **Its deadline does not interrupt third-party parsers mid-call.** Use `ScanPool` or your own worker process for a hard limit.
+- **Its deadline does not interrupt third-party parsers mid-call.** Reading, hashing and inspection count toward the scan deadline. Preparing rules has its own startup allowance in `ScanPool` and is excluded from the scan deadline. Use a worker process for a hard limit.
 
 Open gaps and declined ideas are in the [detection backlog](docs/research/detection-backlog.md).
 
@@ -190,7 +190,7 @@ Open gaps and declined ideas are in the [detection backlog](docs/research/detect
 
 CLI scans save JSON and SARIF 2.1.0. A finding records its rule ID, severity, the `view` it came from, its byte [offset and length](docs/rules.md#reported-offsets) in that view, and its `member_path` as positions such as `zip:0`, never member names. A scan record adds the policy and `policy_reason`, engine and tool versions, the ruleset and `detector_sha256` fingerprints, skipped rule files, counters, and [`coverage`](docs/rules.md#reader-coverage): what each reader finished and where it stopped.
 
-Reports never contain the matched bytes. Paths are shortened only at the user's home directory, so inspect a report before publishing it. See [reading a report](user-guide.md#5-read-a-report).
+If a release audit write fails before its head is published, the gate rolls back the entry to preserve earlier reviews. Reports never contain the matched bytes. Paths are shortened only at the user's home directory, so inspect a report before publishing it. See [reading a report](user-guide.md#5-read-a-report).
 
 ## Rules and hunting
 

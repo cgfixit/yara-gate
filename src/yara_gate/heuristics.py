@@ -71,7 +71,7 @@ def heuristic_findings(
     findings.extend(embedded_findings(data, check))
     pickled, pickle_error = pickle_reduce_findings(data, check)
     findings.extend(pickled)
-    findings.extend(model_header_findings(path, data))
+    findings.extend(model_header_findings(path, data, check))
     keras, keras_error = keras_config_findings(path, data, check)
     findings.extend(keras)
     structure, field_error = ooxml_structure_findings(path, data, check, package=package)
@@ -1213,12 +1213,14 @@ def pickle_reduce_findings(
     ], None
 
 
-def model_header_findings(path: Path, data: bytes) -> list[Finding]:
+def model_header_findings(
+    path: Path, data: bytes, check: Callable[[], None] | None = None
+) -> list[Finding]:
     findings: list[Finding] = []
     suffix = path.suffix.lower()
     if suffix == ".safetensors" and _safetensors_bad(data):
         findings.append(_block("heuristic_safetensors_header"))
-    if (suffix == ".gguf" or data.startswith(b"GGUF")) and _gguf_bad(data):
+    if (suffix == ".gguf" or data.startswith(b"GGUF")) and _gguf_bad(data, check):
         findings.append(_block("heuristic_gguf_header"))
     return findings
 
@@ -1305,25 +1307,26 @@ def keras_config_findings(
     since safe_mode refuses it by default and an operator may still allow it. A config too large
     or too deep to walk completely is incomplete, never clean.
     """
+    hits: set[str] = set()
+    error = None
     for config in _keras_configs(path, data, check):
         if config is _KERAS_END:
-            return [], "keras config exceeds structure limit"
+            error = "keras config exceeds structure limit"
+            break
         if not (isinstance(config, dict) and "class_name" in config):
             # load_model needs class_name at the top. Without it this is a JSON document that
             # merely names a module, such as an API index or a label map, not a loadable model.
             continue
-        hits: set[str] = set()
         _walk_keras(config, hits)
-        findings: list[Finding] = []
-        if "unsafe" in hits:
-            findings.append(_block("heuristic_keras_unsafe_call"))
-        if "lambda" in hits:
-            findings.append(_advisory("heuristic_keras_lambda"))
-        if findings:
-            return findings, None
         if "truncated" in hits:
-            return [], _KERAS_TOO_LARGE
-    return [], None
+            error = _KERAS_TOO_LARGE
+            break
+    findings: list[Finding] = []
+    if "unsafe" in hits:
+        findings.append(_block("heuristic_keras_unsafe_call"))
+    if "lambda" in hits:
+        findings.append(_advisory("heuristic_keras_lambda"))
+    return findings, error
 
 
 def _keras_configs(
@@ -1357,19 +1360,24 @@ def _keras_configs(
         if match is None:
             return
         start = match.start()
-        window = data[start : start + _KERAS_H5_SPAN].decode("utf-8", "replace")
+        window = data[start : start + _KERAS_H5_SPAN].decode("utf-8", "surrogateescape")
         try:
             check_json_structure(window, check, embedded=True)
             config, end = decoder.raw_decode(window)
         except JsonLimit:
             yield _KERAS_END
             return
-        except (json.JSONDecodeError, RecursionError):
+        except json.JSONDecodeError:
             position = start + 1
             continue
+        except (ValueError, RecursionError):
+            yield _KERAS_END
+            return
         yield config
-        # Skip the objects nested inside the one just walked.
-        position = start + max(1, len(window[:end].encode("utf-8")))
+        # Advance by the original byte count, including any non-UTF-8 bytes.
+        position = start + len(window[:end].encode("utf-8", "surrogateescape"))
+    if _KERAS_JSON_START.search(data, position) is not None:
+        yield _KERAS_END
 
 
 def _walk_keras(root: object, hits: set[str]) -> None:
@@ -1777,6 +1785,8 @@ def mcp_tool_findings(
         return [], "mcp json exceeds structure limit"
     except json.JSONDecodeError:
         return [], None
+    except ValueError:
+        return [], "mcp json cannot be decoded"
     except RecursionError:
         # Nested past what json.loads can parse: unwalked, so the same rule as the budget.
         return [], _MCP_TOO_LARGE
@@ -2038,11 +2048,15 @@ def _pickle_pop_mark(stack: list[object]) -> list[object]:
 
 
 def _dangerous(module: str, name: str) -> bool:
-    if name in _PICKLE_NAMES:
+    # Protocol 4 and later resolve a qualified name one attribute at a time.
+    # A safe value constructor is exempt only directly under builtins.
+    *owners, target = name.split(".")
+    if target in _PICKLE_NAMES:
         return True
-    if module in {"builtins", "__builtin__"}:
-        return name not in _PICKLE_SAFE_BUILTINS
-    return module in _PICKLE_MODULES
+    path = [module, *owners]
+    if path[-1] in {"builtins", "__builtin__"} and target in _PICKLE_SAFE_BUILTINS:
+        path.pop()
+    return any(owner in _PICKLE_MODULES for owner in path)
 
 
 def _line(data: bytes, offset: int) -> tuple[str | None, int]:
@@ -2063,7 +2077,7 @@ def _safetensors_bad(data: bytes) -> bool:
         return True
     try:
         parsed = json.loads(data[8 : 8 + header_len])
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):
         return True
     if not isinstance(parsed, dict):
         return True
@@ -2088,7 +2102,7 @@ def _safetensors_bad(data: bytes) -> bool:
     return False
 
 
-def _gguf_bad(data: bytes) -> bool:
+def _gguf_bad(data: bytes, check: Callable[[], None] | None = None) -> bool:
     if len(data) < 24 or data[:4] != b"GGUF":
         return True
     version = int.from_bytes(data[4:8], "little")
@@ -2098,22 +2112,28 @@ def _gguf_bad(data: bytes) -> bool:
         return True
     offset: int | None = 24
     for _ in range(pairs):
-        offset = _gguf_pair(data, offset)
+        if check is not None:
+            check()
+        offset = _gguf_pair(data, offset, check)
         if offset is None:
             return True
     for _ in range(tensors):
+        if check is not None:
+            check()
         offset = _gguf_tensor(data, offset)
         if offset is None:
             return True
     return False
 
 
-def _gguf_pair(data: bytes, offset: int | None) -> int | None:
+def _gguf_pair(
+    data: bytes, offset: int | None, check: Callable[[], None] | None = None
+) -> int | None:
     offset = _gguf_string(data, offset)
     if offset is None or offset + 4 > len(data):
         return None
     value_type = int.from_bytes(data[offset : offset + 4], "little")
-    return _gguf_value(data, offset + 4, value_type)
+    return _gguf_value(data, offset + 4, value_type, check=check)
 
 
 def _gguf_tensor(data: bytes, offset: int | None) -> int | None:
@@ -2140,26 +2160,41 @@ def _gguf_string(data: bytes, offset: int | None) -> int | None:
     return offset + 8 + size
 
 
-def _gguf_value(data: bytes, offset: int, value_type: int) -> int | None:
-    widths = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}
-    if value_type in widths:
-        size = widths[value_type]
-        if offset + size > len(data):
-            return None
-        return offset + size
+_GGUF_WIDTHS = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}
+_GGUF_MAX_DEPTH = 64
+
+
+def _gguf_value(
+    data: bytes,
+    offset: int,
+    value_type: int,
+    *,
+    depth: int = 0,
+    check: Callable[[], None] | None = None,
+) -> int | None:
+    if check is not None:
+        check()
+    if value_type in _GGUF_WIDTHS:
+        size = _GGUF_WIDTHS[value_type]
+        return offset + size if size <= len(data) - offset else None
     if value_type == 8:
         return _gguf_string(data, offset)
-    if value_type != 9 or offset + 12 > len(data):
+    if value_type != 9 or depth >= _GGUF_MAX_DEPTH or offset + 12 > len(data):
         return None
     element = int.from_bytes(data[offset : offset + 4], "little")
     count = int.from_bytes(data[offset + 4 : offset + 12], "little")
-    if count > 100_000:
+    cursor = offset + 12
+    if element in _GGUF_WIDTHS:
+        size = count * _GGUF_WIDTHS[element]
+        return cursor + size if size <= len(data) - cursor else None
+    minimum = {8: 8, 9: 12}.get(element)
+    if minimum is None or count > (len(data) - cursor) // minimum:
         return None
-    cursor: int | None = offset + 12
     for _ in range(count):
-        cursor = _gguf_value(data, cursor, element) if cursor is not None else None
-        if cursor is None:
+        end = _gguf_value(data, cursor, element, depth=depth + 1, check=check)
+        if end is None:
             return None
+        cursor = end
     return cursor
 
 

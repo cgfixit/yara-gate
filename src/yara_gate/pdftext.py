@@ -142,7 +142,7 @@ _LITERAL_ESCAPES = {
 
 # PDF name escapes can spell the /Font resource key as well as the names it lists.
 _FONT_KEY = rb"(/(?:F|#46)(?:o|#6[fF])(?:n|#6[eE])(?:t|#74))"
-_FONT_RESOURCES = re.compile(_FONT_KEY + rb"[\x00\t\n\f\r ]*(<<.{0,8192}?>>)", re.DOTALL)
+_FONT_RESOURCE_START = re.compile(_FONT_KEY + rb"[\x00\t\n\f\r ]*+<<")
 _FONT_RESOURCE_REF = re.compile(
     _FONT_KEY + rb"[\x00\t\n\f\r ]+([0-9]{1,10})[\x00\t\n\f\r ]+([0-9]{1,5})[\x00\t\n\f\r ]+R\b"
 )
@@ -673,6 +673,25 @@ def _page_content(data: bytes, stream: PdfStream) -> bool:
     return dictionary is not None and not (_NOT_PAGE_KEYS & dictionary.keys())
 
 
+def _font_resources(source: bytes, budget: Budget) -> Iterator[tuple[int, bytes]]:
+    """Inline font dictionaries under the existing 8 KiB grammar, in one forward pass."""
+    position = 0
+    searched = 0
+    close = -1
+    while match := _FONT_RESOURCE_START.search(source, position):
+        budget.check()
+        opening = match.end() - 2
+        position = match.end()
+        limit = min(len(source), position + 8192 + 2)
+        if close < position:
+            # Reuse the searched range when adjacent keys have no closing dictionary.
+            close = source.find(b">>", max(position, searched - 1), limit)
+            searched = limit if close < 0 else close + 2
+        if close >= position and close + 2 <= limit:
+            yield match.end(1), source[opening : close + 2]
+            position = close + 2
+
+
 def _fonts(
     data: bytes,
     streams: list[PdfStream],
@@ -691,15 +710,13 @@ def _fonts(
     suspect_keys: dict[int, dict[int, bytes | set[bytes]]] = {}
     for index, source in enumerate(sources):
         budget.check()
-        for match in _FONT_RESOURCES.finditer(source):
-            body = match.group(2)
+        for key_end, body in _font_resources(source, budget):
             dictionaries.append(body)
             if _FONT_REF_CUE.search(body):
-                suspect_keys.setdefault(index, {})[match.end(1)] = body
-        indirect.update(
-            (int(match.group(2)), int(match.group(3)))
-            for match in _FONT_RESOURCE_REF.finditer(source)
-        )
+                suspect_keys.setdefault(index, {})[key_end] = body
+        for match in _FONT_RESOURCE_REF.finditer(source):
+            budget.check()
+            indirect.add((int(match.group(2)), int(match.group(3))))
     # One pass over the file finds every wanted object; a lookup per key would rescan it.
     definitions.prime(indirect)
     suspect_indirect: dict[int, set[bytes]] = {}
@@ -715,6 +732,7 @@ def _fonts(
         for index, source in enumerate(sources):
             budget.check()
             for match in _FONT_RESOURCE_REF.finditer(source):
+                budget.check()
                 if referenced := suspect_indirect.get(int(match.group(2))):
                     suspect_keys.setdefault(index, {})[match.end(1)] = referenced
     for index, keys in suspect_keys.items():
@@ -1694,14 +1712,18 @@ def _cmap(
     lengths: set[int] = set()
     for kind, body in _cmap_sections(data, budget):
         work.lex(body)
-        items = [
-            _hex_bytes(token.group(1)) if token.group(1) is not None else token.group()
+        # Delimiters are syntax (str). Hex tokens are always data (bytes),
+        # even when <5B> or <5D> decodes to a bracket.
+        items: list[bytes | str] = [
+            _hex_bytes(token.group(1))
+            if token.group(1) is not None
+            else token.group().decode("ascii")
             for token in _CMAP_TOKEN.finditer(body)
         ]
         if kind == b"codespacerange":
             if any(len(item) > _MAX_CMAP_CODE_BYTES for item in items):
                 raise ContentLimit("pdf cmap source code exceeds four bytes")
-            lengths.update(len(item) for item in items[0::2] if item)
+            lengths.update(len(item) for item in items[0::2] if isinstance(item, bytes) and item)
         elif kind == b"bfchar":
             work.spend(len(items) // 2)
             for source, target in zip(items[0::2], items[1::2], strict=False):
@@ -1709,7 +1731,7 @@ def _cmap(
                     break
                 if len(source) > _MAX_CMAP_CODE_BYTES:
                     raise ContentLimit("pdf cmap source code exceeds four bytes")
-                if source and target not in (b"[", b"]"):
+                if isinstance(source, bytes) and source and isinstance(target, bytes):
                     work.spend(0, len(source) + 2 * len(target))
                     mapping[source] = _utf16(target)
                     if carried:
@@ -1745,7 +1767,7 @@ def _cmap_sections(data: bytes, budget: Budget) -> Iterator[tuple[bytes, bytes]]
 
 
 def _cmap_ranges(
-    items: list[bytes], mapping: dict[bytes, str], carried: dict[bytes, str], work: _Cmaps
+    items: list[bytes | str], mapping: dict[bytes, str], carried: dict[bytes, str], work: _Cmaps
 ) -> None:
     """Add bfrange entries to ``mapping``.
 
@@ -1762,18 +1784,25 @@ def _cmap_ranges(
     while index + 2 < len(items) and len(mapping) < MAX_CMAP_ENTRIES:
         low, high, target = items[index], items[index + 1], items[index + 2]
         index += 3
-        if not low or len(low) != len(high) or low in (b"[", b"]") or high in (b"[", b"]"):
+        if (
+            not isinstance(low, bytes)
+            or not isinstance(high, bytes)
+            or not low
+            or len(low) != len(high)
+        ):
             continue
         if len(low) > _MAX_CMAP_CODE_BYTES:
             raise ContentLimit("pdf cmap source code exceeds four bytes")
         first, last = int.from_bytes(low, "big"), int.from_bytes(high, "big")
         if last < first or last - first > 0xFFFF:
             continue
-        if target == b"[":
+        if target == "[":
             # <lo> <hi> [<dst> <dst> ...]: one target per code.
             targets: list[bytes] = []
-            while index < len(items) and items[index] != b"]":
-                targets.append(items[index])
+            while index < len(items) and items[index] != "]":
+                item = items[index]
+                if isinstance(item, bytes):
+                    targets.append(item)
                 index += 1
             index += 1
             targets = targets[: last - first + 1]
@@ -1783,7 +1812,7 @@ def _cmap_ranges(
                 mapping[code] = _utf16(each)
                 carried.pop(code, None)
             continue
-        if target == b"]":
+        if not isinstance(target, bytes):
             continue
         width = max(len(target), 2)
         count = last - first + 1
@@ -2386,7 +2415,7 @@ _TOKEN = re.compile(
     rb"(%[^\r\n]*)"
     rb"|(\()"
     rb"|(<<|>>)"
-    rb"|<([^>]*)>"
+    rb"|<([^<>]*)>"
     rb"|(\[)"
     rb"|(\])"
     rb"|/([^\x00\t\n\f\r ()<>\[\]{}/%]*)"

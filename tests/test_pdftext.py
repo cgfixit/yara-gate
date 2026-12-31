@@ -121,6 +121,29 @@ def _ranges(body: bytes) -> tuple[dict[bytes, str], dict[bytes, str]]:
     return mapping, carried
 
 
+@pytest.mark.parametrize(
+    ("entries", "expected"),
+    [
+        (b"1 beginbfrange <5B> <5D> <0041> endbfrange", "ABC"),
+        (b"1 beginbfrange <5B> <5D> [<0044><0045><0046>] endbfrange", "DEF"),
+        (b"1 beginbfrange <5B> <5D> [<5B><0047><5D>] endbfrange", "[G]"),
+        (b"3 beginbfchar <5B> <5B> <5C> <0048> <5D> <5D> endbfchar", "[H]"),
+    ],
+)
+def test_cmap_code_bytes_are_not_delimiters(entries: bytes, expected: str) -> None:
+    cmap = (
+        b"begincmap\n1 begincodespacerange <00> <FF> endcodespacerange\n" + entries + b"\nendcmap\n"
+    )
+    result = _pages(b"BT /F1 12 Tf 72 700 Td <5B5C5D> Tj ET", cmap)
+    assert result.blocks == [expected]
+    assert not result.unmapped
+
+
+def test_single_character_targets_can_also_be_bracket_bytes() -> None:
+    mapping, _ = _ranges(b"2 beginbfchar <0001> <5B> <0002> <5D> endbfchar\n")
+    assert mapping == {b"\0\1": "[", b"\0\2": "]"}
+
+
 def test_an_overflowing_bfrange_destination_is_read_wrapped_and_carried() -> None:
     mapping, carried = _ranges(b"1 beginbfrange\n<0000> <00FF> <FFFF>\nendbfrange\n")
     assert len(mapping) == 256

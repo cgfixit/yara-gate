@@ -28,7 +28,7 @@ def write_launch_agent(
     log_dir = log_dir or Path.home() / "Library" / "Logs" / "yara-gate"
     payload = {
         "Label": "com.cgfixit.yaragate.watch",
-        "ProgramArguments": [str(program), "watch", "--home", str(home)],
+        "ProgramArguments": [str(program), "watch", "--home", str(home.absolute())],
         "RunAtLoad": True,
         # Restart after a crash or a failed start; a clean stop (exit 0) stays stopped.
         "KeepAlive": {"SuccessfulExit": False},

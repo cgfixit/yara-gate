@@ -1227,3 +1227,67 @@ def test_rule_listing_is_cached_and_still_sees_adds_deletes_and_same_tick_files(
     assert first == sorted(p for p in first if p.suffix == ".yar") + sorted(
         p for p in first if p.suffix == ".yara"
     )
+
+
+@pytest.mark.parametrize(
+    "name", ["", ".", "..", "name/part", "name\\part", "a:b", "pack?", "NUL", "pack.", "pack "]
+)
+def test_pack_name_rejected_at_creation(name: str) -> None:
+    with pytest.raises(ValueError, match="invalid pack name"):
+        PackPin(name=name, url="local-only", pin="0", sha256="a" * 64)
+    with pytest.raises(ValueError, match="invalid pack name"):
+        PackPin.model_validate(dict(name=name, url="local-only", pin="0", sha256="a" * 64))
+
+
+def test_invalid_locked_name_precedes_transport(tmp_path: Path) -> None:
+    root = tmp_path / "rules"
+    root.mkdir()
+    blob = _kept_zip()
+    pin = dict(
+        name="ordinary-pack",
+        url="https://github.com/example/pack.zip",
+        pin="0",
+        sha256=hashlib.sha256(blob).hexdigest(),
+    )
+    (root / "rules.lock").write_text(json.dumps({"packs": [pin, {**pin, "name": "pack?"}]}))
+    requests: list[str] = []
+
+    def transport(url: str) -> bytes:
+        requests.append(url)
+        return blob
+
+    with pytest.raises(ValueError, match="invalid pack name"):
+        install_packs(root, transport=transport)
+    assert requests == []
+    assert sorted(p.name for p in root.iterdir()) == ["rules.lock"]
+
+
+def test_historical_pack_names_remain_valid() -> None:
+    for name in ("yara-forge-core", "signature-base", "elastic", "ordinary-pack"):
+        assert PackPin(name=name, url="local-only", pin="0", sha256="a" * 64).name == name
+
+
+def test_mutated_pack_name_is_rechecked_before_transport(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from yara_gate import rules
+
+    first = PackPin(
+        name="ordinary-pack", url="https://github.com/example/pack.zip", pin="0", sha256="a" * 64
+    )
+    second = PackPin(name="second-pack", url=first.url, pin="0", sha256=first.sha256)
+    second.name = "pack?"
+    monkeypatch.setattr(rules, "lock_for_install", lambda root: RulesLock(packs=[first, second]))
+    requests: list[str] = []
+
+    def transport(url: str) -> bytes:
+        requests.append(url)
+        return b"ordinary stub"
+
+    with pytest.raises(RuleDownloadError, match="invalid pack name"):
+        install_packs(tmp_path, transport=transport)
+    assert requests == []
+    assert list(tmp_path.iterdir()) == []
+    with pytest.raises(RuleDownloadError, match="invalid pack name"):
+        rules._extract_locked(second, b"ordinary stub", tmp_path)
+    assert list(tmp_path.iterdir()) == []
