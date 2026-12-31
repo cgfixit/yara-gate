@@ -161,7 +161,7 @@ On macOS, `install-agent` writes (but does not load) a launchd plist that runs `
 
 At most 3 container levels, 1,000 members, 100 MiB per file, and 500 MiB expanded are read under one shared deadline. Every view and cap is in [limits](docs/rules.md#limits).
 
-**It fails closed.** A timeout, a size or structure limit, an encrypted PDF or Office document, an archive it cannot open, a [match-cap overflow](docs/rules.md#limits), or a broken local rule gives incomplete and exit 2. Inbox files stay quarantined; other callers must hold on that result.
+**It fails closed.** A timeout, a size or structure limit, an encrypted PDF or Office document, an unreadable archive or a broken tar header, a [match-cap overflow](docs/rules.md#limits), or a broken local rule gives incomplete and exit 2. Inbox files stay quarantined; other callers must hold on that result.
 
 **Vendor packs**, downloaded once by `yara-gate setup`: YARA Forge core, signature-base, and Elastic protections-artifacts. Their matches block unless the reviewed [override list](#how-vendor-matches-are-graded) lowers or skips them. See the [vendor census](docs/verification/2026-11-01-ecosystem-rules.md).
 

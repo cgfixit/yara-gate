@@ -1122,7 +1122,8 @@ def _members(unit: ContentUnit, kind: str, budget: Budget) -> Iterator[tuple[int
     elif kind == "tar":
         # Stream mode avoids collecting all member metadata before enforcing the count cap.
         with tarfile.open(fileobj=io.BytesIO(unit.data), mode="r|") as archive:
-            for index, entry in enumerate(archive):
+            count = 0
+            for count, entry in enumerate(archive, 1):
                 budget.member()
                 _check_member_name(entry.name)
                 if entry.isdir():
@@ -1135,7 +1136,18 @@ def _members(unit: ContentUnit, kind: str, budget: Budget) -> Iterator[tuple[int
                 if extracted is None:
                     raise ContentLimit("archive member unreadable")
                 with extracted:
-                    yield index, entry.name, budget.read(extracted)
+                    yield count - 1, entry.name, budget.read(extracted)
+            # After the first entry tarfile stops on a bad header as well as on
+            # a zero block. Its offset still points at the next expected header.
+            end = archive.offset
+            if any(unit.data[end : end + tarfile.BLOCKSIZE]):
+                raise tarfile.ReadError("invalid next tar header")
+            tail = re.compile(rb"[^\0]").search(unit.data, end)
+            if tail:
+                budget.member()
+                with io.BytesIO(unit.data) as remainder:
+                    remainder.seek(tail.start())
+                    yield count, "tar-tail", budget.read(remainder)
     elif kind == "ar":
         yield from _ar_members(unit, budget)
     elif kind == "cpio":
