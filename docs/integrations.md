@@ -1092,7 +1092,12 @@ guessed hash. Multiple reports claiming the same rejected path are also unassoci
 This is a best-effort snapshot during concurrent intake or release, not a transaction
 or a content-integrity check. Poll again when entries move. Report paths must match
 the held name and digest slot (including its prior quarantine/clean location after a
-move). A stale report can still describe older rules or a previous same-name copy.
+move). Gate homes are made absolute when the command or `GatePaths` object is
+created, without resolving symlinks. New intake reports therefore keep the same
+association when read from another working directory. Legacy relative report
+paths do not record their original working directory and remain unassociated
+when they cannot match exactly. A stale report can still describe older rules or
+a previous same-name copy.
 Never use `release_eligible`, an empty index, or the absence of a finding as admission
 authority. The release command below freshly verifies the bytes, rules, findings,
 and audit trail before authorizing a release.

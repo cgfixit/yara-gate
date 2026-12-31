@@ -259,7 +259,7 @@ def held(
 
     try:
         items = held_items(
-            GatePaths(home.expanduser().absolute()),
+            GatePaths(home.expanduser()),
             since=since_seconds(since) if since is not None else None,
         )
     except (OSError, ValueError) as exc:

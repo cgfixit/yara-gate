@@ -61,6 +61,9 @@ _UNREAD_ATTRIBUTES = (
 class GatePaths:
     root: Path
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "root", self.root.absolute())
+
     @property
     def inbox(self) -> Path:
         return self.root / "inbox"

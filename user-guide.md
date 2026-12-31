@@ -118,6 +118,11 @@ for in-place files, audit records, and rescan behavior.
 
 Stop watch with Control-C. One watch runs per gate home: it holds an operating-system lock on `~/YaraGate/.watch.lock`, so a second start exits 2 with `watch already running`. The lock is released when the watcher exits or crashes, so a stale file or a reused process ID never keeps the next start out. A `.watch.pid` left by an earlier release is ignored and removed.
 
+A relative `--home` is anchored to the directory where you start the command.
+`install-agent` records that absolute home in its plist, so launchd can start
+from a different directory. This does not resolve symlinks or expand a literal
+`~` passed to commands other than `held`. Let your shell expand `~` when needed.
+
 On startup, watch finishes a recorded pending intake using its original policy,
 rules root, and timeout before accepting new drops. If the scan is incomplete,
 the file remains in quarantine with a new report. If the pending record itself
