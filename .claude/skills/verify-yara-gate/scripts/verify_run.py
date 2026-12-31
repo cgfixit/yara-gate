@@ -296,15 +296,20 @@ def _doctor(state: dict[str, Any]) -> list[str]:
     demo = state["processes"].get("demo")
     if demo:
         check(_ours(demo), f"demo pid {demo['pid']} alive and is this run's demo")
-        status, headers, body = _get(demo["url"])
-        check(status == 200 and DEMO_TITLE in body, f"GET {demo['url']} serves the workbench")
-        csp = headers.get("Content-Security-Policy", "")
-        check("script-src 'nonce-" in csp, "workbench CSP present with a script nonce")
-        code, data = _post_demo(demo["url"], {"sample": "plain", "policy": "agent-ingest"})
-        ready = code == 200 and data.get("verdict") == "clean" and data.get("compiled_rules")
-        check(bool(ready), f"POST /api/scan sample=plain -> {code} {data.get('verdict')}")
-        if ready:
-            print(f"      compiled_rules={data['compiled_rules']} engine={data['engine_version']}")
+        if not str(demo.get("url", "")).startswith("http://127.0.0.1:"):
+            check(False, "demo URL missing; the server did not finish starting")
+        else:
+            status, headers, body = _get(demo["url"])
+            check(status == 200 and DEMO_TITLE in body, f"GET {demo['url']} serves the workbench")
+            csp = headers.get("Content-Security-Policy", "")
+            check("script-src 'nonce-" in csp, "workbench CSP present with a script nonce")
+            code, data = _post_demo(demo["url"], {"sample": "plain", "policy": "agent-ingest"})
+            ready = code == 200 and data.get("verdict") == "clean" and data.get("compiled_rules")
+            check(bool(ready), f"POST /api/scan sample=plain -> {code} {data.get('verdict')}")
+            if ready:
+                print(
+                    f"      compiled_rules={data['compiled_rules']} engine={data['engine_version']}"
+                )
     watcher = state["processes"].get("watch")
     if watcher:
         check(_ours(watcher), f"watcher pid {watcher['pid']} alive and is this run's watcher")
@@ -313,11 +318,14 @@ def _doctor(state: dict[str, Any]) -> list[str]:
     pages = state["processes"].get("pages")
     if pages:
         check(_ours(pages), f"pages server pid {pages['pid']} alive and is this run's server")
-        status, _, body = _get(pages["url"])
-        check(status == 200 and PAGES_TITLE in body, f"GET {pages['url']} serves the replay")
-        for asset in ("app.mjs", "style.css", "recordings.mjs"):
-            code, _, _ = _get(pages["url"] + asset)
-            check(code == 200, f"GET {asset} -> {code}")
+        if not str(pages.get("url", "")).startswith("http://127.0.0.1:"):
+            check(False, "pages URL missing; the server did not finish starting")
+        else:
+            status, _, body = _get(pages["url"])
+            check(status == 200 and PAGES_TITLE in body, f"GET {pages['url']} serves the replay")
+            for asset in ("app.mjs", "style.css", "recordings.mjs"):
+                code, _, _ = _get(pages["url"] + asset)
+                check(code == 200, f"GET {asset} -> {code}")
     return problems
 
 

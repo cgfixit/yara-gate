@@ -34,7 +34,7 @@ def _jar_ready(path: Path) -> bool:
 def _jar(*, skip_download: bool) -> Path:
     env = os.environ.get("TLA2TOOLS")
     if env:
-        path = Path(env)
+        path = Path(env).expanduser().resolve()
         if _jar_ready(path):
             return path
         _fail(f"TLA2TOOLS={env} is missing or too small to be the TLC jar")
@@ -151,6 +151,10 @@ def _replay() -> None:
             _fail(f"agent-ingest advisory: verdict {result.verdict.value}, expected block")
         if _place(home, result.sha256) != "blocked":
             _fail("agent-ingest advisory did not land in blocked/")
+        if not (home / "reports" / f"{result.sha256}.json").is_file():
+            _fail("agent-ingest: report missing after disposition")
+        if (home / "inbox" / cases["advisory"].name).exists():
+            _fail("agent-ingest: inbox entry still present")
         if paths.pending_intake.exists():
             _fail("agent-ingest: pending marker still present after intake")
         print("replay advisory under agent-ingest: block -> blocked")
