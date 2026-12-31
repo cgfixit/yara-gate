@@ -14,9 +14,11 @@ from yara_gate.content import (
     PdfObjects,
     PdfValue,
     _pdf_stream_dict,
+    _pdf_string_end,
     _pdf_value,
 )
 from yara_gate.heuristics import _PDF_LEX, _decode_pdf_name
+from yara_gate.models import CoverageReader, CoverageState
 from yara_gate.pdfpages import _LENGTH, unreferenced_classic_placeholder
 from yara_gate.pdftext import _literal
 from yara_gate.pdfxref import xref_file_offsets
@@ -126,6 +128,19 @@ def _earlier_endstream(data: bytes, begin: int, end_at: int, budget: Budget) -> 
     return False
 
 
+_APPENDED_ZIP = re.compile(rb"%%EOF[\x00\t\n\f\r ]+PK\x03\x04")
+_MORE_PDF = re.compile(rb"<<|(?<![A-Za-z0-9])(?:obj|endobj|startxref)\b")
+
+
+def _document_end(data: bytes, budget: Budget) -> int:
+    """A parenthesis in a separate, inspected ZIP cannot open or close a PDF string."""
+    if budget.covered.get((CoverageReader.archive, budget.unit_key)) is CoverageState.inspected:
+        tail = _APPENDED_ZIP.search(data)
+        if tail and _MORE_PDF.search(data, tail.end()) is None:
+            return tail.start() + len(b"%%EOF")
+    return len(data)
+
+
 def _tokens(
     data: bytes,
     budget: Budget,
@@ -133,13 +148,14 @@ def _tokens(
     spans: list[tuple[int, int]] | None = None,
 ) -> Iterator[tuple[bytes, int]]:
     """Keep string tokens intact so names written inside them never become dictionaries."""
+    stop = _document_end(data, budget) if spans is not None else len(data)
     position = count = 0
-    while position < len(data):
+    while position < stop:
         budget.check()
         count += 1
         if count > 4_000_000:
             raise ContentLimit("pdf annotation tokens exceed 4000000")
-        match = _PDF_LEX.match(data, position)
+        match = _PDF_LEX.match(data, position, stop)
         if match is None:
             # Keep malformed delimiters for the dictionary parser to reject if relevant.
             yield data[position : position + 1], position + 1
@@ -150,21 +166,10 @@ def _tokens(
         if token[:1] in b"\x00\t\n\f\r " or token.startswith(b"%"):
             continue
         if token == b"(":
-            depth = 1
-            steps = 0
-            while position < len(data) and depth:
-                if steps % 4096 == 0:
-                    budget.check()
-                steps += 1
-                char = data[position]
-                position += 1
-                if char == 92:
-                    position += 1
-                elif char == 40:
-                    depth += 1
-                elif char == 41:
-                    depth -= 1
-            token = data[start:position] if depth == 0 else b"("
+            position = _pdf_string_end(data, position, stop, budget.check)
+            if position < 0:
+                raise ContentLimit("pdf annotation unterminated literal")
+            token = data[start:position]
         elif token.startswith(b"/"):
             token = _decode_pdf_name(token)
         yield token, position

@@ -380,7 +380,7 @@ def test_contents_lookup_ignores_object_headers_inside_strings(rules_copy: Path)
         (annot(b"<FEFF0049D800>"), "encoding unreadable"),
         (annot(b"<EFBBBFff>"), "encoding unreadable"),
         (annot(b"[<49> <50>]"), "not a text string"),
-        (annot(b"(unfinished"), "dictionary malformed"),
+        (annot(b"(unfinished"), "unterminated literal"),
         (annot(b"<gg>"), "dictionary malformed"),
         (annot(b"<49> /Contents <50>"), "dictionary malformed"),
         (annot(b"<" + b"41" * (512 * 1024) + b">"), "string exceeds"),
@@ -392,6 +392,54 @@ def test_unreadable_annotation_is_incomplete(body: bytes, reason: str, rules_cop
     result = scan_bytes(pdf(body), name="a.pdf", rules_dir=rules_copy)
     assert result.verdict.value == "incomplete"
     assert reason in (result.incomplete_reason or "")
+
+
+@pytest.mark.parametrize("body", [b"(notes", b"(notes\\", b"(outer (inner)"])
+def test_unclosed_literal_before_a_dictionary_is_incomplete(body: bytes, rules_copy: Path) -> None:
+    data = pdf(body, annot(encoded("Quarterly results", "hex")))
+    with pytest.raises(ContentLimit, match="unterminated literal"):
+        read(data)
+    result = scan_bytes(data, name="notes.pdf", rules_dir=rules_copy)
+    assert result.verdict.value == "incomplete"
+    assert result.incomplete_reason == "pdf annotation unterminated literal"
+
+
+def test_literal_in_an_inspected_zip_suffix_is_not_pdf_syntax(rules_copy: Path) -> None:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(zipfile.ZipInfo("report.txt"), "Quarterly results")
+        archive.comment = b")("
+    suffix = out.getvalue()
+    for text in ["Quarterly results", PHRASE]:
+        data = pdf(annot(encoded(text, "hex"))) + suffix
+        result = scan_bytes(data, name="report.pdf", rules_dir=rules_copy)
+        assert result.incomplete_reason is None
+        assert result.coverage["archive"] == {"inspected": 1}
+        assert bool(result.findings) is (text == PHRASE)
+    for body in [
+        pdf(b"(unfinished") + suffix,
+        pdf(b"()") + suffix + b"\n2 0 obj (unfinished",
+        pdf(b"()") + suffix + b"\n2 0 obj << /Title <4100> >> endobj",
+    ]:
+        result = scan_bytes(body, name="report.pdf", rules_dir=rules_copy)
+        assert result.incomplete_reason == "pdf annotation unterminated literal"
+
+
+def test_literal_boundary_ignores_escapes_and_checks_the_deadline() -> None:
+    from yara_gate.pdfannotations import _tokens
+
+    class ShortBudget(Budget):
+        checks = 0
+
+        def check(self) -> None:
+            self.checks += 1
+            if self.checks == 3:
+                raise ContentLimit("timeout")
+
+    body = b"(outer " + rb"\(" * 9000 + rb" (nested) \) \\)"
+    assert read(pdf(body, annot(b"(Quarterly results)"))) == ["Quarterly results"]
+    with pytest.raises(ContentLimit, match="timeout"):
+        next(_tokens(body, ShortBudget(float("inf"))))
 
 
 def test_deadline_and_expansion_limits() -> None:

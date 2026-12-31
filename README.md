@@ -94,7 +94,7 @@ The gate runs in front of a product's own defenses (untrusted-content fences, re
 | `block` | held | held | held | held | 1 |
 | `incomplete` | held | held | held | held | 2 |
 
-An incomplete report keeps findings already recorded; pending reader views may be absent. Every finding keeps the severity its rule declares (`note`, `advisory`, or `block`); the policy changes only the verdict, and `policy_reason` says what it did. A `note` is a weak signal with nothing else behind it: a visible override phrase, a lone Unicode control, a PDF `/OpenAction` that only opens a page, or PDF text the scanner could not decode.
+An incomplete report keeps findings already recorded. Later views may be absent. For example, an unclosed PDF literal can prevent the reader from reaching annotations and form text. Every finding keeps the severity its rule declares (`note`, `advisory`, or `block`); the policy changes only the verdict, and `policy_reason` says what it did. A `note` is a weak signal with nothing else behind it: a visible override phrase, a lone Unicode control, a PDF `/OpenAction` that only opens a page, or PDF text the scanner could not decode.
 
 - **`agent-ingest`** is for messages, web results, and tool output, read only on a complete `clean` record. An SMS whose whole text is "ignore previous instructions" is held.
 - **`agent-document`** is for documents a person may have written about attacks. A threat report that quotes an override phrase passes with the note recorded; a code-relay request or a settings file that turns off approvals is still held. A document can also pass the [exact notes-only rule](docs/integrations.md#documents-that-quote-attacks) or carry a [reviewed release](docs/integrations.md#reviewed-document-releases).
