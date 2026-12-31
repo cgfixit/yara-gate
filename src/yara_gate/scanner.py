@@ -1091,7 +1091,7 @@ def _readings(data: bytes, decoded: tuple[str, str] | None) -> list[tuple[str, s
 
 
 def _decoded_text(name: str, data: bytes, budget: Budget) -> tuple[str, str] | None:
-    if not has_text_view(data):
+    if not has_text_view(data, name=name):
         return None
     try:
         return decoded_text(name, data, budget)

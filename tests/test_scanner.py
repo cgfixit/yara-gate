@@ -173,6 +173,24 @@ def test_text_fallback_preserves_typed_and_binary_boundaries() -> None:
     assert not viewed(b"\x01" * 512 + b" " * 4096 + b"A &amp; B")
 
 
+def test_text_fallback_respects_raster_samples(rules_copy: Path) -> None:
+    import struct
+
+    width, height = 128, 64
+    pixels = bytes(width * 3) + bytes((239, 184, 143)) * (width * (height - 1))
+    header = struct.pack("<2sIHHI", b"BM", 54 + len(pixels), 0, 0, 54)
+    info = struct.pack("<IiiHHIIiiII", 40, width, height, 1, 24, 0, len(pixels), 2835, 2835, 0, 0)
+    data = header + info + pixels
+    result = scan_bytes(data, name="chart.BMP", rules_dir=rules_copy, policy="agent-document")
+    assert result.verdict is Verdict.clean
+    assert not result.findings
+    assert not list(text_views(data, Budget(time.monotonic() + 10), name="chart.BMP"))
+
+    # The same header under a text suffix does not establish an image reading.
+    other = scan_bytes(data, name="chart.txt", rules_dir=rules_copy, policy="agent-document")
+    assert any(f.rule_id == "heuristic_variation_selector_run" for f in other.findings)
+
+
 def test_binary_unit_has_no_unicode_control_finding(tmp_path: Path, rules_copy: Path) -> None:
     payload = bytes(range(256)) * 64 + "\u202e\u200b\u2066".encode()
     result = _scan(tmp_path, rules_copy, "noise.dat", payload)
