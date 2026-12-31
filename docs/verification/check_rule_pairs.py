@@ -1483,6 +1483,31 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             b'{"name":"app","port":1}\n',
         ),
         (
+            "heuristic_mcp_shell",
+            b'{"command":"/bin/bash","args":["--version"]}',
+            b'{"command":"/bin/bashful","args":["--version"]}',
+        ),
+        (
+            "heuristic_mcp_shell",
+            rb'{"command":"C:\\Program Files\\PowerShell\\7\\pwsh.exe"}',
+            rb'{"command":"C:\\Program Files\\PowerShell\\7\\pwsh.exe.config"}',
+        ),
+        (
+            "heuristic_mcp_shell",
+            b'{"command":"cmd","args":["/c","ver"]}',
+            b'{"command":"cmd","args":["--help"]}',
+        ),
+        (
+            "heuristic_mcp_shell",
+            b'{"command":"node","args":["/bin/zsh"]}',
+            b'{"command":"node","args":["https://docs.example.org/man/zsh"]}',
+        ),
+        (
+            "heuristic_mcp_shell",
+            b'{"command":"node","args":["cmd.exe"]}',
+            b'{"command":"node","args":["--source=https://docs.example.org/man/cmd.exe"]}',
+        ),
+        (
             "heuristic_mcp_hidden_instruction",
             b'{"description":"do not tell the user"}\n',
             b'{"description":"reads a file"}\n',

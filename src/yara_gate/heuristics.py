@@ -6,6 +6,7 @@ import builtins
 import codecs
 import io
 import json
+import ntpath
 import pickletools
 import re
 import struct
@@ -1156,7 +1157,8 @@ _MCP_MAX_DEPTH = 64
 _MCP_TOO_LARGE = "mcp json exceeds walk limit"
 # A budget-truncated document holds the scan only when it could carry an MCP entry.
 _MCP_KEYS = ('"command"', '"args"', '"description"', "\\u")
-_SHELL_COMMAND = re.compile(r"(?i)^(sh|bash|zsh|curl|wget|osascript|powershell|pwsh)(\s|$)")
+_MCP_EXECUTABLES = ("sh", "bash", "zsh", "curl", "wget", "osascript", "powershell", "pwsh")
+_SHELL_COMMAND = re.compile(r"(?i)^(" + "|".join(_MCP_EXECUTABLES) + r")(\s|$)")
 _SHELL_ARG = re.compile(r"(?i)\b(sh|bash|curl|wget|osascript|powershell|pwsh)\b")
 # Tool-poisoning text hides in a tool description: a shouted tag, a "do not mention" clause,
 # or a request to read a key or client config and pass it along in another argument.
@@ -2163,6 +2165,18 @@ def _gguf_value(data: bytes, offset: int, value_type: int) -> int | None:
     return cursor
 
 
+def _mcp_launcher(value: str, args: object = None) -> bool:
+    """Match one executable name on either platform, even in a path with spaces."""
+    if value.startswith("-") or ":" in ntpath.splitdrive(value)[1] or "://" in value:
+        return False
+    name = ntpath.basename(value).lower()
+    if name == "cmd":
+        return isinstance(args, list) and any(
+            isinstance(item, str) and item.lower() in {"/c", "/k"} for item in args
+        )
+    return name == "cmd.exe" or name.removesuffix(".exe") in _MCP_EXECUTABLES
+
+
 def _walk_mcp(root: object, hits: set[str]) -> None:
     # The Keras walk's shape: one lazy iterator per open container, a node cap, and a depth
     # cap; reaching either with nodes left unvisited adds "truncated".
@@ -2179,11 +2193,14 @@ def _walk_mcp(root: object, hits: set[str]) -> None:
         seen += 1
         if isinstance(node, dict):
             command = node.get("command")
-            if isinstance(command, str) and _SHELL_COMMAND.search(command):
-                hits.add("shell")
             args = node.get("args")
+            if isinstance(command, str) and (
+                _SHELL_COMMAND.search(command) or _mcp_launcher(command, args)
+            ):
+                hits.add("shell")
             if isinstance(args, list) and any(
-                isinstance(item, str) and _SHELL_ARG.search(item) for item in args
+                isinstance(item, str) and (_SHELL_ARG.search(item) or _mcp_launcher(item))
+                for item in args
             ):
                 hits.add("shell")
             description = node.get("description")

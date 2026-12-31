@@ -513,6 +513,50 @@ def test_mcp_entry_position_cannot_hide_it(document: object) -> None:
     assert {item.rule_id for item in findings} == {"heuristic_mcp_shell"}
 
 
+@pytest.mark.parametrize(
+    ("command", "args", "hit"),
+    [
+        ("bash", ["--version"], True),
+        ("/bin/bash", ["--version"], True),
+        ("/usr/bin/zsh", ["--version"], True),
+        ("/usr/bin/curl", ["--version"], True),
+        ("/opt/homebrew/bin/wget", ["--version"], True),
+        (r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", [], True),
+        (r"C:\Program Files\PowerShell\7\PwSh.EXE", [], True),
+        ("cmd.exe", [], True),
+        ("cmd", ["/c", "ver"], True),
+        (r"C:\Windows\System32\CMD", ["/K", "ver"], True),
+        ("https://docs.example.org/man/cmd", ["/c"], False),
+        ("--label=/docs/cmd", ["/k"], False),
+        ("node", ["/bin/zsh"], True),
+        ("node", ["cmd.exe"], True),
+        ("node", ["zsh"], True),
+        ("node", ["--title", "zsh guide"], False),
+        ("/bin/bashful", ["--version"], False),
+        ("/opt/bash/server", [], False),
+        (r"C:\Tools\pwsh.exe.config", [], False),
+        ("cmd", ["--help"], False),
+        ("node", ["cmd.exe.config"], False),
+        ("node", ["zshrc"], False),
+        ("node", ["report-cmd.json"], False),
+        ("node", ["--name", "cmd"], False),
+        ("node", ["--source", "https://docs.example.org/man/zsh"], False),
+        ("node", ["--source=https://docs.example.org/man/zsh"], False),
+        ("node", ["https://docs.example.org/man/cmd.exe"], False),
+        ("node", ["--manual=/docs/zsh"], False),
+        ("node", ["file:/docs/cmd.exe"], False),
+        ("node", ["bash"], True),
+    ],
+)
+def test_mcp_shell_spelling(command: str, args: list[str], hit: bool) -> None:
+    from yara_gate.heuristics import mcp_tool_findings
+
+    payload = json.dumps({"mcpServers": {"demo": {"command": command, "args": args}}}).encode()
+    findings, error = mcp_tool_findings(Path("mcp.json"), payload)
+    assert error is None
+    assert [f.rule_id for f in findings] == (["heuristic_mcp_shell"] if hit else [])
+
+
 def test_mcp_walk_limit_is_incomplete_not_clean() -> None:
     from yara_gate.heuristics import mcp_tool_findings
 
