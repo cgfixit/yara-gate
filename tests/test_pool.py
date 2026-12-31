@@ -196,3 +196,72 @@ def test_a_full_pool_refuses_without_copying_and_an_oversized_copy_is_capped(
     assert refused_peak < 1 << 20
     assert result.incomplete_reason == "file exceeds 100MB"
     assert oversized_peak < (100 << 20) + (8 << 20)
+
+
+def _slow_rule_worker(conn: Connection, rules_dir: Path | None, memory_bytes: int | None) -> None:
+    from yara_gate import pool, rules, scanner
+
+    original = rules.compile_ruleset
+    cold = True
+
+    def prepare(root: Path, *, overlay: bool | None = None):
+        nonlocal cold
+        if cold:
+            time.sleep(2)
+            cold = False
+        return original(root, overlay=overlay)
+
+    rules.compile_ruleset = prepare
+    scanner.compile_ruleset = prepare
+    if rules_dir is not None:
+        rules._user_cache_dir = lambda: rules_dir / "cache-target"
+    pool._serve(conn, rules_dir, memory_bytes)
+
+
+@pytest.mark.parametrize("cache_writable", [True, False])
+def test_pool_prepares_rules_before_job_deadline_and_revalidates_each_job(
+    rules_copy: Path, monkeypatch: pytest.MonkeyPatch, cache_writable: bool
+) -> None:
+    from yara_gate import pool as pool_module
+
+    if not cache_writable:
+        (rules_copy / "cache-target").write_text("not a directory")
+    monkeypatch.setattr(pool_module, "_serve", _slow_rule_worker)
+    with ScanPool(rules_dir=rules_copy, workers=1, kill_after_s=1) as pool:
+        result = pool.scan(b"ordinary meeting notes", name="notes.txt")
+        assert result.verdict.value == "clean", result.incomplete_reason
+        added = rules_copy / "local" / "meeting.yar"
+        added.write_text('rule meeting { strings: $a = "meeting" condition: $a }')
+        changed = pool.scan(b"ordinary meeting notes", name="notes.txt")
+        if changed.incomplete_reason == HARD_DEADLINE:
+            assert changed.verdict.value == "incomplete"
+            changed = pool.scan(b"ordinary meeting notes", name="notes.txt")
+        assert changed.verdict.value == "block", changed.incomplete_reason
+        assert any(f.rule_id == "meeting" for f in changed.findings)
+        added.write_text("invalid rule")
+        invalid = pool.scan(b"ordinary meeting notes", name="notes.txt")
+        assert invalid.verdict.value == "incomplete"
+        assert invalid.incomplete_reason == "local rule compile failed"
+
+
+def test_rule_preparation_still_obeys_the_startup_deadline(
+    rules_copy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from yara_gate import pool as pool_module
+
+    monkeypatch.setattr(pool_module, "_serve", _slow_rule_worker)
+    monkeypatch.setattr(pool_module, "_START_SECONDS", 0.1)
+    with ScanPool(rules_dir=rules_copy, workers=1, kill_after_s=1) as pool:
+        failed = pool.scan(b"ordinary notes", name="notes.txt")
+        assert failed.verdict.value == "incomplete"
+        assert failed.incomplete_reason == pool_module.WORKER_FAILED
+        monkeypatch.setattr(pool_module, "_START_SECONDS", 120)
+        assert pool.scan(b"ordinary notes", name="notes.txt").verdict.value == "clean"
+
+
+def test_invalid_rules_at_pool_startup_return_the_scan_refusal(rules_copy: Path) -> None:
+    (rules_copy / "local" / "broken.yar").write_text("invalid rule")
+    with ScanPool(rules_dir=rules_copy, workers=1, kill_after_s=1) as pool:
+        result = pool.scan(b"ordinary notes", name="notes.txt")
+    assert result.verdict.value == "incomplete"
+    assert result.incomplete_reason == "local rule compile failed"

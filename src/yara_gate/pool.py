@@ -56,7 +56,7 @@ from yara_gate.models import (
 
 HARD_DEADLINE = "hard deadline"
 WORKER_FAILED = "worker failed"
-# How long a new worker has to import the scanner and say it is ready.
+# How long a new worker has to import the scanner, prepare rules and say it is ready.
 _START_SECONDS = 120.0
 # The worker is killed this long after the scanner's own deadline should have ended the scan.
 KILL_GRACE = 30.0
@@ -92,8 +92,10 @@ def _limit_memory(memory_bytes: int | None) -> bool:
 def _serve(conn: Connection, rules_dir: Path | None, memory_bytes: int | None) -> None:
     """The worker: say whether the memory limit holds, then scan each job until told to stop."""
     limited = _limit_memory(memory_bytes)
+    from yara_gate.rules import compile_ruleset, default_rules_dir
     from yara_gate.scanner import scan_bytes
 
+    compile_ruleset(rules_dir or default_rules_dir())
     conn.send(limited)
     while True:
         try:

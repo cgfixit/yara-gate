@@ -278,6 +278,13 @@ if __name__ == "__main__":  # the pool starts workers with "spawn"
 - **Bounded.** At most `workers` scans run and `max_pending` more wait. A call
   past that raises `PoolBusy` before any work; `close` makes a waiting call
   raise `PoolClosed`. Neither returns a record, so neither can be read as clean.
+- **Startup.** Each worker prepares the effective rules before accepting its first
+  job, under the memory limit and a separate 120-second startup allowance. Each job
+  still checks the current rule inventory and digest. Invalid rules return an
+  incomplete scan. Rule preparation is excluded from the scanner's cooperative
+  deadline, while input reading and hashing count and `scan_seconds` records full
+  scan elapsed time. A live rule edit can still exhaust a job's hard deadline. Its
+  replacement prepares the changed rules during startup.
 - **Hard deadline.** The parent kills a worker still scanning `kill_after_s`
   seconds after it got the job (`timeout_s` plus 30 by default). The answer is
   `incomplete` with `hard deadline`. `kill_after_s` must be positive and at most
@@ -296,7 +303,7 @@ if __name__ == "__main__":  # the pool starts workers with "spawn"
   replaced before it gets a job.
 
 Every answer is the `ScanResult` that `scan_bytes` would give, so the read rules
-above apply unchanged. The pool writes nothing and touches no gate home. It bounds
+above apply unchanged. The pool writes no scan reports and touches no gate home. It bounds
 work per scan, not the service: size `workers` and `max_pending` to the memory
 the host has, since each worker may use up to `memory_bytes`.
 
