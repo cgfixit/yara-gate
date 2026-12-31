@@ -1,6 +1,6 @@
 # Claude Code skills for yara-gate
 
-Four skills for working on this tree in Claude Code. Each is a slash command under its own
+Five skills for working on this tree in Claude Code. Each is a slash command under its own
 name, and each has a shorter command in [`../commands/`](../commands/) that reads the skill's
 file and follows it. [AGENTS.md](../../AGENTS.md) holds the contracts; a skill restates none of
 them and loses to it wherever the two differ.
@@ -11,9 +11,10 @@ them and loses to it wherever the two differ.
 | [`yara-gate-dep-sync`](yara-gate-dep-sync/SKILL.md) | `/dep-sync [scope]` | When typed, or when a request is about dependencies | The state of `uv.lock`, the engine, pinned Actions, Dependabot pull requests, and vendor pins; reports before it changes a lock |
 | [`yara-gate-detection-research`](yara-gate-detection-research/SKILL.md) | `/detection-research [lead]` | When typed, or when a request is about a detection lead | One lead from primary source to a recorded result: caught, fixed, left open, or declined |
 | [`verify-yara-gate`](verify-yara-gate/SKILL.md) | `/verify [feature or change]` | When typed, or when a request is to verify, smoke-test, or screenshot the app | Drive the CLI, the loopback workbench, and the Pages replay against a disposable rules copy and home, following [its feature map](verify-yara-gate/features/README.md), and keep the evidence in `.verify/` |
+| [`verify-intake-disposition`](verify-intake-disposition/SKILL.md) | `/formal-verify [change]` | When typed, or when a change touches inbox intake or relocation | Check that a file reaches `clean/` only after a complete admit and a written report, with TLC and a real intake replay |
 
-Three of them carry scripts. The first two only read the checkout and write nothing outside a
-temporary directory; the third runs the app:
+Four of them carry scripts. The first two only read the checkout and write nothing outside a
+temporary directory; the others run the app or the model checker:
 
 - [`yara-gate-dep-sync/scripts/dep_state.py`](yara-gate-dep-sync/scripts/dep_state.py) prints
   the dependency state and exits 1 when two files that must agree do not.
@@ -23,6 +24,8 @@ temporary directory; the third runs the app:
   checks, and stops one run (rules copy, gate home, demo, Pages preview, watcher) and writes
   its evidence to the git-ignored `.verify/`; [`browser.cjs`](verify-yara-gate/scripts/browser.cjs)
   drives a 127.0.0.1 page in headless Chromium and refuses any other host.
+- [`docs/verification/intake_model/check_intake.py`](../../docs/verification/intake_model/check_intake.py)
+  runs TLC on the intake model, then replays real inbox disposition.
 
 No skill here declares `allowed-tools`, so none widens what a session may do without asking.
 

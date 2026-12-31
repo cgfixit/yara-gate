@@ -129,8 +129,24 @@ def _post_demo(url: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         return exc.code, json.loads(exc.read() or b"{}")
 
 
+def _stop_process(proc: subprocess.Popen[bytes]) -> None:
+    if proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            pass
+
+
 def _wait_for_port(log: Path, pattern: re.Pattern[str], proc: subprocess.Popen[bytes]) -> int:
-    deadline = time.monotonic() + 30
+    # HTTPServer.server_bind calls socket.getfqdn. On a host whose reverse lookup of
+    # 127.0.0.1 takes tens of seconds, 30 s is shorter than a successful start.
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         found = pattern.search(log.read_text(encoding="utf-8", errors="replace"))
         if found:
@@ -138,20 +154,21 @@ def _wait_for_port(log: Path, pattern: re.Pattern[str], proc: subprocess.Popen[b
         if proc.poll() is not None:
             _fail(f"process exited {proc.returncode} before it printed its port; see {log}")
         time.sleep(0.1)
-    _fail(f"no port printed within 30 s; see {log}")
+    _stop_process(proc)
+    _fail(f"no port printed within 60 s; see {log}")
     raise AssertionError
 
 
 def _start(argv: list[str], log: Path) -> subprocess.Popen[bytes]:
-    handle = log.open("wb")
-    return subprocess.Popen(  # noqa: S603 - argv built here from fixed parts and run-owned paths
-        argv,
-        cwd=REPO,
-        stdin=subprocess.DEVNULL,
-        stdout=handle,
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-    )
+    with log.open("wb") as handle:
+        return subprocess.Popen(  # noqa: S603 - argv built here from fixed parts and run-owned paths
+            argv,
+            cwd=REPO,
+            stdin=subprocess.DEVNULL,
+            stdout=handle,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
 
 
 def _cmdline(pid: int) -> str:
@@ -207,12 +224,14 @@ def cmd_up(args: argparse.Namespace) -> None:
         log = evidence / "demo.log"
         argv = [str(_yara_gate()), "demo", "--port", "0", "--rules", str(rules)]
         proc = _start(argv, log)
-        port = _wait_for_port(log, _URL, proc)
         state["processes"]["demo"] = {
             "pid": proc.pid,
-            "url": f"http://127.0.0.1:{port}/",
+            "url": "",
             "tokens": ["demo", str(rules)],
         }
+        _save(state)
+        port = _wait_for_port(log, _URL, proc)
+        state["processes"]["demo"]["url"] = f"http://127.0.0.1:{port}/"
         _save(state)
     if args.pages:
         site = scratch / "pages"
@@ -230,17 +249,25 @@ def cmd_up(args: argparse.Namespace) -> None:
         log = evidence / "pages-server.log"
         argv = [sys.executable, "-u", "-m", "http.server", "0", "--bind", "127.0.0.1"]
         proc = _start([*argv, "--directory", str(site)], log)
-        port = _wait_for_port(log, _SERVING, proc)
         state["processes"]["pages"] = {
             "pid": proc.pid,
-            "url": f"http://127.0.0.1:{port}/yara-gate/",
+            "url": "",
             "tokens": ["http.server", str(site)],
         }
+        _save(state)
+        port = _wait_for_port(log, _SERVING, proc)
+        state["processes"]["pages"]["url"] = f"http://127.0.0.1:{port}/yara-gate/"
         _save(state)
     if args.watch:
         log = evidence / "watch.log"
         argv = [str(_yara_gate()), "watch", "--home", str(home), "--rules", str(rules)]
         proc = _start([*argv, "--policy", args.watch_policy], log)
+        state["processes"]["watch"] = {
+            "pid": proc.pid,
+            "tokens": ["watch", str(home)],
+            "stop": "SIGINT",
+        }
+        _save(state)
         # Ready means it moves a file: drop an inert note and wait for it to leave the inbox.
         probe = home / "inbox" / "_ready-probe.txt"
         probe.write_bytes(b"Meeting moved to 3pm.\n")
@@ -248,13 +275,8 @@ def cmd_up(args: argparse.Namespace) -> None:
         while probe.exists() and proc.poll() is None and time.monotonic() < deadline:
             time.sleep(0.1)
         if probe.exists():
+            _stop_process(proc)
             _fail(f"watcher did not take the ready probe within 30 s; see {log}")
-        state["processes"]["watch"] = {
-            "pid": proc.pid,
-            "tokens": ["watch", str(home)],
-            "stop": "SIGINT",
-        }
-        _save(state)
     problems = _doctor(state)
     for key, value in (
         ("run", run),
@@ -288,16 +310,31 @@ def _doctor(state: dict[str, Any]) -> list[str]:
     check(head == state["revision"], f"HEAD {head[:12]} is the revision launched")
     demo = state["processes"].get("demo")
     if demo:
-        check(_ours(demo), f"demo pid {demo['pid']} alive and is this run's demo")
-        status, headers, body = _get(demo["url"])
-        check(status == 200 and DEMO_TITLE in body, f"GET {demo['url']} serves the workbench")
-        csp = headers.get("Content-Security-Policy", "")
-        check("script-src 'nonce-" in csp, "workbench CSP present with a script nonce")
-        code, data = _post_demo(demo["url"], {"sample": "plain", "policy": "agent-ingest"})
-        ready = code == 200 and data.get("verdict") == "clean" and data.get("compiled_rules")
-        check(bool(ready), f"POST /api/scan sample=plain -> {code} {data.get('verdict')}")
-        if ready:
-            print(f"      compiled_rules={data['compiled_rules']} engine={data['engine_version']}")
+        alive = _ours(demo)
+        check(alive, f"demo pid {demo['pid']} alive and is this run's demo")
+        if not str(demo.get("url", "")).startswith("http://127.0.0.1:"):
+            check(False, "demo URL missing; the server did not finish starting")
+        elif alive:
+            try:
+                status, headers, body = _get(demo["url"])
+                check(
+                    status == 200 and DEMO_TITLE in body,
+                    f"GET {demo['url']} serves the workbench",
+                )
+                csp = headers.get("Content-Security-Policy", "")
+                check("script-src 'nonce-" in csp, "workbench CSP present with a script nonce")
+                code, data = _post_demo(demo["url"], {"sample": "plain", "policy": "agent-ingest"})
+                ready = (
+                    code == 200 and data.get("verdict") == "clean" and data.get("compiled_rules")
+                )
+                check(bool(ready), f"POST /api/scan sample=plain -> {code} {data.get('verdict')}")
+                if ready:
+                    print(
+                        f"      compiled_rules={data['compiled_rules']} "
+                        f"engine={data['engine_version']}"
+                    )
+            except (urllib.error.URLError, OSError) as exc:
+                check(False, f"demo HTTP check failed: {exc}")
     watcher = state["processes"].get("watch")
     if watcher:
         check(_ours(watcher), f"watcher pid {watcher['pid']} alive and is this run's watcher")
@@ -305,12 +342,21 @@ def _doctor(state: dict[str, Any]) -> list[str]:
         check(lock.exists(), f"watch lock present at {lock}")
     pages = state["processes"].get("pages")
     if pages:
-        check(_ours(pages), f"pages server pid {pages['pid']} alive and is this run's server")
-        status, _, body = _get(pages["url"])
-        check(status == 200 and PAGES_TITLE in body, f"GET {pages['url']} serves the replay")
-        for asset in ("app.mjs", "style.css", "recordings.mjs"):
-            code, _, _ = _get(pages["url"] + asset)
-            check(code == 200, f"GET {asset} -> {code}")
+        alive = _ours(pages)
+        check(alive, f"pages server pid {pages['pid']} alive and is this run's server")
+        if not str(pages.get("url", "")).startswith("http://127.0.0.1:"):
+            check(False, "pages URL missing; the server did not finish starting")
+        elif alive:
+            try:
+                status, _, body = _get(pages["url"])
+                check(
+                    status == 200 and PAGES_TITLE in body, f"GET {pages['url']} serves the replay"
+                )
+                for asset in ("app.mjs", "style.css", "recordings.mjs"):
+                    code, _, _ = _get(pages["url"] + asset)
+                    check(code == 200, f"GET {asset} -> {code}")
+            except (urllib.error.URLError, OSError) as exc:
+                check(False, f"pages HTTP check failed: {exc}")
     return problems
 
 
