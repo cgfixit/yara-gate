@@ -151,7 +151,7 @@ On macOS, `install-agent` writes (but does not load) a launchd plist that runs `
 - **Developer workspaces:** reverse shells, credential uploads, folder-open tasks, git config keys that run commands, dev container hooks, `binding.gyp` and `.envrc` commands, `.pth` startup files, agent approvals turned off, and Shai-Hulud-style GitHub Actions workflows.
 - **Model and tool files:** MCP tool poisoning, dangerous pickle calls under any filename, malformed safetensors and GGUF headers, and Keras configs that import code or carry a Lambda layer. A pickle past the opcode or stack budget is incomplete, which long runs of pushing opcodes can reach even in ordinary text.
 
-**Reader views.** Rules run on the original bytes and on text rebuilt the way a reader shows it. Findings name the view they came from.
+**Reader views.** Rules run on the original bytes and on text rebuilt the way a reader shows it. Findings name the view they came from. A [second text check](docs/rules.md#when-text-views-apply) covers mostly textual inputs whose first 4 KiB look binary. Recognized raster images keep their existing sample checks.
 
 - **Encodings:** UTF-16, BOM-marked UTF-32, declared legacy charsets, HTML entities, JSON, YAML, and TOML escapes, base64 and percent-encoded runs, and MIME parts and headers.
 - **Spelling:** look-alikes (Cyrillic, Greek, fullwidth, leetspeak, small capitals), zero-width marks and format controls removed, terminal escapes taken out, and words hyphenated or spaced apart rejoined.

@@ -32,7 +32,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import IO, Any, NamedTuple
 
-from yara_gate.filetype import Package, sniff, utf16_encoding
+from yara_gate.filetype import Package, mostly_text, raster_image, sniff, utf16_encoding
 from yara_gate.heuristics import (
     _PDF_LEX,
     _PDF_VALUE_WINDOW,
@@ -2105,6 +2105,22 @@ def unescape_html(text: str, budget: Budget | None = None) -> str:
     return "".join(pieces)
 
 
+def has_text_view(data: bytes, *, name: str = "") -> bool:
+    """Keep the original file kind and add a reading when only the prefix looks binary."""
+    kind = sniff(data)
+    if kind == "text":
+        return True
+    if kind == "unknown":
+        return len(data) > 4096 and not raster_image(Path(name).suffix, data) and mostly_text(data)
+    if kind == "pdf":
+        return (
+            _PDF_STREAM.search(data) is None
+            and _PDF_OBJ_HEADER.search(data) is None
+            and mostly_text(data)
+        )
+    return False
+
+
 def text_views(
     data: bytes, budget: Budget, *, name: str = "", known: tuple[str, str] | None = None
 ) -> Iterator[tuple[str, bytes]]:
@@ -2113,7 +2129,7 @@ def text_views(
     The views use ``decoded_text`` unless the caller supplies a reading as ``known``.
     The scanner also supplies the reading from a validated UTF-32 byte order mark.
     """
-    if known is None and sniff(data) != "text":
+    if known is None and not has_text_view(data, name=name):
         return
     try:
         text, reading = known or decoded_text(name, data, budget)
