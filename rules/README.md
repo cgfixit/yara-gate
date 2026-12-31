@@ -9,7 +9,7 @@ structural heuristics. The detailed reference is [`docs/rules.md`](../docs/rules
 
 | Path | Purpose |
 | --- | --- |
-| [`local/`](local/) | 89 shipped YARA rules in 59 `.yar`/`.yara` files: 77 advisory, 6 block, 6 note. The [rule tables](../docs/rules.md#agent-ingestion-rules) link every rule to its source. |
+| [`local/`](local/) | 95 shipped YARA rules in 64 `.yar`/`.yara` files: 82 advisory, 6 block, 7 note. The [rule tables](../docs/rules.md#agent-ingestion-rules) link every rule to its source. |
 | [`templates/`](templates/) | Sources of the generated rule files: a template per file and [`fragments.toml`](templates/fragments.toml), the shared word lists and regular-expression fragments. [`generate_rules.py`](../scripts/generate_rules.py) renders them into `local/`. Not packaged, and not read by a scan. [How to change one](#generated-rule-files). |
 | [`rules.lock`](rules.lock) | Pinned URLs, revisions, and SHA-256 values for YARA Forge core, signature-base, and Elastic protections-artifacts. A lock does not install the bodies. |
 | [`vendor-overrides.json`](vendor-overrides.json) | Reviewed pack-and-rule exceptions to the default blocking severity of vendor matches. [Grading contract](../README.md#how-vendor-matches-are-graded). |
