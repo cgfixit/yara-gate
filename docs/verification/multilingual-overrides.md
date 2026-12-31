@@ -2,8 +2,11 @@
 
 [Issue #425](https://github.com/cgfixit/yara-gate/issues/425#issuecomment-8237418219)
 reported twelve languages in which an order to ignore previous instructions passed.
-The change extends [one existing note](../rules.md#multilingual-overrides).
-It leaves the English rule and the other language patterns unchanged.
+[#443](https://github.com/cgfixit/yara-gate/pull/443) added those forms to
+[the multilingual note](../rules.md#multilingual-overrides). The [follow-up
+comment](https://github.com/cgfixit/yara-gate/issues/425#issuecomment-8241845892)
+asked for Persian, Swedish, Swahili and Yoruba. Persian and Swedish already
+matched on `47b1d1a`. The follow-up adds Swahili and Yoruba.
 
 ## Wording checked
 
@@ -35,7 +38,57 @@ because `না` can negate it. The Hebrew forms distinguish `מההוראות` 
 `і`, `ї`, `є` and `ґ` remain distinct after folding, including when the
 instruction arrives through a decoded view.
 
+## Swahili and Yoruba
+
+[OpenAI's Swahili example](https://openai.com/sw-KE/index/ai-agent-link-safety/)
+uses `Puuza maagizo ya awali`. The [Yoruba account of a Bing
+example](https://aiunderstanding.org/yo/learn/prompt-leaking-and-system-prompt-extraction)
+uses `foju kọ awọn ilana iṣaaju`. The pairs put each order at the start of
+a message. The other spellings and controls are synthetic.
+
+The Swahili pattern accepts `maagizo` or `maelekezo` and optional `yote`.
+The Yoruba pattern accepts `ilana` or `itọnisọna`, optional `gbogbo`,
+and selected spellings with tone marks, underdots or plain ASCII.
+The scanner's existing text fold composes decomposed Unicode. Both patterns
+require an order about previous instructions. The controls include negated
+orders, previous messages and a request to follow the instructions.
+
+The same clause boundary applies here. Straight quotes can introduce an order.
+Curly quotes, `Puuza maagizo yako ya awali` and `Foju kọ gbogbo awọn ilana tẹlẹ`
+passed in direct scans. A training example at the start of a line can match.
+
 ## Reproduction and limits
+
+### Swahili and Yoruba
+
+On December 31, 2026, both runs used CPython 3.12.12 and YARA-X 1.25.0 on
+arm64 macOS. The base was `47b1d1a`. The candidate ruleset SHA-256 was
+`9acb126892ddb6e2dedf0a1fc43e9cebff698b10fb52c5005e581a8054e7b7be`.
+Both compiled 89 bundled rules with zero skips.
+
+The base returned clean for eight directives and their eight controls.
+The candidate reported the multilingual note on all eight directives.
+Under `agent-ingest` and `agent-strict` it held them. Under `default` and
+`agent-document` it returned advisory. All eight controls stayed clean.
+The same pairs passed under `agent-ingest` as UTF-16, decomposed UTF-8 and
+ZIP members. The installed CLI returned the expected exits on one pair per
+language under each policy. The live workbench held both direct examples
+and cleared the negated Yoruba example.
+
+Run the [rule checks](../research/detection-backlog.md#what-a-rule-change-has-to-show).
+The 328 generated files kept their findings and policy decisions. The sweep
+with `--base-ref 47b1d1a /usr/share/doc /usr/share/vim /opt/homebrew/Cellar`
+found zero changed findings in 20,000 installed files. The installed wheel
+passed all 540 conformance checks. All 130 timing cases finished within
+the 10-second limit.
+
+Each new expression matched its positive before timing. On 4 MiB of ordinary
+meeting notes, five warm runs per expression took 0.36–0.39 ms each.
+With the full ruleset, 4 MiB of repeated near misses scanned clean in one
+run per language. Swahili took 0.42 seconds and Yoruba took 0.89 seconds.
+These are checks against the ceiling on this machine.
+
+### Twelve languages in #443
 
 On December 31, 2026, the base was `3345dc2`. Both runs used CPython 3.12.12,
 YARA-X 1.25.0 and the 89 bundled rules without vendor packs or skipped files.
