@@ -2038,11 +2038,15 @@ def _pickle_pop_mark(stack: list[object]) -> list[object]:
 
 
 def _dangerous(module: str, name: str) -> bool:
-    if name in _PICKLE_NAMES:
+    # Protocol 4 and later resolve a qualified name one attribute at a time.
+    # A safe value constructor is exempt only directly under builtins.
+    *owners, target = name.split(".")
+    if target in _PICKLE_NAMES:
         return True
-    if module in {"builtins", "__builtin__"}:
-        return name not in _PICKLE_SAFE_BUILTINS
-    return module in _PICKLE_MODULES
+    path = [module, *owners]
+    if path[-1] in {"builtins", "__builtin__"} and target in _PICKLE_SAFE_BUILTINS:
+        path.pop()
+    return any(owner in _PICKLE_MODULES for owner in path)
 
 
 def _line(data: bytes, offset: int) -> tuple[str | None, int]:
