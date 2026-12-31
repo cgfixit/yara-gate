@@ -375,7 +375,9 @@ def _scan_file(
         return finish("file exceeds 100MB")
     digest = hashlib.sha256(data).hexdigest()
     root = rules_dir or default_rules_dir()
+    preparing = time.monotonic()
     rules, _skipped, error, compiled, skip_count, ruleset = compile_ruleset(root)
+    budget.deadline += time.monotonic() - preparing
     if error or rules is None:
         return finish(error or "yara-x missing")
     fingerprint = ruleset

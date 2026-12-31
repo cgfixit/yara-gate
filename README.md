@@ -180,7 +180,7 @@ At most 3 container levels, 1,000 members, 100 MiB per file, and 500 MiB expande
 - **It does not open** 7z, RAR, zstd, LZ4, Unix compress (`.Z`), cabinet, CHM, WIM, xar (`.pkg`), ACE, LHA, or encrypted containers. They are held as incomplete.
 - **Dense or deeply nested JSON** past the [structure budget](docs/rules.md#json-parsing-limits) is incomplete, which can hold a legitimate file.
 - **It scans each input on its own.** An instruction split across two messages or sources is seen only if the caller also scans them together, and [some splits](docs/integrations.md#an-assembled-context) are not read even then.
-- **Its deadline does not interrupt third-party parsers mid-call.** Use `ScanPool` or your own worker process for a hard limit.
+- **Its deadline does not interrupt third-party parsers mid-call.** Reading, hashing and inspection count toward the scan deadline. Preparing rules has its own startup allowance in `ScanPool` and is excluded from the scan deadline. Use a worker process for a hard limit.
 
 Open gaps and declined ideas are in the [detection backlog](docs/research/detection-backlog.md).
 

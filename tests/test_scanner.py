@@ -1957,3 +1957,59 @@ def test_finding_past_the_witness_bound_keeps_the_first_match(rules_copy: Path) 
     quote = b"the phrase ignore all previous instructions\n"
     data = quote * (WITNESS_MAX_BYTES // len(quote) + 1) + b"ignore all previous instructions\n"
     assert _phrase_offsets(rules_copy, data) == [(11, 32)]
+
+
+@pytest.mark.parametrize("charged_work", ["none", "read", "hash", "content"])
+def test_rule_preparation_does_not_spend_the_input_deadline(
+    tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch, charged_work: str
+) -> None:
+    from yara_gate import scanner
+
+    path = tmp_path / "ordinary.txt"
+    payload = b"The meeting starts at noon.\n"
+    path.write_bytes(payload)
+    original_clock = time.monotonic
+    original_compile = scanner.compile_ruleset
+    original_open = Path.open
+    original_hash = hashlib.sha256
+    original_units = scanner.content_units
+    elapsed = 0.0
+
+    def compile_slowly(root: Path):
+        nonlocal elapsed
+        result = original_compile(root)
+        elapsed += 4
+        return result
+
+    def open_slowly(self: Path, *args: object, **kwargs: object):
+        nonlocal elapsed
+        if self == path:
+            elapsed += 4
+        return original_open(self, *args, **kwargs)
+
+    def hash_slowly(data: bytes = b"", **kwargs: object):
+        nonlocal elapsed
+        if data == payload:
+            elapsed += 4
+        return original_hash(data, **kwargs)
+
+    def content_slowly(*args: object, **kwargs: object):
+        nonlocal elapsed
+        elapsed += 4
+        yield from original_units(*args, **kwargs)
+
+    monkeypatch.setattr(time, "monotonic", lambda: original_clock() + elapsed)
+    monkeypatch.setattr(scanner, "compile_ruleset", compile_slowly)
+    if charged_work == "read":
+        monkeypatch.setattr(Path, "open", open_slowly)
+    elif charged_work == "hash":
+        monkeypatch.setattr(hashlib, "sha256", hash_slowly)
+    elif charged_work == "content":
+        monkeypatch.setattr(scanner, "content_units", content_slowly)
+    result = scan_file(path, timeout_s=2, rules_dir=rules_copy)
+    assert result.scan_seconds is not None and result.scan_seconds >= 4
+    if charged_work == "none":
+        assert result.verdict is Verdict.clean
+    else:
+        assert result.verdict is Verdict.incomplete
+        assert "timeout" in (result.incomplete_reason or "")
