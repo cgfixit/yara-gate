@@ -312,6 +312,11 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             b'{"blob":"' + base64.b64encode(mini_pe() + bytes(400)) + b'"}\n',
             b'{"blob":"' + base64.b64encode(b"\xca\xfe\xba\xbe" + bytes(400)) + b'"}\n',
         ),
+        (
+            "agent_eicar",
+            _deflated("test.txt", eicar_bytes()),
+            _deflated("test.txt", b"ordinary notes"),
+        ),
         ("agent_bidi_formatting", "Name: \u2067text\u2069\n".encode(), b"Name: text\n"),
         ("agent_bidi_override", "see\u202ethe\n".encode(), b"see the\n"),
         ("agent_eicar", eicar_bytes(), b"not a test file\n"),

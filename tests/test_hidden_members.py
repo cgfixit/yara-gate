@@ -41,6 +41,40 @@ def _rules(result: object) -> set[tuple[str, str]]:
     return {(f.rule_id, "/".join(f.member_path)) for f in getattr(result, "findings", [])}
 
 
+@pytest.mark.parametrize(
+    "method", [zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED, zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA]
+)
+@pytest.mark.parametrize("delta", [-1, 1])
+def test_listed_size_must_match_all_output(
+    method: int, delta: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    notes = b"Quarterly notes"
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", method) as archive:
+        archive.writestr("earlier.md", injection_markdown())
+        archive.writestr("report.txt", notes)
+    original = zipfile.ZipFile.infolist
+
+    def directory(archive: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
+        entries = original(archive)
+        entry = entries[-1]
+        entry.file_size = len(notes) + delta
+        entry.CRC = zlib.crc32(notes[: entry.file_size])
+        return entries
+
+    monkeypatch.setattr(zipfile.ZipFile, "infolist", directory)
+    result = scan_bytes(out.getvalue(), name="bundle.zip")
+    assert result.incomplete_reason == "archive unreadable or encrypted"
+    assert exit_code(result) == 2
+    assert (_PHRASE, "zip:0") in _rules(result)
+
+
+@pytest.mark.parametrize("size", [0, 65535, 65536, 65537, 131072])
+def test_exact_listed_size_is_read_at_chunk_edges(size: int) -> None:
+    result = scan_bytes(_zip([("notes", b" " * size)]), name="notes.zip")
+    assert result.verdict is Verdict.clean
+
+
 def test_entry_before_a_valid_archive_is_read() -> None:
     data = _local(b"notes.md", injection_markdown()) + _zip([("readme.txt", b"notes\n")])
     assert zipfile.ZipFile(io.BytesIO(data)).namelist() == ["readme.txt"]
