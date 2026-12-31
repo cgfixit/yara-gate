@@ -149,7 +149,7 @@ On macOS, `install-agent` writes (but does not load) a launchd plist that runs `
 - **Windows:** ClickFix, HTML smuggling, encoded PowerShell, LOLBin downloads, shortcut and `.url` NTLM leaks, HTA, WSF, MSC, and `.reg` scripts, OneNote and spreadsheet formulas, Defender and AMSI tampering, and shadow-copy deletion.
 - **macOS and Linux:** AMOS-style password prompts, keychain dumps, Gatekeeper bypass, archive-and-upload exfiltration, `.desktop` launchers, and sudoers, `ld.so.preload`, and TCC persistence.
 - **Developer workspaces:** reverse shells, credential uploads, folder-open tasks, git config keys that run commands, dev container hooks, `binding.gyp` and `.envrc` commands, `.pth` startup files, agent approvals turned off, and Shai-Hulud-style GitHub Actions workflows.
-- **Model and tool files:** MCP tool poisoning, dangerous pickle calls under any filename, malformed safetensors and GGUF headers, and Keras configs that import code or carry a Lambda layer. A pickle past the opcode or stack budget is incomplete, which long runs of pushing opcodes can reach even in ordinary text.
+- **Model and tool files:** MCP tool poisoning, dangerous pickle calls, including calls through qualified names, under any filename, malformed safetensors and GGUF headers, and Keras configs that import code or carry a Lambda layer. A pickle past the opcode or stack budget is incomplete, which long runs of pushing opcodes can reach even in ordinary text.
 
 **Reader views.** Rules run on the original bytes and on text rebuilt the way a reader shows it. Findings name the view they came from.
 

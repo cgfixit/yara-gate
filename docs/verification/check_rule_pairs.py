@@ -1244,6 +1244,11 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
         ),
         (
             "heuristic_pickle_reduce",
+            b"\x80\x04cunloaded_fixture\nos.getcwd\n)R.",
+            b"\x80\x04cunloaded_fixture\nphotos.getcwd\n)R.",
+        ),
+        (
+            "heuristic_pickle_reduce",
             bytes_argument_pickle(),
             pickle.dumps({"note": "hello"}, protocol=4),
         ),

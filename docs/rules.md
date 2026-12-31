@@ -426,6 +426,11 @@ executed; a claimed VBA project that cannot be parsed is incomplete. A macro's
 mere presence is not this keyword check, though OOXML `vbaProject.bin` has its own
 blocking structural finding. See [`office_findings`](../src/yara_gate/heuristics.py).
 
+The pickle reader treats a dotted attribute as a path. It checks the final
+callable name and the exact module names along that path. A name containing the
+same letters inside a longer component does not match. A reference alone
+does not count as a call. No import, attribute lookup or model loading runs.
+
 `filetype_mismatch_<kind>` reports header/extension disagreement: PE, ELF, and
 Mach-O mismatches block, while other recognized mismatches are advisory. A
 zero-byte file with a promised document/type suffix uses `heuristic_empty_file`

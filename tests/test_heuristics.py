@@ -610,6 +610,31 @@ def test_pickle_walk_without_a_proto_opcode_reports_only_a_call(name: str, data:
     assert heuristics.heuristic_findings(Path(name), data) == ([], None)
 
 
+@pytest.mark.parametrize(
+    ("attribute", "blocked"),
+    [
+        ("os.getcwd", True),
+        ("library.posix.getcwd", True),
+        ("library.eval", True),
+        ("library.exec", True),
+        ("builtins.open", True),
+        ("builtins.list", False),
+        ("photos.getcwd", False),
+        ("library.evaluation", False),
+        ("library.render", False),
+    ],
+)
+def test_pickle_checks_qualified_call_names_only(attribute: str, blocked: bool) -> None:
+    import pickletools
+
+    from yara_gate import heuristics
+
+    stack: list[object] = ["unloaded_fixture", attribute]
+    assert not heuristics._pickle_step(pickletools.code2op["\x93"], None, stack, {})
+    stack.append(())
+    assert heuristics._pickle_step(pickletools.code2op["R"], None, stack, {}) is blocked
+
+
 def test_pickle_walk_limit_is_incomplete(monkeypatch: pytest.MonkeyPatch) -> None:
     import pickle
 
