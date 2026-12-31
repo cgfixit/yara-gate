@@ -32,9 +32,9 @@ Invariants, in the operator's words:
 - Nothing reaches `clean/` or `blocked/` without a report.
 - A finished intake clears the pending marker only after the report exists.
 
-Bounds and assumptions: one file, one digest, one verdict chosen from `{clean, advisory, block, incomplete}`. The model does not cover two submitters, a changing source stamp, Windows `O_NOFOLLOW`, watch locking, or release. Those stay with the tests and [`verify-yara-gate`](../verify-yara-gate/SKILL.md).
+Bounds and assumptions: the TLC model is one submission, one digest, one verdict chosen from `{clean, advisory, block, incomplete}`. It treats relocation and clearing the pending marker as one step. It does not cover resubmission, crash recovery, a failed report write, two submitters, a changing source stamp, Windows `O_NOFOLLOW`, watch locking, or release. The replay covers resubmission, recovery after a crash, a failed report write, and the pending marker. The rest stays with the tests and [`verify-yara-gate`](../verify-yara-gate/SKILL.md).
 
-TLC 1.8.0 checks every reachable state of that model. The same command then replays the real `process_inbox_file` on inert showcase fixtures in a disposable home, including an injected crash after `write_reports` and before `_relocate`.
+TLC 1.8.0 checks every reachable state of that model. The same command then replays the real `process_inbox_file` on inert showcase fixtures in a disposable home.
 
 ## Run
 
@@ -46,7 +46,7 @@ uv run python docs/verification/intake_model/check_intake.py
 
 The first run downloads the TLC 1.8.0 jar into the system temp directory unless `TLA2TOOLS` names a local jar. Java must be on `PATH`. Pass `--skip-download` to refuse the network.
 
-A pass prints `INTAKE MODEL PASS`. The honest config must report `No error has been found`. The broken config must report an invariant violation. The replay must place `plain` in `clean/`, default `advisory` in `clean/`, `json_depth` in `quarantine/`, and `advisory` under `agent-ingest` in `blocked/`. The crash replay must leave the copy in `quarantine/` with its report.
+A pass prints `INTAKE MODEL PASS`. The honest config must report `No error has been found`. The broken config must report an invariant violation. The replay must place `plain` in `clean/`, default `advisory` in `clean/`, `json_depth` in `quarantine/`, and `advisory` under `agent-ingest` in `blocked/`. A finished intake must clear the pending marker. Resubmitting the same bytes after the rules no longer compile must pull the earlier `clean/` copy back and leave the new result in `quarantine/`. Recovery after a crash on an incomplete scan must leave that copy in `quarantine/`. A failed report write must not admit a copy and must leave the pending marker.
 
 Read a TLC counterexample with the pstack `/statechart` skill. Draw `Intake.tla` with that skill when you need the chart.
 

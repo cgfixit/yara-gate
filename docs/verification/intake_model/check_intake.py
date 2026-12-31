@@ -27,20 +27,31 @@ def _fail(message: str) -> None:
     raise SystemExit(message)
 
 
-def _jar() -> Path:
+def _jar_ready(path: Path) -> bool:
+    return path.is_file() and path.stat().st_size > 1_000_000
+
+
+def _jar(*, skip_download: bool) -> Path:
     env = os.environ.get("TLA2TOOLS")
     if env:
         path = Path(env)
-        if path.is_file():
+        if _jar_ready(path):
             return path
-        _fail(f"TLA2TOOLS={env} is not a file")
+        _fail(f"TLA2TOOLS={env} is missing or too small to be the TLC jar")
     cache = Path(tempfile.gettempdir()) / "yara-gate-tla2tools-1.8.0.jar"
-    if cache.is_file() and cache.stat().st_size > 1_000_000:
+    if _jar_ready(cache):
         return cache
+    if skip_download:
+        _fail("TLC jar missing or too small, and --skip-download was set")
     print(f"downloading {TLA_URL}", flush=True)
-    urllib.request.urlretrieve(TLA_URL, cache)
-    if not cache.is_file() or cache.stat().st_size < 1_000_000:
-        _fail("TLC jar download failed")
+    partial = cache.with_suffix(".jar.part")
+    try:
+        urllib.request.urlretrieve(TLA_URL, partial)
+        if not _jar_ready(partial):
+            _fail("TLC jar download failed")
+        partial.replace(cache)
+    finally:
+        partial.unlink(missing_ok=True)
     return cache
 
 
@@ -125,6 +136,8 @@ def _replay() -> None:
                 _fail(f"{case_id}: report missing after disposition")
             if (home / "inbox" / cases[case_id].name).exists():
                 _fail(f"{case_id}: inbox entry still present")
+            if paths.pending_intake.exists():
+                _fail(f"{case_id}: pending marker still present after intake")
             print(f"replay {case_id}: {result.verdict.value} -> {got}")
 
         home = _home(root / "ingest")
@@ -138,7 +151,31 @@ def _replay() -> None:
             _fail(f"agent-ingest advisory: verdict {result.verdict.value}, expected block")
         if _place(home, result.sha256) != "blocked":
             _fail("agent-ingest advisory did not land in blocked/")
+        if paths.pending_intake.exists():
+            _fail("agent-ingest: pending marker still present after intake")
         print("replay advisory under agent-ingest: block -> blocked")
+
+        home = _home(root / "resubmit")
+        paths = quarantine.GatePaths(home)
+        src = paths.inbox / cases["plain"].name
+        src.write_bytes(cases["plain"].payload)
+        first = quarantine.process_inbox_file(
+            paths, src, rules_dir=rules, policy=ScanPolicy.default
+        )
+        if first.verdict is not Verdict.clean or _place(home, first.sha256) != "clean":
+            _fail("resubmit setup did not admit the first copy")
+        bad = root / "bad-rules"
+        shutil.copytree(rules, bad)
+        (bad / "local" / "zz_bad.yar").write_text("rule x { condition: nope }\n", encoding="utf-8")
+        src.write_bytes(cases["plain"].payload)
+        second = quarantine.process_inbox_file(paths, src, rules_dir=bad, policy=ScanPolicy.default)
+        if second.verdict is not Verdict.incomplete:
+            _fail(f"resubmit: verdict {second.verdict.value}, expected incomplete")
+        if (home / "clean" / first.sha256).exists():
+            _fail("resubmit left the earlier copy in clean/")
+        if _place(home, first.sha256) != "quarantine":
+            _fail("resubmit did not hold the incomplete copy in quarantine/")
+        print("replay resubmit: earlier clean copy returned through quarantine")
 
         home = _home(root / "crash")
         paths = quarantine.GatePaths(home)
@@ -176,6 +213,70 @@ def _replay() -> None:
             _fail("crash after the report still admitted the copy")
         print("replay crash after report: stayed in quarantine with a report")
 
+        home = _home(root / "recover")
+        paths = quarantine.GatePaths(home)
+        src = paths.inbox / cases["json_depth"].name
+        src.write_bytes(cases["json_depth"].payload)
+        original = quarantine._relocate
+
+        def boom_incomplete(home_paths: quarantine.GatePaths, result: object) -> None:
+            raise RuntimeError("injected crash after the report")
+
+        quarantine._relocate = boom_incomplete  # type: ignore[method-assign]
+        try:
+            try:
+                quarantine.process_inbox_file(
+                    paths, src, rules_dir=rules, policy=ScanPolicy.default
+                )
+            except RuntimeError as exc:
+                if "injected crash" not in str(exc):
+                    raise
+            else:
+                _fail("incomplete crash replay did not stop relocation")
+        finally:
+            quarantine._relocate = original  # type: ignore[method-assign]
+        quarantine.drain_inbox(paths, rules_dir=rules, policy=ScanPolicy.default)
+        slots = [
+            p.name for p in (home / "quarantine").iterdir() if p.is_dir() and p.name != "_rejected"
+        ]
+        if len(slots) != 1:
+            _fail(f"recovery replay expected one quarantine slot, found {slots}")
+        digest = slots[0]
+        if _place(home, digest) != "quarantine":
+            _fail("recovery moved an incomplete copy out of quarantine/")
+        if (home / "clean" / digest).exists():
+            _fail("recovery admitted an incomplete copy")
+        if paths.pending_intake.exists():
+            _fail("recovery left the pending marker in place")
+        print("replay recovery: incomplete copy stayed in quarantine")
+
+        home = _home(root / "report-fail")
+        paths = quarantine.GatePaths(home)
+        src = paths.inbox / cases["plain"].name
+        src.write_bytes(cases["plain"].payload)
+        original_write = quarantine.write_reports
+
+        def no_space(*args: object, **kwargs: object) -> None:
+            raise OSError(28, "No space left on device")
+
+        quarantine.write_reports = no_space  # type: ignore[method-assign]
+        try:
+            try:
+                quarantine.process_inbox_file(
+                    paths, src, rules_dir=rules, policy=ScanPolicy.default
+                )
+            except OSError:
+                pass
+            else:
+                _fail("failed report write still finished intake")
+        finally:
+            quarantine.write_reports = original_write  # type: ignore[method-assign]
+        if any((home / "clean").iterdir()):
+            _fail("failed report write still admitted a copy")
+        if not paths.pending_intake.exists():
+            _fail("failed report write cleared the pending marker")
+        print("replay failed report write: copy stayed out of clean/")
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
@@ -185,14 +286,13 @@ def main() -> None:
         help="fail if the TLC jar is not already cached or named by TLA2TOOLS",
     )
     args = parser.parse_args()
-    if args.skip_download and not os.environ.get("TLA2TOOLS"):
-        cache = Path(tempfile.gettempdir()) / "yara-gate-tla2tools-1.8.0.jar"
-        if not cache.is_file():
-            _fail("TLC jar missing and --skip-download was set")
-    jar = _jar()
+    jar = _jar(skip_download=args.skip_download)
     honest = _tlc(jar, MODEL / "Intake.cfg")
     sys.stdout.write(honest.stdout)
     sys.stderr.write(honest.stderr)
+    combined = honest.stdout + honest.stderr
+    if "Could not find or load main class tlc2.TLC" in combined:
+        _fail(f"TLC jar is unreadable: {jar}")
     if honest.returncode != 0 or "No error has been found" not in honest.stdout:
         _fail("honest intake model failed")
     broken = _tlc(jar, MODEL / "IntakeBroken.cfg")
