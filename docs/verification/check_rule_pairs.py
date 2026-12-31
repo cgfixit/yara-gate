@@ -1516,6 +1516,11 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             _pdf(b"/OpenAction << /S /GoTo /D [3 0 R /XYZ 0 792 null] >>"),
             _pdf(b"/OpenAction << /S /GoTo /D [3 0 R /Fit] /Next 9 0 R >>"),
         ),
+        (
+            "agent_eicar",
+            tar_dde_scanner_source() + _deflated("test.txt", eicar_bytes()),
+            tar_dde_scanner_source() + _deflated("test.txt", b"ordinary notes"),
+        ),
         ("heuristic_pdf_AA", _pdf(b"/AA <<>>"), _clean_pdf()),
         ("heuristic_pdf_Launch", _pdf(b"/Launch <<>>"), _clean_pdf()),
         ("heuristic_pdf_EmbeddedFile", _pdf(b"/EmbeddedFile <<>>"), _clean_pdf()),
