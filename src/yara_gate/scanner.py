@@ -1102,16 +1102,6 @@ def _decoded_text(name: str, data: bytes, budget: Budget) -> tuple[str, str] | N
         return None
 
 
-def archive_limit(data: bytes, *, depth: int = 0) -> str | None:
-    """Inspect archive coverage with the same bounded reader used by scans."""
-    try:
-        for _unit in content_units(ContentUnit("archive", data), Budget(float("inf")), depth):
-            pass
-    except ContentLimit as exc:
-        return str(exc)
-    return None
-
-
 def _yara_findings(
     rules: object,
     data: bytes,

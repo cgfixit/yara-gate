@@ -664,10 +664,10 @@ def setup(
     locked URLs only, sha256 per pack, and a swap only after the staged rules compile. With the
     recorded vendor files present it does not touch the network unless ``--force`` is given.
     """
-    from yara_gate.rules import default_rules_dir
+    from yara_gate.rules import default_rules_dir, vendor_installed
 
     root = rules or default_rules_dir()
-    if not force and _vendor_installed(root):
+    if not force and vendor_installed(root):
         typer.echo(f"already set up: {root / 'vendor'} (pass --force to download again)")
         return
     typer.echo("downloading the vendor packs pinned in rules.lock")
@@ -682,30 +682,16 @@ def _setup_hint(rules: Path | None) -> None:
     """
     if sys.stderr is None or not sys.stderr.isatty():
         return
-    from yara_gate.rules import default_rules_dir, lock_for_install
+    from yara_gate.rules import default_rules_dir, lock_for_install, vendor_installed
 
     root = rules or default_rules_dir()
     try:
         # The same lock setup would use: an installed root has none until its first install.
-        if not lock_for_install(root).packs or _vendor_installed(root):
+        if not lock_for_install(root).packs or vendor_installed(root):
             return
     except (OSError, ValueError):
         return
     typer.echo("note: vendor packs not installed; run 'yara-gate setup' once", err=True)
-
-
-def _vendor_installed(root: Path) -> bool:
-    """True when the lock records a vendor inventory and every recorded file is present."""
-    from yara_gate.rules import installed_inventory
-
-    try:
-        installed = installed_inventory(root)
-    except (OSError, ValueError):
-        return False
-    if not installed:
-        return False
-    vendor = root / "vendor"
-    return all((vendor / name).is_file() for name in installed)
 
 
 @rules_app.command("promote")

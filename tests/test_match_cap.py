@@ -13,6 +13,7 @@ from yara_gate.rules import (
     compile_ruleset,
     compile_source,
     guard_source,
+    guarded_rules,
     guarded_ruleset,
     hidden_source,
     locating_source,
@@ -116,9 +117,16 @@ def test_more_full_lists_than_a_rescan_reads_are_incomplete(cap_rules: Path) -> 
 def test_every_bundled_rule_file_is_guarded(rules_copy: Path) -> None:
     rules, _skipped, error, _compiled, _count, digest = compile_ruleset(rules_copy)
     assert error is None and rules is not None
+    held = guarded_rules(digest)
+    assert held is not None
+    assert held.rules() is not None
+    assert held.unguarded == []
     guarded, unguarded = guarded_ruleset(digest)
-    assert guarded is not None
-    assert unguarded == []
+    assert guarded is held.rules()
+    assert unguarded == held.unguarded
+    unguarded.append("caller-owned")
+    assert held.unguarded == []
+    assert guarded_ruleset(None) == (None, [])
 
 
 def test_cached_guarded_ruleset_is_read_when_a_long_view_first_needs_it(
@@ -294,7 +302,9 @@ def test_guarded_ruleset_builds_no_match_objects_for_a_placed_rule(rules_copy: P
     (rules_copy / "local" / "zz_placed.yar").write_text(_PLACED, encoding="utf-8")
     _rules, _skipped, error, _count, _skips, digest = compile_ruleset(rules_copy)
     assert error is None
-    guarded, _unguarded = guarded_ruleset(digest)
+    held = guarded_rules(digest)
+    assert held is not None
+    guarded = held.rules()
     assert guarded is not None
     result = yara_x.Scanner(guarded).scan(b"alpha beta " * 1000)  # type: ignore[arg-type]
     fired = [rule for rule in result.matching_rules if str(rule.identifier) == "zz_first"]

@@ -738,9 +738,6 @@ def _pdf_value_tokens(data: bytes) -> list[bytes]:
     ]
 
 
-_PDF_OBJ = re.compile(rb"(?<![0-9])([0-9]{1,10})[\x00\t\n\f\r ]+([0-9]{1,5})[\x00\t\n\f\r ]+obj\b")
-
-
 # More definitions of one object, or more /OpenAction names, than this does not resolve: the
 # file is treated as not a page open, so an attacker cannot buy work or memory with repeats.
 MAX_PDF_DEFINITIONS = 64
@@ -910,23 +907,15 @@ def office_findings(path: Path, data: bytes) -> tuple[list[Finding], str | None]
             code = _project_bytes(data).decode("latin-1", errors="ignore")
         findings: list[Finding] = []
         if detect_autoexec(code):
-            findings.append(_office("heuristic_office_autoexec"))
+            findings.append(_block("heuristic_office_autoexec"))
         for keyword in OFFICE_KEYWORDS:
             if re.search(rf"(?i)\b{re.escape(keyword)}\b", code):
-                findings.append(_office(f"heuristic_office_{keyword.lower()}"))
+                findings.append(_block(f"heuristic_office_{keyword.lower()}"))
         return findings, None
     finally:
         close = getattr(parser, "close", None)
         if callable(close):
             close()
-
-
-def _office(rule_id: str) -> Finding:
-    return Finding(
-        rule_id=rule_id,
-        severity=Severity.block,
-        source=FindingSource.heuristic,
-    )
 
 
 def _extracted_code(parser: object) -> str:
@@ -2057,16 +2046,6 @@ def _dangerous(module: str, name: str) -> bool:
     if path[-1] in {"builtins", "__builtin__"} and target in _PICKLE_SAFE_BUILTINS:
         path.pop()
     return any(owner in _PICKLE_MODULES for owner in path)
-
-
-def _line(data: bytes, offset: int) -> tuple[str | None, int]:
-    end = data.find(b"\n", offset, offset + 256)
-    if end < 0:
-        return None, offset
-    try:
-        return data[offset:end].decode("ascii"), end + 1
-    except UnicodeError:
-        return None, end + 1
 
 
 def _safetensors_bad(data: bytes) -> bool:

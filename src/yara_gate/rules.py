@@ -593,7 +593,7 @@ def guarded_ruleset(digest: str | None) -> tuple[object | None, list[str]]:
     public rule of its name without strings (``hidden_source``), so a file that repeats one of
     its strings a million times costs no match objects either.
     """
-    held = _GUARDED.get(digest or "")
+    held = guarded_rules(digest)
     if held is None:
         return None, []
     return held.rules(), list(held.unguarded)
@@ -1363,6 +1363,21 @@ def installed_inventory(rules_dir: Path) -> list[str] | None:
     if not isinstance(files, list) or not all(isinstance(item, str) for item in files):
         raise ValueError("invalid vendor inventory")
     return files
+
+
+def vendor_installed(root: Path) -> bool:
+    """Check recorded vendor files, treating an unreadable inventory as absent.
+
+    Errors checking the files propagate so setup does not download on a denied stat.
+    """
+    try:
+        installed = installed_inventory(root)
+    except (OSError, ValueError):
+        return False
+    if not installed:
+        return False
+    vendor = root / "vendor"
+    return all((vendor / name).is_file() for name in installed)
 
 
 def _write_inventory(root: Path, files: list[str]) -> None:
