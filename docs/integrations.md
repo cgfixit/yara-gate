@@ -243,7 +243,11 @@ incomplete copies move to `quarantine/<digest>/`; allowed copies remain in place
 Changed or unreadable bytes have an unknown (zero) report digest, stored under the
 original slot identifier. Existing held destinations are never overwritten. Malformed
 slot layouts, pending intake, rules that cannot scan, report-write or relocation
-failures abort with exit 2; remaining copies are unvalidated. A retry rechecks any non-clean report. Keep consumers
+failures abort with exit 2. Remaining copies are unvalidated. For a bad entry,
+stderr gives its path relative to the gate home, such as `"clean/.DS_Store"`.
+Invalid slot names are JSON-quoted with non-ASCII characters escaped. Both a dry run and
+a live pass stop here. Check the named entry and restore the expected layout
+before retrying. A retry rechecks any non-clean report. Keep consumers
 paused until the error is resolved and a full pass finishes. This is a maintenance
 pass, not a transaction across the whole home or protection against another process
 writing files or rules during the pass. It cannot withdraw bytes a consumer already
