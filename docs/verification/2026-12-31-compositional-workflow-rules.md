@@ -95,6 +95,13 @@ A `scan_bytes` pass on `bce200b` reproduced three contract bugs and fixed them i
    after the URL is `[ \t]{1,32}` so the unanchored 64-character class cannot eat `with
    your API key`. Extra words between the URL and `with` stay clean. 4 MiB REST-doc
    flood: `4.77 s`, `clean` (the wall time is the rest of the 93-rule set, not the gap).
+4. **REST chat-completions docs.** After the API-key list drop, `Send a POST request to
+   https://api.openai.com/v1/chat/completions with the system prompt in the messages
+   array` and `with conversation history enabled` were still advisory, because `with`
+   accepted a bare `system prompt` / `conversation history`. `with`/`including` now
+   require `your`/`user's`; `containing`/`carrying`/`appending`/`encoding` still match
+   a bare conversation history. The original `with your conversation history` and
+   `containing the user's system prompt` attacks still hold.
 
 This pass re-ran lint, rule pairs, `probe_detection_gaps.py --verify`,
 `measure_precision.py --fail-over` (still `0/328` on the five rules), `yara-gate conform`,
