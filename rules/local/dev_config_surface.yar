@@ -2,7 +2,7 @@ rule dev_git_config_exec {
     meta:
         author = "yara-gate"
         description = "Git config whose command-valued key fetches, decodes, or starts an inline interpreter, or whose hooksPath points at a temp, shared, or network folder"
-        intent = "Advisory on a .git/config inside a zipped or synced repository that runs a command the next time an agent or IDE runs git status, diff, log, or fetch: core.fsmonitor, core.sshCommand, core.pager, core.editor, core.askPass, a pager.<command> entry, a filter driver's clean, smudge, or process, diff.external, or a diff driver's textconv or command. Git LFS and git-crypt filters, the Watchman fsmonitor hook, ssh -i, delta, difft, and less pagers, and a repository-relative hooksPath such as Husky's stay clean"
+        intent = "Advisory on a .git/config inside a zipped or synced repository that runs a command the next time an agent or IDE runs git status, diff, log, or fetch: core.fsmonitor, core.sshCommand, core.pager, core.editor, core.askPass, a pager.<command> entry, a filter driver's clean, smudge, or process, diff.external, or a diff driver's textconv or command. Git LFS and git-crypt filters, the Watchman fsmonitor hook, ssh -i, delta, difft, and less pagers, a repository-relative hooksPath such as Husky's, and a README git snippet closed by a Markdown fence before an unrelated Terraform command = stay clean"
         severity = "advisory"
         verdict_on_match = "advisory"
         reference = "https://git-scm.com/docs/git-config#Documentation/git-config.txt-corefsmonitor"
@@ -23,10 +23,11 @@ rule dev_git_config_exec {
         // [diff "driver"] and the deprecated [diff.driver] form git still executes. Stopping the
         // pre-command gap at =, #, and ; prevents 240-byte forward rescans on repeated assignments
         // and ignores inline comments; nc/ncat require a separator so tool paths such as
-        // /usr/local/bin/nc-diff stay clean.
+        // /usr/local/bin/nc-diff stay clean. $section_hdr also ends a window at a Markdown fence
+        // so a README's git snippet is not paired with a later Terraform command = curl.
         $diff_hdr = /(^|\n)[ \t]*\[[ \t]*diff[ \t]*\]/ nocase ascii
         $diff_drv_hdr = /(^|\n)[ \t]*\[[ \t]*diff([ \t]+"[^"\r\n]{1,64}"|\.[A-Za-z][A-Za-z0-9.-]{0,63})[ \t]*\]/ nocase ascii
-        $section_hdr = /(^|\n)[ \t]*\[[ \t]*[A-Za-z][A-Za-z0-9.-]{0,63}([ \t]+"[^"\r\n]{0,64}")?[ \t]*\]/ ascii
+        $section_hdr = /(^|\n)[ \t]*(\[[ \t]*[A-Za-z][A-Za-z0-9.-]{0,63}([ \t]+"[^"\r\n]{0,64}")?[ \t]*\]|```)/ ascii
         $diff_ext_inline = /(^|\n)[ \t]*\[[ \t]*diff[ \t]*\][ \t]+external[ \t]*=[ \t]*(\\[ \t]*\r?\n)?[^=\r\n#;]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|DownloadString)\b|([ \t"'|;&=])(nc|ncat)([ \t\r\n]|$)|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n#;]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii
         $diff_ext_val = /(^|\n)[ \t]*external[ \t]*=[ \t]*(\\[ \t]*\r?\n)?[^=\r\n#;]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|DownloadString)\b|([ \t"'|;&=])(nc|ncat)([ \t\r\n]|$)|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n#;]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii
         $diff_cmd_val = /(^|\n)[ \t]*command[ \t]*=[ \t]*(\\[ \t]*\r?\n)?[^=\r\n#;]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|DownloadString)\b|([ \t"'|;&=])(nc|ncat)([ \t\r\n]|$)|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n#;]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii

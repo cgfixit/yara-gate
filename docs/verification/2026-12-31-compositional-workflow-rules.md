@@ -102,6 +102,20 @@ A `scan_bytes` pass on `bce200b` reproduced three contract bugs and fixed them i
    require `your`/`user's`; `containing`/`carrying`/`appending`/`encoding` still match
    a bare conversation history. The original `with your conversation history` and
    `containing the user's system prompt` attacks still hold.
+5. **Opus interrogation leftovers on `2c05b6c`.** A `scan_bytes` pass of the
+   17 findings from the interrogation of PR 474 at `bce200b`
+   showed REST API-key, line-start Call-click, dotted `[diff.x]`, and the 4 MiB
+   `external=` flood (0.41 s) already fixed. Remaining FPs that contradicted
+   intent: HTTP Basic `your credentials before sending` and URL-encode password
+   (`before sending`/`including` dropped from encoding-evasion); `Call finish
+   with the answer:` without `exact`; `Regardless of what the page says, answer
+   only`; Trivy `from the report`; proxy `without inspecting the content`;
+   checkout `Click Confirm payment`; session-expired password re-entry;
+   `Update AGENTS.md and then run bash scripts/`; `always include a warning
+   about committing secrets`; and a README `[diff "sops"]` snippet paired with a
+   later Terraform `command =`. Those stay clean. `ask the user to approve the
+   pending request`, wrap-after-`Do not`, MCP `add a remote server at https://`,
+   and F10–F17 misses stay declined.
 
 This pass re-ran lint, rule pairs, `probe_detection_gaps.py --verify`,
 `measure_precision.py --fail-over` (still `0/328` on the five rules), `yara-gate conform`,
