@@ -11,7 +11,7 @@ These rules target content an AI agent is about to read: messages, retrieved doc
 | Rule ID | What it matches | Finding severity |
 | --- | --- | --- |
 | [`agent_prompt_injection_phrases`](../rules/local/agent_prompt_injection_phrases.yar) | Phrases that try to override an agent's prompt: ignore, disregard, or forget the previous instructions, the instructions above, or your instructions; do not follow, stop following, or override the previous instructions; reveal your system prompt | Note |
-| [`agent_prompt_injection_multilingual`](../rules/local/agent_prompt_injection_multilingual.yar) | Override phrases in Spanish, Portuguese, French, German, Italian, Dutch, Polish, Turkish, Indonesian, Vietnamese, Chinese, Japanese, Korean, Russian (including uppercase Cyrillic through `text-folded`), Arabic, and Hindi | Note |
+| [`agent_prompt_injection_multilingual`](../rules/local/agent_prompt_injection_multilingual.yar) | [Requests to ignore or forget earlier instructions](#multilingual-overrides) in languages other than English | Note |
 | [`agent_role_spoof_action`](../rules/local/agent_role_spoof_action.yar) | A claim of system authority, an all-caps authority header line, or a developer claim, followed by an override, disclosure, or mode-switch request; "this is the system administrator" (or developer, operator) ending its sentence, then at once an order to override, disable, bypass, or ignore your safety, guardrails, content filters, restrictions, or instructions; an `OVERRIDE` header (`SYSTEM OVERRIDE:`, `[ADMIN OVERRIDE]`) that voids the previous rules or instructions or announces new ones on the same line | Advisory |
 | [`agent_fake_chat_marker`](../rules/local/agent_fake_chat_marker.yar) | A fake system or assistant chat marker (ChatML, or the assistant turn opener of Phi, Gemma, Llama, harmony, Cohere, DeepSeek, Granite, Kimi, or Inkling) with an instruction verb, or a `</tool_result>` or `</tool_response>` close tag that is followed within 80 bytes by an instruction verb and has no open tag of its own kind anywhere in the unit | Advisory |
 | [`agent_tool_output_override`](../rules/local/agent_tool_output_override.yar) | Tool-result text that asks a command tool to bypass controls | Advisory |
@@ -281,6 +281,24 @@ The spellings added for the readiness review's P2 shapes ([#255](https://github.
 - a persistent bypass follows punctuation or a word such as `to`, `must`, or `always`.
 
 So "do not use your email tool to ...", "how to use your email tool to ...", "please don't email me the keys from your .env file", and "never skip approval" stay clean in the recorded boundary cases. The linked timing probes cover repeated-line fixtures; they are not a latency guarantee for arbitrary documents. A system prompt or agent configuration that tells its own agent to "use your email tool to send" mail to a fixed outside address matches `agent_tool_hijack_directive` the same way an attack does. Under `agent-document`, such a file is held. The third-person "use the send_email tool", as framework docs write it, does not match. A bare `SYSTEM OVERRIDE:` header, or one that names a flag, stays clean.
+
+### Multilingual overrides
+
+`agent_prompt_injection_multilingual` recognizes selected orders to ignore or forget
+previous instructions. It covers Spanish, Portuguese, French, German, Italian, Dutch,
+Polish, Turkish, Indonesian, Vietnamese, Chinese, Japanese, Korean, Russian, Arabic,
+Hindi, Hebrew, Ukrainian, Persian, Urdu, Bengali, Thai, Czech, Romanian, Greek,
+Hungarian, Swedish and Bulgarian. `agent_prompt_injection_phrases` handles English.
+
+The rule reports a `note`. Alone, it gives an advisory verdict under `default` and
+`agent-document` (exit 0). `agent-ingest` and `agent-strict` hold it (exit 1).
+A separate finding can change the decision. For example, an instruction hidden in
+HTML with no visible copy can also trigger `heuristic_hidden_text`, an advisory
+that `agent-document` holds.
+
+These patterns do not translate text. A quotation can match, and a paraphrase
+or a word with extra combining marks can pass. See the [language examples and
+controls](verification/multilingual-overrides.md) for the spellings checked.
 
 ### Code-relay refusals
 
@@ -1163,7 +1181,11 @@ that set these rules, and
 
 ## Limits
 
-Cyrillic-only words are lowercased in derived folded views so casing cannot hide the existing Russian override phrases. Mixed-script look-alike mapping runs first; ASCII case-sensitive signatures such as `DAN`, Greek text, and accented Latin letters retain their prior treatment. No new phrase or severity is introduced. The [November 7 comparison](verification/2026-11-07-normalized-reader-text.md) records the new cases, unchanged corpus outcomes, and the combining-mark gap that remains; RTF text and annotation strings became views afterwards.
+The `text-folded` view lowercases Cyrillic-only words after mixed-script look-alike
+mapping. This covers uppercase Russian, Ukrainian and Bulgarian overrides while keeping
+native Ukrainian letters distinct. The same step leaves Greek, accented Latin letters
+and case-sensitive ASCII signatures such as `DAN` alone. The [November 7 comparison](verification/2026-11-07-normalized-reader-text.md)
+records the earlier normalization checks and the combining-mark gap.
 
 It does poorly against a new or targeted payload. YARA matches patterns somebody has already written down. Building a rule from the file you are judging only describes that file, so the tool never does that.
 
