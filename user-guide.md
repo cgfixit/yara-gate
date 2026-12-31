@@ -88,7 +88,12 @@ dotfiles. Dropped directories are held intact as incomplete in
 Files over 100 MiB are held there too, without hashing or copying their contents.
 These rejections print a reason and use `reports/rejected-<token>.json`; the token
 is not a content hash. Write outside the inbox and rename completed files into
-it; temporary dotfiles inside the inbox are not exempt. When it finishes a file it prints a line like:
+it. Temporary dotfiles inside the inbox are not exempt. Intake checks the source
+again after copying and before admission. An observed change returns incomplete
+and leaves the source for retry. A change found before staging leaves prior
+copies and reports intact. The watcher waits 1.5 seconds after a fresh write. A
+longer pause can still look like completion. The final check and unlink are separate
+filesystem operations. When it finishes a file it prints a line like:
 
 ```text
 clean sha256=<64 hex chars>

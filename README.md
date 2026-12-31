@@ -131,7 +131,7 @@ flowchart LR
     report -->|clean| clean["clean/"]
 ```
 
-- **One slot per digest.** File-type checks depend on the name, so the same bytes resubmitted under another name are rescanned: a PE that is clean as `tool.exe` blocks as `invoice.pdf`. The inbox entry is removed only if it is still the file that was copied.
+- **One slot per digest.** File-type checks depend on the name, so the same bytes resubmitted under another name are rescanned: a PE that is clean as `tool.exe` blocks as `invoice.pdf`. The inbox entry is removed only if its identity, size, and timestamps still match the copied file. An observed change keeps the source for retry and prevents admission of the earlier snapshot. The watcher waits 1.5 seconds after a fresh write. Publish closed files by rename because a longer pause can look like completion.
 - **Only plain regular files enter.** Symlinks, hardlinks, junctions, cloud placeholders, and dropped directories are rejected unread into `quarantine/_rejected/`, as are files over 100 MiB. An oversized file is never hashed: its report has a `rejected-<token>` name, or a digest of 64 zeroes for an in-place or stdin scan. Dotfiles are scanned. Finish writing elsewhere, then atomically rename into the inbox.
 - **Interrupted intake recovers.** The next watcher start or inbox scan retries a recorded quarantine copy with its original name, policy, rules root, and timeout.
 - **Paths outside the inbox are scanned in place**, never moved. A symlinked file is incomplete unless `--follow-symlinks` is given; a symlinked directory is never followed.

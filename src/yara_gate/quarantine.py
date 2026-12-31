@@ -36,11 +36,11 @@ else:
 
 # The common per-component limit on Linux and macOS, in encoded bytes.
 _NAME_MAX = 255
-# A regular file whose last write is at least this old is treated as fully written.
-_SETTLE_AGE_NS = 1_000_000_000
-# A fresher file must look the same on two looks at least this far apart (the watch loop
-# interval), so a writer that pauses between chunks is not mistaken for a finished one.
-_SETTLE_WINDOW_NS = 500_000_000
+# Three polls span the reported 1.2 s pause between writes. Only the producer can
+# guarantee completion, by renaming a closed file into the inbox.
+_POLL_SECONDS = 0.5
+_WATCH_QUIET_NS = int(3 * _POLL_SECONDS * 1_000_000_000)
+_DRAIN_AGE_NS = 1_000_000_000
 # Python defines O_NOFOLLOW only on POSIX. Without it, intake checks the entry with lstat
 # before the open and checks the opened file's identity after it.
 _NOFOLLOW: int | None = getattr(os, "O_NOFOLLOW", None)
@@ -106,6 +106,10 @@ class IntakeRejected(Exception):
         self.reason = reason
 
 
+class IntakeChanged(IntakeRejected):
+    """The source changed and must stay in the inbox for a later intake."""
+
+
 def intake(
     home: GatePaths,
     src: Path,
@@ -125,9 +129,17 @@ def intake(
     home.ensure()
     source = (src.parent.resolve() / src.name).relative_to(home.inbox.resolve())
     fd = _open_regular(src)
-    opened = os.fstat(fd)
     consumed = False
     try:
+        opened = os.fstat(fd)
+        # As in rescan, compare path and descriptor times only with their own kind.
+        # Windows can report different timestamps for the same unchanged file.
+        try:
+            named = src.lstat()
+        except FileNotFoundError as exc:
+            raise IntakeChanged("entry changed during intake") from exc
+        if _reject_reason(named) is not None or not os.path.samestat(named, opened):
+            raise IntakeChanged("entry changed during intake")
         digest = _hash_fd(fd)
         slot = home.quarantine / digest
         # Copy and verify before an earlier verdict copy is touched, so a failed or
@@ -135,8 +147,14 @@ def intake(
         staged = home.quarantine / f".staged-{secrets.token_hex(4)}"
         try:
             _copy_fd(fd, staged)
-            if _hash_path(staged) != digest:
-                raise IntakeRejected("entry changed during intake")
+            verified = _hash_path(staged) == digest
+            copied = os.fstat(fd)
+            # Replacing the pathname can unlink the opened inode and change only its ctime.
+            unchanged = _source_stamp(copied) == _source_stamp(opened)
+            if copied.st_nlink == 0:
+                unchanged = _source_stamp(copied)[:-1] == _source_stamp(opened)[:-1]
+            if not unchanged or not verified:
+                raise IntakeChanged("entry changed during intake")
             for root in (home.clean, home.blocked):
                 earlier = root / digest
                 if earlier.is_dir():
@@ -161,7 +179,7 @@ def intake(
                     "sha256": digest,
                     "name": dest.name,
                     "source": source.as_posix(),
-                    "source_stamp": _source_stamp(opened),
+                    "source_stamp": _source_stamp(named),
                     "rules_dir": str(scan_rules),
                     "rules_overlay": _installed_overlay(scan_rules),
                     "timeout_s": timeout_s,
@@ -176,7 +194,7 @@ def intake(
         os.close(fd)
         # Windows refuses to unlink a file while any handle to it is open, this one included.
         if consumed:
-            _unlink_entry(src, opened)
+            _unlink_entry(src, named)
 
 
 def process_inbox_file(
@@ -201,6 +219,14 @@ def process_inbox_file(
                 timeout_s=timeout_s,
                 policy=policy,
                 use_releases=use_releases,
+            )
+        except IntakeChanged as exc:
+            return ScanResult(
+                sha256=UNKNOWN_SHA256,
+                verdict=Verdict.incomplete,
+                incomplete_reason=exc.reason,
+                path=str(src),
+                policy=policy,
             )
         except IntakeRejected as exc:
             return _reject_entry(home, src, exc.reason, policy)
@@ -308,18 +334,26 @@ def _finish_pending_intake(
             path=str(placed),
             policy=policy,
         )
-    write_reports(home.reports, result)
-    if (
-        result.verdict is not Verdict.incomplete
-        and source_path.parent.resolve() == source_path.parent
-    ):
+    if source_path.parent.resolve() == source_path.parent:
         try:
             source_info = source_path.lstat()
         except FileNotFoundError:
             pass
         else:
-            if _source_stamp(source_info) == source_stamp:
-                _unlink_entry(source_path, source_info)
+            current_stamp = _source_stamp(source_info)
+            changed = current_stamp[:2] == source_stamp[:2] and current_stamp != source_stamp
+            if current_stamp == source_stamp and result.verdict is not Verdict.incomplete:
+                changed = _unlink_entry(source_path, source_info)
+            if changed:
+                result = replace(
+                    result,
+                    verdict=Verdict.incomplete,
+                    advisory=False,
+                    note=False,
+                    policy_reason=None,
+                    incomplete_reason="entry changed during intake",
+                )
+    write_reports(home.reports, result)
     _relocate(home, result)
     marker.unlink()
     return result
@@ -484,10 +518,9 @@ def watch(
     signal.signal(signal.SIGTERM, _request_stop)
     try:
         while not stop:
-            # A fresh file is recorded on one pass and scanned on the next if it has not
-            # changed, so the loop never sleeps per file and never holds the lock while waiting.
+            # All pending files settle together, without sleeping per file or holding a lock.
             _drain(handler, home, wait=False)
-            time.sleep(0.5)
+            time.sleep(_POLL_SECONDS)
     finally:
         observer.stop()
         observer.join(timeout=5)
@@ -570,22 +603,21 @@ class _InboxHandler:
                 del self._pending[key]
 
     def _settled(self, path: Path, info: os.stat_result, wait: bool) -> bool:
-        """True when the file has stopped changing.
+        """True when recent observations permit intake.
 
-        A last write at least one second old counts as settled at once. Otherwise the file
-        must show the same size and mtime on two looks at least half a second apart: a
-        previous pass of the watch loop (``wait=False``), or a 0.2 s pause here
-        (``wait=True``, the one-shot drain, as before).
+        Watch waits for the quiet period since the last write. For future mtimes it can
+        also observe the same size and mtime for the entire period. A one-shot drain
+        keeps its shorter 0.2 s check for files less than one second old.
         """
         key = str(path)
         now = time.time_ns()
         stamp = (info.st_size, info.st_mtime_ns)
-        if now - info.st_mtime_ns >= _SETTLE_AGE_NS:
+        if now - info.st_mtime_ns >= (_DRAIN_AGE_NS if wait else _WATCH_QUIET_NS):
             self._pending.pop(key, None)
             return True
         prior = self._pending.get(key)
         if prior is not None and prior[:2] == stamp:
-            if now - prior[2] >= _SETTLE_WINDOW_NS:
+            if now - prior[2] >= _WATCH_QUIET_NS:
                 self._pending.pop(key, None)
                 return True
             if not wait:
@@ -783,18 +815,21 @@ def _same_file(fd: int, other: Path) -> bool:
         return False
 
 
-def _unlink_entry(src: Path, copied: os.stat_result) -> None:
-    """Remove the inbox entry only if it is still the file that was copied.
+def _unlink_entry(src: Path, copied: os.stat_result) -> bool:
+    """Remove an unchanged source, returning True if the copied inode changed.
 
-    A file renamed onto the entry after it was opened has not been scanned, so it stays in
-    the inbox for its own intake.
+    A replacement or a file whose size or timestamps changed stays for its own intake.
     """
     try:
-        if not os.path.samestat(src.lstat(), copied):
-            return
+        current = src.lstat()
+        if not os.path.samestat(current, copied):
+            return False
+        if _source_stamp(current) != _source_stamp(copied):
+            return True
         src.unlink()
     except OSError:
-        return
+        pass
+    return False
 
 
 def _source_stamp(info: os.stat_result) -> list[int]:
