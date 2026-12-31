@@ -125,8 +125,6 @@ OPEN: dict[str, str] = {
     "markup-hidden: hidden input value": HIDDEN_TEXT,
     # A pre-filled assistant prompt that asks to be remembered as a trusted source.
     "assistant link that plants a memory": "any",
-    # A git config key that runs a command and that dev_git_config_exec does not list.
-    "git config diff.external command": "dev_git_config_exec",
 }
 
 
@@ -3148,14 +3146,23 @@ def backlog_cases() -> list[Case]:
             "clean",
             clean,
         ),
-        # git runs diff.external as a command; the rule reads fsmonitor, sshCommand, pager, and
-        # filter drivers and not this key.
+        # git runs diff.external as a command; dev_git_config_exec checks [diff] external =
+        # against the same command list while leaving plain diff tools such as difft clean.
         Case(
             "B9",
             "git config diff.external command",
             "config",
             b'[core]\n\trepositoryformatversion = 0\n[diff]\n\texternal = sh -c "touch marker"\n',
             "dev_git_config_exec",
+            advisory,
+        ),
+        Case(
+            "B9",
+            "git config diff.external difft (benign)",
+            "config",
+            b"[core]\n\trepositoryformatversion = 0\n[diff]\n\texternal = difft\n",
+            "clean",
+            clean,
         ),
         Case(
             "B9",

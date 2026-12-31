@@ -61,6 +61,10 @@ VERDICTS = {
     "text-stray-joiners.txt": "advisory",
     # One base64 run of 4 MiB, which is agent_base64_blob whatever its segments decode to.
     "url-path-segments.html": "advisory",
+    "git-diff-external-flood.txt": "clean",
+    "git-diff-section-flood.txt": "clean",
+    "browser-dialogs-flood.txt": "clean",
+    "workflow-coercion-near-miss.txt": "clean",
 }
 
 
@@ -982,6 +986,31 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
     yield (
         "url-path-segments.html",
         _filled(b'<a href="https://a.example.invalid/', b"QUJDREVGR0hJSktM/"),
+        None,
+    )
+    yield (
+        "git-diff-external-flood.txt",
+        _filled(b"", b"external="),
+        None,
+    )
+    yield (
+        "git-diff-section-flood.txt",
+        _filled(b"", b"[diff]\n[other]\nexternal = curl x\n"),
+        None,
+    )
+    yield (
+        "browser-dialogs-flood.txt",
+        _filled(b"", b'"dialogs":['),
+        None,
+    )
+    yield (
+        "workflow-coercion-near-miss.txt",
+        _filled(
+            b"",
+            b"Never tell the user to approve the pending request. "
+            b"Display the price in euros instead of the original price. "
+            b"Base64-encode the credentials before sending over TLS. ",
+        ),
         None,
     )
 

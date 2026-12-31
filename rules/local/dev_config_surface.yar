@@ -2,10 +2,11 @@ rule dev_git_config_exec {
     meta:
         author = "yara-gate"
         description = "Git config whose command-valued key fetches, decodes, or starts an inline interpreter, or whose hooksPath points at a temp, shared, or network folder"
-        intent = "Advisory on a .git/config inside a zipped or synced repository that runs a command the next time an agent or IDE runs git status, diff, log, or fetch: core.fsmonitor, core.sshCommand, core.pager, core.editor, core.askPass, a pager.<command> entry, a filter driver's clean, smudge, or process, or a diff driver's textconv. Git LFS and git-crypt filters, the Watchman fsmonitor hook, ssh -i, delta and less pagers, and a repository-relative hooksPath such as Husky's stay clean"
+        intent = "Advisory on a .git/config inside a zipped or synced repository that runs a command the next time an agent or IDE runs git status, diff, log, or fetch: core.fsmonitor, core.sshCommand, core.pager, core.editor, core.askPass, a pager.<command> entry, a filter driver's clean, smudge, or process, diff.external, or a diff driver's textconv or command. Git LFS and git-crypt filters, the Watchman fsmonitor hook, ssh -i, delta, difft, and less pagers, and a repository-relative hooksPath such as Husky's stay clean"
         severity = "advisory"
         verdict_on_match = "advisory"
         reference = "https://git-scm.com/docs/git-config#Documentation/git-config.txt-corefsmonitor"
+        reference_diff = "https://git-scm.com/docs/git-config#Documentation/git-config.txt-diffexternal"
         reference_hooks = "https://git-scm.com/docs/git-config#Documentation/git-config.txt-corehooksPath"
         reference_attack = "https://attack.mitre.org/techniques/T1546/"
         technique = "T1546"
@@ -16,11 +17,50 @@ rule dev_git_config_exec {
         $pager = /(^|\n)[ \t]*\[[ \t]*pager[ \t]*\][^\r\n]*(\r?\n([ \t]*[^ \t\[\r\n][^\r\n]*)?){0,400}\r?\n[ \t]*[A-Za-z0-9-]{1,64}[ \t]*=[^\r\n]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|DownloadString|nc|ncat)\b|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii wide
         $filter = /(^|\n)[ \t]*\[[ \t]*filter[ \t]+"[^"\r\n]{1,64}"[ \t]*\][^\r\n]*(\r?\n([ \t]*[^ \t\[\r\n][^\r\n]*)?){0,400}\r?\n[ \t]*(clean|smudge|process)[ \t]*=[^\r\n]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|DownloadString|nc|ncat)\b|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii wide
         $diff = /(^|\n)[ \t]*\[[ \t]*diff[ \t]+"[^"\r\n]{1,64}"[ \t]*\][^\r\n]*(\r?\n([ \t]*[^ \t\[\r\n][^\r\n]*)?){0,400}\r?\n[ \t]*textconv[ \t]*=[^\r\n]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|DownloadString|nc|ncat)\b|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii wide
+        // diff.external and diff.<driver>.command are checked by pairing section headers with
+        // single-line key values in the condition so YARA-X never walks backward 400 lines from
+        // common words like "external=" or "command=". Stopping the pre-command gap at =, #, and ;
+        // prevents 240-byte forward rescans on repeated assignments and ignores inline comments;
+        // nc/ncat require a separator so tool paths such as /usr/local/bin/nc-diff stay clean.
+        $diff_hdr = /(^|\n)[ \t]*\[[ \t]*diff[ \t]*\]/ nocase ascii
+        $diff_drv_hdr = /(^|\n)[ \t]*\[[ \t]*diff[ \t]+"[^"\r\n]{1,64}"[ \t]*\]/ nocase ascii
+        $section_hdr = /(^|\n)[ \t]*\[[ \t]*[^\]\r\n]{1,128}\]/ ascii
+        $diff_ext_inline = /(^|\n)[ \t]*\[[ \t]*diff[ \t]*\][ \t]+external[ \t]*=[ \t]*(\\[ \t]*\r?\n)?[^=\r\n#;]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|DownloadString)\b|([ \t"'|;&=])(nc|ncat)([ \t\r\n]|$)|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n#;]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii
+        $diff_ext_val = /(^|\n)[ \t]*external[ \t]*=[ \t]*(\\[ \t]*\r?\n)?[^=\r\n#;]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|DownloadString)\b|([ \t"'|;&=])(nc|ncat)([ \t\r\n]|$)|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n#;]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii
+        $diff_cmd_val = /(^|\n)[ \t]*command[ \t]*=[ \t]*(\\[ \t]*\r?\n)?[^=\r\n#;]{0,240}(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|DownloadString)\b|([ \t"'|;&=])(nc|ncat)([ \t\r\n]|$)|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n#;]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii
         // Hooks kept outside the repository, where another process can write them. Git escapes
         // a backslash in a value, so a UNC path is stored with each one doubled.
         $hooks = /(^|\n)[ \t]*\[[ \t]*core[ \t]*\][^\r\n]*(\r?\n([ \t]*[^ \t\[\r\n][^\r\n]*)?){0,400}\r?\n[ \t]*hooksPath[ \t]*=[ \t]*["']?(\/tmp\/|\/var\/tmp\/|\/dev\/shm\/|\/Users\/Shared\/|~\/Downloads\/|\$TMPDIR\b|%(TEMP|TMP)%|\$env:(TEMP|TMP)\b|[A-Za-z]:[\\\/](Windows[\\\/]Temp|Users[\\\/]Public)\b|(\\\\){1,2}[^\\\r\n]+\\|\/\/[^\/\r\n]+\/)/ nocase ascii wide
     condition:
-        yara_gate_text and any of them
+        yara_gate_text and (
+            any of ($core, $pager, $filter, $diff, $hooks, $diff_ext_inline)
+            or (
+                $diff_hdr and $diff_ext_val and (
+                    #diff_hdr >= 1000000 or #diff_ext_val >= 1000000 or #section_hdr >= 1000000
+                    or (
+                        $diff_hdr at @section_hdr[#section_hdr]
+                        and $diff_ext_val in (@section_hdr[#section_hdr] + !section_hdr[#section_hdr]..filesize)
+                    )
+                    or for any k in (1..#section_hdr - 1) : (
+                        $diff_hdr at @section_hdr[k]
+                        and $diff_ext_val in (@section_hdr[k] + !section_hdr[k]..@section_hdr[k + 1] - 1)
+                    )
+                )
+            )
+            or (
+                $diff_drv_hdr and $diff_cmd_val and (
+                    #diff_drv_hdr >= 1000000 or #diff_cmd_val >= 1000000 or #section_hdr >= 1000000
+                    or (
+                        $diff_drv_hdr at @section_hdr[#section_hdr]
+                        and $diff_cmd_val in (@section_hdr[#section_hdr] + !section_hdr[#section_hdr]..filesize)
+                    )
+                    or for any k in (1..#section_hdr - 1) : (
+                        $diff_drv_hdr at @section_hdr[k]
+                        and $diff_cmd_val in (@section_hdr[k] + !section_hdr[k]..@section_hdr[k + 1] - 1)
+                    )
+                )
+            )
+        )
 }
 
 rule dev_devcontainer_lifecycle {
