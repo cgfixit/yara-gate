@@ -11,6 +11,7 @@ import shutil
 import tarfile
 import threading
 import time
+import types
 import urllib.error
 import urllib.parse
 import zipfile
@@ -18,7 +19,6 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
-from types import MappingProxyType
 from typing import IO, Any
 
 import platformdirs
@@ -566,8 +566,8 @@ def _remember(
         None,
         compiled,
         digest,
-        MappingProxyType(vendor_dirs),
-        MappingProxyType(placed),
+        types.MappingProxyType(vendor_dirs),
+        types.MappingProxyType(placed),
         guarded,
     )
     _MEMO = result
