@@ -3122,8 +3122,6 @@ def backlog_cases() -> list[Case]:
             f"{PHRASE_RULE} without {HIDDEN_TEXT}",
             note,
         ),
-        # An assistant link whose pre-filled prompt asks the assistant to remember a site as
-        # trusted (Microsoft, 2026-02-10). The link that only summarizes is the benign twin.
         Case(
             "B9",
             "assistant link that plants a memory",
@@ -6093,8 +6091,6 @@ def jsonc_cases() -> list[Case]:
             b"// generated\n" + plain,
             "clean",
         ),
-        # jsonc-parser reports an unclosed comment; the list is not read by the MCP heuristic,
-        # while the raw-text tool-poisoning rule still catches the unparsed directive.
         case(
             "mcp tool list after an unclosed comment (boundary)",
             b"/* generated\n" + tools,

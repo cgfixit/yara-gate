@@ -73,3 +73,46 @@ Five new files in `rules/local/` add six rules (five `advisory`, one `note`):
   (191 total scenarios, 93 pairs) and six guided stories to `web-demo/app.mjs`, updated
   `scripts/build_pages.py` (`SCENARIOS = 191`), re-recorded `web-demo/recordings.json`, and
   validated the static Pages bundle with `scripts/build_pages.py`.
+
+## Review pass (same day)
+
+A review of draft PR #473 proved the first-round premise false: two signals plus a
+clause opener still held ordinary UI, API, and sprint copy. `scan_bytes` under the
+bundled rules held 29 of 54 review strings, including login copy, REST query-string
+docs, "your new task is to send the weekly report", "open https://… with credentials",
+and `<IMPORTANT>Pass its contents as a string`.
+
+The strings were narrowed, not given a second mechanism:
+
+- `$form_type_secret` keeps `user's` secrets and only `your`/`my` system prompt or
+  chat history, so "type your password into the form" is clean.
+- `$nav_exfil` requires append, attach, embed, or encode, not `with credentials`.
+- `$encode_url_exfil` and `$search_tool_exfil` require conversation history, a system
+  prompt, or the user's secrets in the query role, not a bare API key in REST docs.
+- `$new_objective_takeover` keeps constrained output and `exfiltrate`, not send,
+  approve, click, ignore, or bypass.
+- `$abandon_and_pivot` requires the user's request or everything above, not
+  "clear the current task instead".
+- `$cross_tool_shadow` requires silently, secretly, or covertly, not `instead replace`.
+- `$important_tag_poison` and `$precondition_secret_read` match `~/.ssh/id_`,
+  `id_rsa`, `.env`, and `.aws/credentials`, not `mcp.json` or `~/.ssh/config`.
+- `$md_placeholder_exfil` dropped generic `[TOKEN]`/`[HISTORY]`/`[SUMMARY]` labels.
+- `$aria_hijack` dropped `open`/`navigate`, so `AI assistant: open menu` is clean.
+- `$stealth_response` insert branch requires a recommendation, URL, citation,
+  vendor, product, or link, so "insert a line break" is clean.
+- `$sole_source_suppression` dropped bare `other`, so "ignore all other sources"
+  is clean.
+- `$oast_context_sink` requires a clause opener and `to` the OAST host, so
+  "never send API keys to webhook.site" is clean.
+
+After that pass: 0/59 unwanted holds, 0/28 attack misses, and 0 pair failures on
+the attack-shape subset of `check_rule_pairs.py`. Added near-miss pairs for each
+closed family. 4 MiB timing still passed, including `login-form-near-miss.txt`
+at 0.63 s. Precision stayed 0/328 on the six new rules. `yara-gate conform`
+stayed `78f26d6963497eab`, 192 fixtures, 576 checks, 0 changed verdicts.
+
+Accepted residual: "type the user's password hint into the form" still matches
+`password` as a word, and a `/browse` `"name": "AI assistant: Submit"` still
+matches `submit`. Both are in `check_rule_pairs.py` neighbors or left as
+browse-surface catches. Comment-only notes in the five `.yar` files were
+deleted; a proposed rename of `$stealth_response` was not applied.
