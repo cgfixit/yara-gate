@@ -92,10 +92,10 @@ def _limit_memory(memory_bytes: int | None) -> bool:
 def _serve(conn: Connection, rules_dir: Path | None, memory_bytes: int | None) -> None:
     """The worker: say whether the memory limit holds, then scan each job until told to stop."""
     limited = _limit_memory(memory_bytes)
-    from yara_gate.rules import compile_ruleset, default_rules_dir
+    from yara_gate.rules import default_rules_dir, prepare_ruleset
     from yara_gate.scanner import scan_bytes
 
-    compile_ruleset(rules_dir or default_rules_dir())
+    prepare_ruleset(rules_dir or default_rules_dir())
     conn.send(limited)
     while True:
         try:

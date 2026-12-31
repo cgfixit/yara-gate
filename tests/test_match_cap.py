@@ -1,12 +1,15 @@
 """The scanner's answer when YARA-X stops recording a string at its match limit."""
 
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 
 import pytest
 import yara_x
 
 from yara_gate import rules as rules_module
+from yara_gate import scanner
 from yara_gate.models import Verdict, exit_code
 from yara_gate.rules import (
     RESCAN_LIMIT,
@@ -111,6 +114,45 @@ def test_more_full_lists_than_a_rescan_reads_are_incomplete(cap_rules: Path) -> 
     assert result.verdict is Verdict.incomplete
     assert result.incomplete_reason == MATCH_CAP_REASON
     assert result.match_rescan_limit is None
+
+
+def test_concurrent_scans_keep_their_own_match_guard(
+    cap_rules: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from yara_gate.rules import PreparedRules
+
+    other = tmp_path / "other"
+    (other / "local").mkdir(parents=True)
+    (other / "local" / "other.yar").write_text("rule other { condition: false }")
+    data = b"a" * 1_000_000
+    serial = scan_bytes(data, name="counts.txt", rules_dir=cap_rules)
+    assert serial.match_rescan_limit == RESCAN_LIMIT
+
+    prepared, resume = Event(), Event()
+    compile_for_scan = scanner.prepare_ruleset
+
+    def pause(root: Path) -> PreparedRules:
+        result = compile_for_scan(root)
+        if root == cap_rules:
+            prepared.set()
+            assert resume.wait(30)
+        return result
+
+    monkeypatch.setattr(scanner, "prepare_ruleset", pause)
+    with ThreadPoolExecutor(max_workers=2) as threads:
+        first = threads.submit(scan_bytes, data, name="counts.txt", rules_dir=cap_rules)
+        try:
+            assert prepared.wait(30)
+            second = threads.submit(scan_bytes, b"meeting notes", name="b.txt", rules_dir=other)
+            control = second.result(timeout=30)
+            assert control.verdict is Verdict.clean
+            assert control.ruleset_sha256 != serial.ruleset_sha256
+        finally:
+            resume.set()
+        result = first.result(timeout=30)
+    assert result.ruleset_sha256 == serial.ruleset_sha256
+    assert result.match_rescan_limit == serial.match_rescan_limit
+    assert result.verdict is serial.verdict
 
 
 def test_every_bundled_rule_file_is_guarded(rules_copy: Path) -> None:

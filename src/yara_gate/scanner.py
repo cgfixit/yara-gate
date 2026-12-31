@@ -102,13 +102,10 @@ from yara_gate.rules import (
     MATCH_LIMIT,
     RESCAN_LIMIT,
     GuardedRules,
-    compile_ruleset,
     compile_source,
     default_rules_dir,
-    guarded_rules,
     locating_source,
-    placed_rule_sources,
-    vendor_namespace_dirs,
+    prepare_ruleset,
     vendor_overrides,
     yara_x_version,
 )
@@ -375,10 +372,12 @@ def _scan_file(
     digest = hashlib.sha256(data).hexdigest()
     root = rules_dir or default_rules_dir()
     preparing = time.monotonic()
-    rules, _skipped, error, compiled, skip_count, ruleset = compile_ruleset(root)
+    prepared = prepare_ruleset(root)
     budget.deadline += time.monotonic() - preparing
-    if error or rules is None:
-        return finish(error or "yara-x missing")
+    rules, ruleset = prepared.rules, prepared.digest
+    compiled, skip_count = prepared.compiled, len(prepared.skipped)
+    if prepared.error or rules is None:
+        return finish(prepared.error or "yara-x missing")
     fingerprint = ruleset
     engine_version = yara_x_version()
     try:
@@ -386,9 +385,9 @@ def _scan_file(
     except (OSError, ValueError):
         return finish("invalid vendor-overrides.json")
     # An override applies only to a match from the pack directory its entry names.
-    vendor_dirs = vendor_namespace_dirs(ruleset)
-    placed = placed_rule_sources(ruleset)
-    guard = guarded_rules(ruleset)
+    vendor_dirs = prepared.vendor_dirs
+    placed = prepared.placed
+    guard = prepared.guard
     # Only the submitted name: the directories above it belong to the operator.
     findings.extend(_name_findings([file_path.name]))
     read_paths: set[tuple[str, ...]] = set()

@@ -14,10 +14,11 @@ import time
 import urllib.error
 import urllib.parse
 import zipfile
-from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
+from types import MappingProxyType
 from typing import IO, Any
 
 import platformdirs
@@ -44,17 +45,23 @@ _DOWNLOAD_CAP = 300 * 1024 * 1024
 _VENDOR_MAX_FILES = 20_000
 _VENDOR_MAX_BYTES = _DOWNLOAD_CAP
 Transport = Callable[[str], bytes]
-# The last compiled set, keyed by its digest, so each file in a run skips deserializing.
-_MEMO: dict[str, tuple[object, list[str], int, int]] = {}
-# Per compiled ruleset digest: namespace (gate_<index>) -> vendor pack directory for vendor files.
-_VENDOR_NAMESPACES: dict[str, dict[str, str]] = {}
-# Per compiled ruleset digest: namespace -> the source of each non-vendor file and the rules in it
-# whose condition reads where a match lies (an offset, a length, a range). The scanner reports
-# the deciding match of such a rule rather than its first match (#284).
-_PLACED_SOURCES: dict[str, dict[str, tuple[str, frozenset[str]]]] = {}
-# Per compiled ruleset digest: the same rules plus a match-cap guard for each rule file, and the
-# files left unguarded (see ``guarded_ruleset``).
-_GUARDED: dict[str, "GuardedRules"] = {}
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedRules:
+    """One scan's rules and their namespace, placement and match-cap metadata."""
+
+    rules: object | None
+    skipped: tuple[str, ...]
+    error: str | None
+    compiled: int
+    digest: str | None
+    vendor_dirs: Mapping[str, str] = field(default_factory=dict)
+    placed: Mapping[str, tuple[str, frozenset[str]]] = field(default_factory=dict)
+    guard: "GuardedRules | None" = None
+
+
+_MEMO: PreparedRules | None = None
 # Why each non-vendor file failed in the last compile that stopped on one, for the CLI to name.
 _LOCAL_FAILURES: list[str] = []
 _ERROR_CODE = re.compile(r"error\[(E\d+)\]: ([^\n]*)")
@@ -81,8 +88,7 @@ _RULE_START = re.compile(r"^[ \t]*(?:(?:private|global)[ \t]+)*rule[ \t]+(\w+)",
 # A condition that reads a match's place: @x[i], !x[i], @[i], $x in (..), #x in (..), $x at n.
 _PLACEMENT = re.compile(r"[@!][A-Za-z0-9_]*\[|\bin\s*\(|\bat\b")
 # Content hash of one rules directory. Later files in the same run stat instead of rereading.
-_DIGEST_STAMP: dict[str, tuple[object, ...]] = {}
-_DIGEST_VALUE: dict[str, str] = {}
+_DIGEST: dict[str, tuple[tuple[object, ...], str]] = {}
 # The sorted rule-file listing of one folder, keyed by folder, valid while every directory
 # under it keeps its mtime. A directory touched within the racy window is never cached, so a
 # file created in the same timestamp tick as the listing cannot be missed (git's "racily clean").
@@ -432,13 +438,27 @@ def compile_ruleset(
     rules_dir: Path, *, overlay: bool | None = None
 ) -> tuple[object | None, list[str], str | None, int, int, str | None]:
     """Like ``compile_sources``, plus the ruleset digest when rules were found."""
+    prepared = prepare_ruleset(rules_dir, overlay=overlay)
+    skipped = list(prepared.skipped)
+    return (
+        prepared.rules,
+        skipped,
+        prepared.error,
+        prepared.compiled,
+        len(skipped),
+        prepared.digest,
+    )
+
+
+def prepare_ruleset(rules_dir: Path, *, overlay: bool | None = None) -> PreparedRules:
+    """Return a single snapshot. Replacing the memo cannot change an in-flight scan."""
     use_overlay = _installed_overlay(rules_dir) if overlay is None else overlay
     if use_overlay and _readable_shipped_local() is None:
-        return None, [], "bundled rules missing", 0, 0, None
+        return PreparedRules(None, (), "bundled rules missing", 0, None)
     try:
         import yara_x
     except ImportError:
-        return None, [], "yara-x missing", 0, 0, None
+        return PreparedRules(None, (), "yara-x missing", 0, None)
 
     files = rule_files(rules_dir, overlay=use_overlay)
     shadows = shadowed_rule_lines(rules_dir, overlay=use_overlay)
@@ -446,7 +466,7 @@ def compile_ruleset(
         installed = installed_inventory(rules_dir)
     except (OSError, ValueError) as exc:
         reason = str(exc) if str(exc) == "invalid vendor inventory" else "invalid rules.lock"
-        return None, shadows, reason, 0, _count_skipped(shadows), None
+        return PreparedRules(None, tuple(shadows), reason, 0, None)
     if installed is not None:
         vendor = str(rules_dir / "vendor") + os.sep
         present = {
@@ -455,23 +475,22 @@ def compile_ruleset(
             if text.startswith(vendor) and os.path.isfile(text)
         }
         if not installed or not set(installed) <= present:
-            return None, shadows, "installed vendor rules missing", 0, _count_skipped(shadows), None
+            return PreparedRules(None, tuple(shadows), "installed vendor rules missing", 0, None)
     if not files:
         if use_overlay:
-            return None, shadows, "bundled rules missing", 0, _count_skipped(shadows), None
-        return None, [], "no rules compiled", 0, 0, None
+            return PreparedRules(None, tuple(shadows), "bundled rules missing", 0, None)
+        return PreparedRules(None, (), "no rules compiled", 0, None)
     digest = ruleset_digest(rules_dir, overlay=use_overlay, files=files, shadows=shadows)
-    memo = _MEMO.get(digest)
-    if memo is not None:
-        rules, remembered, compiled, skip_count = memo
-        return rules, list(remembered), None, compiled, skip_count, digest
+    memo = _MEMO
+    if memo is not None and memo.digest == digest:
+        return memo
     good: list[tuple[Path, str]] = []
     skipped: list[str] = []
     cached = _read_cache(digest)
     if cached is not None:
         rules, skipped = cached
         good = _files_except(files, rules_dir, skipped)
-        _remember(
+        return _remember(
             digest,
             rules,
             skipped,
@@ -480,7 +499,6 @@ def compile_ruleset(
             _placed_sources(good, rules_dir),
             _cached_guarded(digest, good, rules_dir),
         )
-        return rules, skipped, None, _count_rules(good), _count_skipped(skipped), digest
 
     shipped_root = _readable_shipped_local() if use_overlay else None
     causes: dict[str, str] = {}
@@ -489,7 +507,7 @@ def compile_ruleset(
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             if shipped_root is not None and _under(path, shipped_root):
-                return None, [], "bundled rules missing", 0, 0, digest
+                return PreparedRules(None, (), "bundled rules missing", 0, digest)
             skipped.append(f"{_rule_key(path, rules_dir)}: OSError")
             continue
         if is_candidate(path, text, rules_dir):
@@ -505,7 +523,7 @@ def compile_ruleset(
     skipped.extend(shadows)
     if not good:
         reason = "bundled rules missing" if use_overlay else "no rules compiled"
-        return None, skipped, reason, 0, _count_skipped(skipped), digest
+        return PreparedRules(None, tuple(skipped), reason, 0, digest)
 
     if _local_compile_failed(skipped):
         failures = []
@@ -513,7 +531,7 @@ def compile_ruleset(
             key, why = line.split(": ", 1)
             failures.append(key + causes.get(key, f": {why}"))
         _LOCAL_FAILURES[:] = failures
-        return None, skipped, "local rule compile failed", 0, _count_skipped(skipped), digest
+        return PreparedRules(None, tuple(skipped), "local rule compile failed", 0, digest)
 
     compiler = _rule_compiler(yara_x)
     for index, (path, text) in enumerate(good):
@@ -521,7 +539,7 @@ def compile_ruleset(
         compiler.add_source(text, origin=path.name)
     rules = compiler.build()
     _write_cache(digest, rules, skipped)
-    _remember(
+    return _remember(
         digest,
         rules,
         skipped,
@@ -530,7 +548,6 @@ def compile_ruleset(
         _placed_sources(good, rules_dir),
         GuardedRules(*_build_guarded(digest, good, rules_dir)),
     )
-    return rules, skipped, None, _count_rules(good), _count_skipped(skipped), digest
 
 
 def _remember(
@@ -541,15 +558,20 @@ def _remember(
     vendor_dirs: dict[str, str],
     placed: dict[str, tuple[str, frozenset[str]]],
     guarded: "GuardedRules",
-) -> None:
-    _MEMO.clear()
-    _VENDOR_NAMESPACES.clear()
-    _PLACED_SOURCES.clear()
-    _GUARDED.clear()
-    _MEMO[digest] = (rules, list(skipped), compiled, _count_skipped(skipped))
-    _VENDOR_NAMESPACES[digest] = vendor_dirs
-    _PLACED_SOURCES[digest] = placed
-    _GUARDED[digest] = guarded
+) -> PreparedRules:
+    global _MEMO
+    result = PreparedRules(
+        rules,
+        tuple(skipped),
+        None,
+        compiled,
+        digest,
+        MappingProxyType(vendor_dirs),
+        MappingProxyType(placed),
+        guarded,
+    )
+    _MEMO = result
+    return result
 
 
 def guarded_ruleset(digest: str | None) -> tuple[object | None, list[str]]:
@@ -568,7 +590,7 @@ def guarded_ruleset(digest: str | None) -> tuple[object | None, list[str]]:
     public rule of its name without strings (``hidden_source``), so a file that repeats one of
     its strings a million times costs no match objects either.
     """
-    held = _GUARDED.get(digest or "")
+    held = guarded_rules(digest)
     if held is None:
         return None, []
     return held.rules(), list(held.unguarded)
@@ -576,13 +598,15 @@ def guarded_ruleset(digest: str | None) -> tuple[object | None, list[str]]:
 
 def guarded_rules(digest: str | None) -> "GuardedRules | None":
     """The same ruleset, not yet read from the cache: ``rules()`` reads it when first called."""
-    return _GUARDED.get(digest or "")
+    memo = _MEMO
+    return memo.guard if memo is not None and memo.digest == digest else None
 
 
 def last_unguarded() -> list[str]:
     """The unguarded files of the ruleset ``compile_ruleset`` compiled last in this process."""
-    for held in _GUARDED.values():
-        return list(held.unguarded)
+    memo = _MEMO
+    if memo is not None and memo.guard is not None:
+        return list(memo.guard.unguarded)
     return []
 
 
@@ -987,7 +1011,8 @@ def _strip_comments(text: str) -> str:
 
 def placed_rule_sources(digest: str | None) -> dict[str, tuple[str, frozenset[str]]]:
     """The placement-reading files of the ruleset ``compile_ruleset`` just returned."""
-    return dict(_PLACED_SOURCES.get(digest or "", {}))
+    memo = _MEMO
+    return dict(memo.placed) if memo is not None and memo.digest == digest else {}
 
 
 def _vendor_dirs(good: list[tuple[Path, str]], rules_dir: Path) -> dict[str, str]:
@@ -1006,7 +1031,8 @@ def vendor_namespace_dirs(digest: str | None) -> dict[str, str]:
     Empty when that ruleset is no longer the remembered one, so no override applies and every
     vendor match keeps its default ``block``.
     """
-    return dict(_VENDOR_NAMESPACES.get(digest or "", {}))
+    memo = _MEMO
+    return dict(memo.vendor_dirs) if memo is not None and memo.digest == digest else {}
 
 
 def promote(rule_id: str, rules_dir: Path | None = None) -> Path:
@@ -1671,8 +1697,9 @@ def ruleset_digest(
     # A same-size same-mtime rewrite is caught on the next process. Inside one run the
     # directory is the operator's rules, and hashing every file per scanned input missed the budget.
     key = str(rules_dir)
-    if _DIGEST_STAMP.get(key) == stamp:
-        return _DIGEST_VALUE[key]
+    cached = _DIGEST.get(key)
+    if cached is not None and cached[0] == stamp:
+        return cached[1]
     hasher = hashlib.sha256(_CACHE_SALT)
     hasher.update(yara_x_version().encode())
     hasher.update(b"overlay\x00" if use_overlay else b"checkout\x00")
@@ -1695,8 +1722,7 @@ def ruleset_digest(
         except OSError:
             hasher.update(b"overrides\x00\x01missing")
     digest = hasher.hexdigest()
-    _DIGEST_STAMP[key] = stamp
-    _DIGEST_VALUE[key] = digest
+    _DIGEST[key] = (stamp, digest)
     return digest
 
 
@@ -1745,12 +1771,9 @@ def _write_cache(digest: str, rules: Any, skipped: list[str]) -> None:
 
 
 def _clear_cache(rules_dir: Path) -> None:
-    _MEMO.clear()
-    _VENDOR_NAMESPACES.clear()
-    _PLACED_SOURCES.clear()
-    _GUARDED.clear()
-    _DIGEST_STAMP.clear()
-    _DIGEST_VALUE.clear()
+    global _MEMO
+    _MEMO = None
+    _DIGEST.clear()
     _LISTING.clear()
     cache = _user_cache_dir()
     if cache.exists():
@@ -1773,10 +1796,6 @@ def _count_rules(good: list[tuple[Path, str]]) -> int:
     for _path, text in good:
         total += len(_RULE_NAME.findall(text))
     return total
-
-
-def _count_skipped(skipped: list[str]) -> int:
-    return len(skipped)
 
 
 def _find_hunt_rule(rules_dir: Path, rule_id: str) -> Path:

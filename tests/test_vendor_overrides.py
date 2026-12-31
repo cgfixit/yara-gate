@@ -68,6 +68,26 @@ def test_a_listed_rule_takes_its_action_only_in_the_pack_that_names_it(
     assert _severities(vendor_tree, "advisory") == [Severity.advisory, Severity.block]
 
 
+def test_vendor_metadata_survives_another_preparation(
+    overrides: Path, vendor_tree: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from yara_gate import scanner
+    from yara_gate.rules import PreparedRules, prepare_ruleset
+
+    other = tmp_path / "other"
+    (other / "local").mkdir(parents=True)
+    (other / "local" / "other.yar").write_text("rule other { condition: false }")
+
+    def prepare_both(root: Path) -> PreparedRules:
+        first = prepare_ruleset(root)
+        assert prepare_ruleset(other).digest != first.digest
+        return first
+
+    monkeypatch.setattr(scanner, "prepare_ruleset", prepare_both)
+    assert _severities(vendor_tree, "note") == [Severity.block, Severity.note]
+    assert _severities(vendor_tree, "skip") == [Severity.block]
+
+
 def test_an_unlisted_vendor_rule_and_a_local_rule_block(overrides: Path, vendor_tree: Path) -> None:
     assert _severities(vendor_tree, "unlisted") == [Severity.block, Severity.block]
     # The local rule has a listed name and no pack, so the list does not reach it.

@@ -201,7 +201,7 @@ def test_a_full_pool_refuses_without_copying_and_an_oversized_copy_is_capped(
 def _slow_rule_worker(conn: Connection, rules_dir: Path | None, memory_bytes: int | None) -> None:
     from yara_gate import pool, rules, scanner
 
-    original = rules.compile_ruleset
+    original = rules.prepare_ruleset
     cold = True
 
     def prepare(root: Path, *, overlay: bool | None = None):
@@ -211,8 +211,8 @@ def _slow_rule_worker(conn: Connection, rules_dir: Path | None, memory_bytes: in
             cold = False
         return original(root, overlay=overlay)
 
-    rules.compile_ruleset = prepare
-    scanner.compile_ruleset = prepare
+    rules.prepare_ruleset = prepare
+    scanner.prepare_ruleset = prepare
     if rules_dir is not None:
         rules._user_cache_dir = lambda: rules_dir / "cache-target"
     pool._serve(conn, rules_dir, memory_bytes)
