@@ -129,9 +129,17 @@ def intake(
     home.ensure()
     source = (src.parent.resolve() / src.name).relative_to(home.inbox.resolve())
     fd = _open_regular(src)
-    opened = os.fstat(fd)
     consumed = False
     try:
+        opened = os.fstat(fd)
+        # As in rescan, compare path and descriptor times only with their own kind.
+        # Windows can report different timestamps for the same unchanged file.
+        try:
+            named = src.lstat()
+        except FileNotFoundError as exc:
+            raise IntakeChanged("entry changed during intake") from exc
+        if _reject_reason(named) is not None or not os.path.samestat(named, opened):
+            raise IntakeChanged("entry changed during intake")
         digest = _hash_fd(fd)
         slot = home.quarantine / digest
         # Copy and verify before an earlier verdict copy is touched, so a failed or
@@ -171,7 +179,7 @@ def intake(
                     "sha256": digest,
                     "name": dest.name,
                     "source": source.as_posix(),
-                    "source_stamp": _source_stamp(opened),
+                    "source_stamp": _source_stamp(named),
                     "rules_dir": str(scan_rules),
                     "rules_overlay": _installed_overlay(scan_rules),
                     "timeout_s": timeout_s,
@@ -186,7 +194,7 @@ def intake(
         os.close(fd)
         # Windows refuses to unlink a file while any handle to it is open, this one included.
         if consumed:
-            _unlink_entry(src, opened)
+            _unlink_entry(src, named)
 
 
 def process_inbox_file(

@@ -304,8 +304,11 @@ the host has, since each worker may use up to `memory_bytes`.
 
 A sync client's folder is never the gate's inbox. Inbox intake copies its input
 into `quarantine/<sha256>/<name>` and removes the inbox entry if its identity, size
-and timestamps still match. A sync client would treat that as a deletion and
-propagate it to every other device and shared-folder member. Both `watch` and an explicit inbox scan consume dotfiles and client
+and timestamps still match. Intake compares the open handle across the copy and
+the path across removal and recovery. This keeps Windows timestamp differences
+between a handle and a path from rejecting an unchanged file. A sync client would
+propagate removal to every other device and shared-folder member. Both `watch`
+and an explicit inbox scan consume dotfiles and client
 metadata (`.dropbox`, `.DS_Store`, `desktop.ini`). The watcher holds a dropped
 directory intact as incomplete. Explicit `scan DIRECTORY` still recurses. The watcher
 waits for 1.5 seconds of inactivity on a fresh file. A longer pause can still put a

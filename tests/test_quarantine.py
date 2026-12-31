@@ -618,6 +618,75 @@ def test_explicit_retry_uses_the_requested_policy(
     assert len(list((home.reports / "events").glob("*.json"))) == 1
 
 
+@pytest.mark.parametrize("recovery", [False, True])
+def test_intake_compares_path_and_descriptor_times_separately(
+    tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch, recovery: bool
+) -> None:
+    home = _home(tmp_path)
+    source = home.inbox / "note.txt"
+    source.write_bytes(clean_text())
+    previous = process_inbox_file(home, source, rules_dir=rules_copy)
+    source.write_bytes(clean_text())
+    named = source.lstat()
+    original = os.fstat
+
+    class HandleTimes:
+        def __init__(self, info: os.stat_result) -> None:
+            self.info = info
+            self.st_ctime_ns = info.st_ctime_ns + 100
+            self.st_mtime_ns = info.st_mtime_ns // 1_000_000 * 1_000_000
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(self.info, name)
+
+    def fstat(fd: int) -> os.stat_result | HandleTimes:
+        info = original(fd)
+        return HandleTimes(info) if os.path.samestat(info, named) else info
+
+    monkeypatch.setattr(quarantine, "_NOFOLLOW", None)
+    monkeypatch.setattr(os, "fstat", fstat)
+    if recovery:
+        with monkeypatch.context() as patch:
+            patch.setattr(quarantine, "_unlink_entry", lambda *_: None)
+            quarantine.intake(home, source, rules_dir=rules_copy)
+        assert source.exists()
+        with quarantine._gate_lock(home):
+            result = quarantine._finish_pending_intake(home)
+        assert result is not None
+    else:
+        result = process_inbox_file(home, source, rules_dir=rules_copy)
+    assert result.verdict is Verdict.clean
+    assert result.sha256 == previous.sha256
+    assert (home.clean / previous.sha256 / source.name).read_bytes() == clean_text()
+    assert not source.exists()
+    assert not home.pending_intake.exists()
+    assert len(list((home.reports / "events").glob("*.json"))) == 2
+
+
+@pytest.mark.parametrize("replace_name", [False, True])
+def test_changed_path_between_open_and_first_snapshot_is_left_alone(
+    tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch, replace_name: bool
+) -> None:
+    home = _home(tmp_path)
+    source = home.inbox / "note.txt"
+    moved = tmp_path / "moved.txt"
+    moved.write_bytes(clean_text())
+    if replace_name:
+        source.write_bytes(b"Next submission")
+    # Model the still-open descriptor without unlinking an open file on Windows.
+    original = quarantine._open_regular
+    monkeypatch.setattr(quarantine, "_open_regular", lambda _: original(moved))
+    result = process_inbox_file(home, source, rules_dir=rules_copy)
+    assert result.verdict is Verdict.incomplete
+    assert result.incomplete_reason == "entry changed during intake"
+    assert not home.pending_intake.exists()
+    assert not list(home.quarantine.iterdir())
+    if replace_name:
+        assert source.read_bytes() == b"Next submission"
+    else:
+        assert not source.exists()
+
+
 @pytest.mark.parametrize("phase", ["copy", "unlink", "scan"])
 def test_changed_source_is_retained_without_admitting_snapshot(
     tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch, phase: str
