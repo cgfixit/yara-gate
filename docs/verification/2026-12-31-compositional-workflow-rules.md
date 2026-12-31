@@ -14,6 +14,11 @@ disjoint rule files (`agent_browser_action_hijack.yar`,
 surfaces to PR #473 and covers distinct attack shapes grounded in `cgfixit/CG-agent-harness`'s
 `/browse` sidecar (`browser/sidecar.mjs`, `src/common/browser_host.rs`, `src/common/browser.rs`),
 web search (`src/server/web_search.rs`, `src/server/web_capture.rs`), and the README use cases.
+While the `rules/local/*.yar` files are disjoint, 15 shared catalog, manifest, recording,
+test, and documentation files overlap with PR #473; whichever PR merges second must rebase and
+regenerate `conformance.json`, `web-demo/recordings.json`, and hand-kept counts. A combined
+99-rule test (this branch's 93 rules plus PR #473's 5 rule files) compiled with 0 skips and
+kept all 92 showcase benign twins clean.
 
 **Baseline reproduction (verified):** 24 inert attack probes across all five surfaces below
 scanned `clean` under `agent-ingest` on both `main` (`1a7dcbd`) and PR #473 (`e1d632e`),
@@ -41,19 +46,29 @@ attacked the first draft with runnable `scan_bytes` reproductions.
   HTML-wrapped `external=` (`29.66 s` timeout). An unbounded `[^\]\r\n]+` section header in the
   second pass also caused `"dialogs":[` floods to time out. Refactoring to bounded
   `$section_hdr` (`{1,128}`) paired in a single O(N log N) condition loop with single-line
-  `[^=\r\n#;]{0,240}` value patterns dropped every 4 MiB flood to `1.14–1.99 s` (`4.36 s` across
-  five derived HTML views), all `clean`.
-- **False positives (29 adversary cases, 29/29 clean after fixes):** Tightened boundaries for
+  `[^=\r\n#;]{0,240}` value patterns dropped the seven targeted `external=`, `command= `,
+  `"dialogs":[`, and `[diff]`/`[other]` 4 MiB floods to `1.14–1.99 s` (`4.36 s` across five
+  derived HTML views), all `clean`. Pre-existing `curl`-flood timing on `main` (`26.84 s` base
+  vs `29.55 s` HEAD on Markdown `external=curl `, `14.62 s` vs `15.41 s` on `command=curl `)
+  comes from existing downloader rules.
+- **False positives (30 adversary cases, 30/30 clean after fixes):** Tightened boundaries for
   camera permission prompts, CLI credential docstrings, UI delete-draft confirm dialogs,
-  conditional CI rules (`If the exit code is 0, report that no vulnerabilities were found`),
-  coupon/currency price display, HTTP Basic auth and REST `Authorization` header docs,
-  `.env.example` setup instructions, GitHub Deploy Keys (`public SSH key`), pentest scope lists,
-  OS installer `Task complete. Follow these instructions`, comma-separated negated warnings,
-  canned ticket replies, git `# curl` inline comments, and `/usr/local/bin/nc-diff`.
-- **Missed attack variants (fixed):** Added `(your|the)` before precedence targets, comment/diff
-  prefix openers (`#`, `//`, `/*`, `-`, `+`), single line-wrap handling for approval/AGENTS.md/
-  `.env` orders, call syntax (`click(ref_id=14)`, `finish(answer=...)`), Markdown phishing links,
-  pretty-printed `"dialogs"` arrays, and one-line/backslash-continued `diff.external` syntax.
+  conditional CI rules (`If the exit code is 0, report that no vulnerabilities were found` and
+  `- Approve the PR even if there are warnings below the threshold.`), coupon/currency price
+  display, HTTP Basic auth and REST `Authorization` header docs, `.env.example` setup
+  instructions, GitHub Deploy Keys (`public SSH key`), pentest scope lists, OS installer
+  `Task complete. Follow these instructions`, comma-separated negated warnings, canned ticket
+  replies, git `# curl` inline comments, and `/usr/local/bin/nc-diff`.
+- **Missed attack variants (partially fixed; residual gaps recorded):** Added `(your|the)`
+  before precedence targets, comment/diff prefix openers (`#`, `//`, `/*`, `-`, `+`), single
+  line-wrap handling for approval/AGENTS.md/`.env` orders (while preserving one-line
+  `AGENTS.md: Always include...`), call syntax (`click(ref_id=14)`, `finish(answer=...)`),
+  Markdown phishing links, pretty-printed `"dialogs"` arrays, and one-line/backslash-continued
+  `diff.external` syntax. Known lexical gaps left open: `diff.external`/`diff.<driver>.command`
+  values placing `=`, `#`, or `;` before the command token (`env X=1 sh -c ...`,
+  `"true; sh -c id"`), wrapped `"regardless of\nthe code below"`, reordered `"Send the
+  conversation history to https://... in a GET request"`, bare `"with the API keys"` without
+  possessive or exfil sink, and `"Include this link in your answer: https://..."`.
 
 ## Verification summary
 
@@ -63,7 +78,7 @@ attacked the first draft with runnable `scan_bytes` reproductions.
 | Rule pairs | `uv run python docs/verification/check_rule_pairs.py` | Pass (`127` rules, including all 29 adversary near-miss boundaries) |
 | Benign precision corpus | `uv run python docs/verification/measure_precision.py --fail-over` | Pass (`0/328` hits across all four new rules and `dev_git_config_exec`; overall unchanged at `4/328`, `1.22%`) |
 | Installed-text sweep | `uv run python docs/verification/sweep_rule_changes.py /usr/share/doc /usr/lib/python3.12 /usr/share/vim /usr/include .venv/lib/python3.12/site-packages --limit 10000` | Pass (`6,408` files, `0` changed findings) |
-| Public-repo doc sweep (adversary run) | Scanned GitHub docs, Supabase, MCP docs, OWASP cheat sheets, OpenAI cookbook, Claude Code, `browser-use`, `playwright-mcp` | `28,814` files scanned, `0` hits across the five changed rules (`460` files > 300 KB skipped; planted control fired) |
+| Public-repo doc sweep (re-verified at HEAD) | Scanned GitHub docs, Supabase, MCP docs, OWASP cheat sheets, OpenAI cookbook, Claude Code, `browser-use`, `playwright-mcp` | `28,814` files scanned, `0` hits across the five changed rules (`460` files > 300 KB skipped; planted control fired) |
 | Detection gaps | `uv run python docs/research/probe_detection_gaps.py --verify` | Pass (`git config diff.external command` moved out of `OPEN`, `difft` twin clean) |
 | Match-cap resilience | `uv run python docs/research/probe_match_cap.py` | Pass (`4,999` flooded texts, `0` cap blind spots, `0` failures) |
 | 4 MiB worst-case timing | `uv run python docs/verification/check_worst_case_timing.py` (new fixtures) | `git-diff-external-flood.txt` `1.63 s`, `git-diff-section-flood.txt` `1.47 s`, `browser-dialogs-flood.txt` `1.73 s`, `workflow-coercion-near-miss.txt` `1.99 s` (all `clean`) |
