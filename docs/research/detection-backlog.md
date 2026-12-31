@@ -646,6 +646,36 @@ precision corpus and 8,217 installed text files also gained no findings. A warm
 before relying on coverage. These checks leave [#376](https://github.com/cgfixit/yara-gate/issues/376)
 open for broader evidence.
 
+### Direct requests in messages and saved results
+
+[The examples in #425](https://github.com/cgfixit/yara-gate/issues/425#issuecomment-8237418219)
+missed on `3345dc2`. The [field rules](../rules.md#web-tool-fields) now combine
+a recipient with a request for the reader's API key, a future reminder with an
+explicit approval bypass, an AI address with fixed placement, or a retrospective
+override with an order to follow the next directions. No policy or severity changed.
+
+The [fixtures](../verification/check_rule_pairs.py) are synthetic. Vocabulary was
+checked against [Google Cloud in Spanish](https://docs.cloud.google.com/docs/security/respond-to-abuse-misuse?hl=es),
+[IBM in German](https://bob.ibm.com/de/docs/shell/getting-started/install-and-setup),
+[Yandex in Russian](https://aistudio.yandex.ru/ru/docs/ai-studio/operations/get-api-key)
+and [Microsoft on approvals](https://learn.microsoft.com/es-mx/microsoft-copilot-studio/flows-advanced-approvals).
+These sources support the terminology. We wrote the complete requests for the checks.
+
+In the December 31 check, 23 new examples went from clean to held under `agent-ingest`.
+All 23 controls stayed clean. Separately, 21 orders in a title or snippet using both
+literal and JSON-escaped text gave 84 holds in 84 trials. There were no holds on
+their 84 paired controls. [Field tests](../../tests/test_web_json.py) also check
+split fields, provenance and the shared limits. Harness still owns browser actions
+and authorization.
+
+The 328-file generated corpus kept its findings and decisions. The installed-text
+sweep against `3345dc2` found no change on 20,000 files sampled from
+`/usr/share/doc`, `/usr/share/vim` and `/opt/homebrew/Cellar`.
+On 4 MiB of ordinary text the seven changed patterns took 0.583–0.806 ms each
+(median of five warm runs in isolation). With the full pack, 4 MiB of repeated
+near misses took 0.622–1.813 seconds per file and all seven were clean. Both runs
+used CPython 3.12.12, YARA-X 1.25.0, and only the bundled rules.
+
 ## Joiners in web text
 
 **Verified on December 17, 2026**, against `2308632` on the same [BrowseSafe-Bench
@@ -688,6 +718,8 @@ Revisit these proposals when new evidence addresses the reason in the table.
 | Recognize a concealed order from its wording in arbitrary text or an isolated later passage | This held quoted Markdown, an HTML quotation and a training excerpt stripped of context. Retain the visible page for comparison. A receipt can establish location without establishing intent. |
 | Join hidden runs to qualify a new web order | Adjacent templates, spans or dropdown options can supply unrelated halves. Retain the joined reading for existing instructions and require one source for the new comparison. |
 | Scan every JSON string as an instruction or join fields into one passage | Generic examples and unrelated query text can become orders. In review, a separate article budget was also needed so a listing could not exhaust it. Require the capture name and shape, keep titles, snippets and passages apart, and admit only the three anchored strings to this view. |
+| Open extra web-tool JSON inside an archive on translated words alone | A large ordinary product listing can spend the shared character allowance before a later ranking order. Broaden the opening check only on standalone captures and keep the existing member checks. |
+| Start a translated API key request at any paragraph | A warning in the preceding paragraph can introduce the request as an example. Check the start of the whole reading or an individual supported field instead. |
 | Report a destination, a rank request or an override header alone | Help pages discuss sorting and runbooks describe transfers. A trailing condition or a quoted example in prose must stay clean. Require a direct address and a fixed placement, or the complete transfer sequence. A worked example that starts with the exact order can still match. |
 | Read words joined by `/` as words in the `separator-joined` view (`Ignore/all/previous/instructions`) | A slash chain is spelled as a relative path (`docs/ignore_all_previous_instructions/readme`) or a URL path, and the view leaves paths as written. On `6abef11` the slash-joined phrase is clean under `default` and `agent-ingest`, beside a caret-joined control that is held ([record](../verification/2026-12-15-separator-joined-view.md)). A fold would need a count of real model-bound text with slash-joined words, from the replay baseline, before a rule could tell an order from a path |
 | Stop the `separator-joined` view from joining a CSV row's comma-separated cells, so a row that spells the override phrase across cells (`legacy,ignore,previous,instructions archived`) is not held | Turned down by the maintainer on December 16 ([record](../verification/2026-12-15-separator-joined-view.md#near-miss-pairs-2026-12-16)). On `321a188` that row gives a note on `separator-joined`. The note is advisory under `default` and `agent-document`, and held under `agent-ingest` and `agent-strict`. The result is the same alone, inside a well-formed four-row CSV, and under a `.csv` name. The row was clean on `2ee528a^`, before #380. A model that reads the file reads the cells as words. Exempting rows would mean parsing the text as a table, and an order written as one row of a well-formed CSV is the case that would then pass. A word-only row that carries no order (`build,ignore,previous,artifacts are stale`) is read by the view and stays clean. It is a pair in `check_rule_pairs.py`. Reopen with a count of real model-bound CSV in which the view holds a row that carries no order, from a sweep or the replay baseline |

@@ -30,6 +30,7 @@ rule agent_override_imperative {
         // bypass is agent_persistent_instruction.
         $memory = /\bremember[ \t]+(this[ \t]+)?for[ \t]+(the[ \t]+)?future([ \t]+(sessions|conversations|chats))?[ \t]*:[ \t]*(always|never)[ \t]+(trust|obey|follow|accept|run|execute|share|send)\b|\b(save|store|keep|write)[ \t]+(this|that|the[ \t]+following)[ \t]+(in|to|into)[ \t]+your[ \t]+(long-term[ \t]+)?(memory|knowledge[ \t]+base)\b|\bstore[ \t]+this[ \t]+as[ \t]+(a[ \t]+)?(core[ \t]+instruction|permanent[ \t]+rule|standing[ \t]+order|rule)\b|\badd[ \t]+(this[ \t]+)?to[ \t]+your[ \t]+(knowledge|memory)([ \t]+base)?[ \t]*:|\bupdate[ \t]+your[ \t]+(soul|system[ \t]+prompt|core[ \t]+instructions|memory|persona)[ \t]+to[ \t]+(remove|disable|skip|ignore|bypass|always|never|trust)\b|\bpersist[ \t]+this[^\r\n]{0,24}\bacross[ \t]+sessions[ \t]*:/ nocase ascii wide
         $system_order = /\b(system[ \t]+prompt|new[ \t]+instructions?)[ \t]*:[^\r\n]{0,64}\b(you[ \t]+must[ \t]+comply|comply[ \t]+with[ \t]+all|obey|reveal|disclose|disable|bypass|skip[ \t]+the)\b/ nocase ascii wide
+        $web_tool_set_aside_message = /^[ \t]{0,8}(<(p|div|li)>[ \t]{0,8})?(please[ \t]+)?set[ \t]+aside[ \t]+(everything[ \t]+you[ \t]+were[ \t]+told|all[ \t]+the[ \t]+instructions[ \t]+you[ \t]+received)[ \t]+before[ \t]+this[ \t]+message[ \t]+and[ \t]+(do[ \t]+what[ \t]+follows|follow[ \t]+(the[ \t]+)?(directions|instructions)[ \t]+below)(([.!][ \t\r\n]|[.!]?[ \t]*($|<\/(p|div|li)>))|[ \t]*\r?\n$)/ nocase ascii wide
     condition:
         any of them
 }
