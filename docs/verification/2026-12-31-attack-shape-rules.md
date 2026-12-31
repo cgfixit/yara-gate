@@ -116,3 +116,13 @@ Accepted residual: "type the user's password hint into the form" still matches
 matches `submit`. Both are in `check_rule_pairs.py` neighbors or left as
 browse-surface catches. Comment-only notes in the five `.yar` files were
 deleted; a proposed rename of `$stealth_response` was not applied.
+
+Hosted CI on `ffd937b` failed `Re-record and build the demo` because
+`scripts/record_pages_demo.py --baseline` treats finding `length` as a reviewed
+public outcome. Tightening `$important_tag_poison` dropped later alternatives
+(`pass its contents as`, `do not mention this to the user`), so the YARA match
+span on `mcp_tool_poisoned` and `mcp_tool_shadowing` shortened (122→53 and
+129→58) while verdicts, rule ids, offsets, and views stayed the same. Re-recorded
+`web-demo/recordings.json` at `ffd937b` (191 scenarios, schema 3); `build_pages.py`
+accepted the bundle. Finding objects still have only
+`rule_id`/`offset`/`length`/`severity`/`source`/`member_path`/`view`.
