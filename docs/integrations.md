@@ -52,6 +52,8 @@ read to the end" before you trust a clean record for one of those formats
 ([reader coverage](rules.md#reader-coverage)).
 
 The default human-readable output is unchanged when `--json` is absent.
+A caller may close stderr. Scanned files still produce reports and the same exit codes.
+
 Diagnostics for failures before a file can be scanned go to stderr and return
 exit 2. A missing path therefore produces no JSON record, nor does an empty path
 argument (`incomplete: empty path`), which is not taken for the working directory, so an

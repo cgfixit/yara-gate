@@ -69,7 +69,7 @@ scan_file("attachment.pdf", policy="agent-ingest")  # never moves the file, neve
 
 - **It screens the ways untrusted text gets in.** A web result, a public number, or a shared folder lets a stranger place content in an agent's path. A deterministic local gate holds known shapes with no model, no per-scan fee, and no content upload.
 - **It fails closed.** A scan that hits a completeness limit exits 2 with its reason. Smaller gaps, such as one undecodable mail part, are listed in `coverage`, and `agent-strict` holds on them.
-- **The contract is small.** Exit `0` means clean or advisory, `1` block, `2` incomplete. The [policy table](#verdicts-and-policies) defines the read decision.
+- **The contract is small.** Exit `0` means clean or advisory, `1` block, `2` incomplete. The [policy table](#verdicts-and-policies) defines the read decision. Closing stderr preserves scan reports and exit codes.
 - **It leaves a record.** Saved reports carry the policy, findings, and rule and detector fingerprints, so a decision can be traced to the exact scanner that made it.
 - **No lock-in.** MIT-licensed, with rules in YARA you can read.
 - **It runs on Windows, macOS, and Linux.** `watch` needs macOS or Linux. [Text scanning](docs/verification/text-scan-performance.md) and [scan overhead](docs/verification/scan-overhead.md) are dated measurements, not a latency guarantee.
