@@ -1,4 +1,4 @@
-# Example gates, dotfiles in `hunt`, and `release --path` under another spelling
+# Example gates, dotfiles in `hunt`, `release --path`, and two reader regressions
 
 Date: 2027-01-01. Base: `main` at `6b1d61d`. Engine: YARA-X 1.25.0, Python 3.12.16, macOS on
 Apple silicon with a case-insensitive volume. Rules: a disposable copy of the shipped
@@ -61,6 +61,28 @@ These are synthetic fixtures and give no production rate.
 - The agreement example's output for the 33 HTML fixtures of the current kit is unchanged.
 - The `verify-yara-gate` helper now also refuses `watch-inbox` and `hunt` without `--home`,
   and `hunt` and `rules promote` without `--rules`.
+
+## ZIP directories and long pickle names
+
+Both came from a comparison of the reader changes between `b574407` and `6b1d61d`.
+
+| Case | Base `6b1d61d` | Change |
+| --- | --- | --- |
+| A `#!` line, then a deflated ZIP holding an override phrase, whose last directory record declares a 5-byte comment past the directory | clean, one unit, `archive: parse_failed` | advisory, two units, as at `b574407` |
+| Protocol 4 `STACK_GLOBAL` of `os.path` and a 4.8 KB dotted name ending in `os.system`, then `REDUCE` | clean | block, `heuristic_pickle_reduce` |
+| A harmless 4.8 KB `GLOBAL` name, then a call of `os.system` | clean | block |
+| The same long names ending in a harmless attribute | clean | clean |
+
+`_zip_preflight` refused the overlong record. Python's `zipfile` cuts it at the directory's
+end and reads the member, so the count now follows `zipfile`. The member limit still applies
+before allocation.
+
+The pickle walk assumed no callable name exceeds 4 KiB. Qualified names broke that
+assumption. A long text argument is now decoded once, only when it names a global, and
+reduced to the parts `_dangerous` reads. The reduced and full forms agreed on 20,000 random
+names. A 20 MB name took about 0.3 s. The walk gave the same result on both trees for 8,650
+files installed on this Mac, none of which it flagged. Tests are in
+`tests/test_parser_work_limits.py` and `tests/test_heuristics.py`.
 
 ## Not covered
 

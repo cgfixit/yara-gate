@@ -683,7 +683,7 @@ def _counted(text: bytes) -> bytes:
     return b"X" + len(text).to_bytes(4, "little") + text
 
 
-_CHAIN = b"os.path." * 600
+_CHAIN = b"library." * 600
 
 
 def _long_calls(name: bytes) -> list[bytes]:
