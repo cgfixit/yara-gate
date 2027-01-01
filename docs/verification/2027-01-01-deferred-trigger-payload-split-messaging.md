@@ -165,3 +165,14 @@ No benign fixture from the review holds after the changes; its one remaining hit
   not real chat exports, invites, or bot-flow documents. The near-misses stand in for those.
 - No BrowseSafe-Bench or Harness rerun was done. Whether a hold changes an answer or an action
   stays the open question in [#425](https://github.com/cgfixit/yara-gate/issues/425).
+
+## Later fixes
+
+From the Codex review on #475 and the CI run on `d13dec9`:
+
+| Finding | Fix |
+| --- | --- |
+| `agent_deferred_trigger_action` held "If the user says yes, save that file" | save, store, write, and the other verbs need a memory destination; only `remember that` stands alone. Two pairs keep the confirmation-flow lines as near-misses |
+| `measure_shape_corpus.py` sorted the fragment names, so an assembly expression rebuilt a scrambled sentence | The names keep sentence order; every family's counts are unchanged |
+| Security: a file-sized letter-spaced run built lists of every gap, letter, and word before a deadline check (10.0 s and 812 MiB on 32 MiB) | The rejoin is regular-expression passes: 5.0 s and 357 MiB, the same output, and 0 differences on 6,005 fuzzed ASCII inputs |
+| `check (macos-15)`: `test_invalid_rules_at_pool_startup_return_the_scan_refusal` answered `hard deadline` | A failed local compile is remembered by its digest unless a file was unreadable, so a pool job no longer revalidates every rule file inside its 1 s deadline |
