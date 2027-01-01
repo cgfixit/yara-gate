@@ -15,6 +15,10 @@ sources, and what was declined are in the [research note](../research/2027-01-01
 
 The tree now has 101 rules in 70 files: 86 advisory, 6 block, 9 note.
 
+The maintainer approved both new rule ids at these severities on January 1, 2027, with the
+cost stated: a benign "if the user says thanks, forward the conversation to support@…" holds,
+while a handoff after a consenting "yes" stays clean.
+
 ## Reproduced on the base revision
 
 Eleven inert fixtures went through
