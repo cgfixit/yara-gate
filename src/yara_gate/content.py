@@ -167,6 +167,7 @@ _SPACE_JOIN = re.compile(r" ")
 _SINGLE_SPACE = re.compile(r"[^ ] [^ ]")
 _LONG_WORD = re.compile(r"[^ ]{2,}+")
 _WORD_OF_FOUR = re.compile(r"[^ ]{4}")
+_RUN_SLICE = 64 * 1024
 # Two single letters two or three spaces apart, or joined by a dot, dash, underscore, or asterisk:
 # a run holds a word break only if it holds one of these.
 _SPACED_BREAK = re.compile(r"(?<![^\W_])[^\W\d_](?: {2,3}|[.\-_*][ .\-_*]{0,2})[^\W\d_](?![^\W_])")
@@ -2970,7 +2971,9 @@ def folded_text(text: str, budget: Budget | None = None) -> str:
         folded = _HYPHEN_WRAP.sub("", folded)
     if _SPACED_BREAK.search(folded) is not None:
         # _spaced_words changes only a run with a word break, which this finds in one pass.
-        folded = _SPACED_RUN.sub(_checked(_spaced_words, budget), folded)
+        folded = _SPACED_RUN.sub(
+            _checked(functools.partial(_spaced_words, budget=budget), budget), folded
+        )
     folded = _SPACED.sub(_checked(_unspaced, budget), folded)
     return _LEET_TOKEN.sub(_checked(_fold_leet, budget), folded)
 
@@ -2979,30 +2982,40 @@ def _unspaced(match: re.Match[str]) -> str:
     return _SPACERS.sub("", match.group())
 
 
-def _spaced_words(match: re.Match[str]) -> str:
+def _spaced_words(match: re.Match[str], budget: Budget | None = None) -> str:
     """Rejoin a letter-spaced passage word by word: ``i-g-n-o-r-e a-l-l`` is ``ignore all``.
 
     A gap holding a space ends a word when another gap holds a dot, dash, underscore, or
     asterisk; with spaces alone, a gap of two or more ends a word when another gap is one space.
     A run with no word gap, with fewer than two words of two or more letters (initials such as
     ``J. R. R.``), or with no word of four letters (``e.g. i.e.``), is left to ``_SPACED``.
-    Every step is a regular-expression pass over the run, so a run of many megabytes builds no
-    list of its letters, gaps, or words.
+    Every step is a regular-expression pass, and a run longer than ``_RUN_SLICE`` is read in
+    slices cut where a word ends, with the deadline checked between them, so a run the size of
+    the input neither outlasts the budget unchecked nor builds a list of its letters or words.
     """
     run = match.group()
     # No word gap is possible without a space, or with spaces alone and none of them doubled.
     if " " not in run or ("  " not in run and _SPACER_MARK.search(run) is None):
         return run
-    if _SPACER_MARK.search(run) is not None:
-        # A gap with a mark and no space is inside a word; every gap holding a space ends one.
-        if _MARKED_JOIN.search(run) is None:
-            return run
-        words = _SPACER_MARK.sub("", _MARKED_BREAK.sub("\x00", run))
-    else:
-        if _SINGLE_SPACE.search(run) is None:
-            return run
-        words = _SPACE_JOIN.sub("", _SPACE_BREAK.sub("\x00", run))
-    words = words.replace("\x00", " ")
+    marked = _SPACER_MARK.search(run) is not None
+    # With a mark, a gap of marks alone is inside a word and every gap holding a space ends one;
+    # with spaces alone, a single space is inside a word and two or three end one.
+    if (_MARKED_JOIN if marked else _SINGLE_SPACE).search(run) is None:
+        return run
+    pieces = []
+    start = 0
+    while start < len(run):
+        end = _slice_end(run, start, marked)
+        piece = run[start:end]
+        if marked:
+            piece = _SPACER_MARK.sub("", _MARKED_BREAK.sub("\x00", piece))
+        else:
+            piece = _SPACE_JOIN.sub("", _SPACE_BREAK.sub("\x00", piece))
+        pieces.append(piece.replace("\x00", " "))
+        start = end
+        if budget is not None and start < len(run):
+            budget.check()
+    words = "".join(pieces)
     pairs = _LONG_WORD.finditer(words)
     if (
         next(pairs, None) is None
@@ -3011,6 +3024,19 @@ def _spaced_words(match: re.Match[str]) -> str:
     ):
         return run
     return words
+
+
+def _slice_end(run: str, start: int, marked: bool) -> int:
+    """Where the slice from ``start`` ends: the run's end, or the start of the first word gap
+    after ``_RUN_SLICE`` characters, so no word and no gap is cut in two."""
+    if len(run) - start <= _RUN_SLICE:
+        return len(run)
+    at = run.find(" " if marked else "  ", start + _RUN_SLICE)
+    if at < 0:
+        return len(run)
+    while at > start + 1 and run[at - 1] in " .-_*":
+        at -= 1
+    return at
 
 
 def _fold_confusables(match: re.Match[str]) -> str:
