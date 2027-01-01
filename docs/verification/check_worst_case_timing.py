@@ -69,6 +69,7 @@ VERDICTS = {
     "git-diff-dotted-flood.txt": "clean",
     "git-diff-value-flood.txt": "clean",
     "git-diff-driver-value-flood.txt": "clean",
+    "git-diff-external-html.html": "advisory",
     "markdown-fence-flood.txt": "clean",
     "browser-dialogs-flood.txt": "clean",
     "browser-call-ref-docs-flood.txt": "clean",
@@ -1052,6 +1053,17 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
     yield (
         "git-diff-driver-value-flood.txt",
         _filled(b"curl\n", b'[diff "x"]\ncommand = a\n'),
+        None,
+    )
+    # A page of `external =` lines with no command. The no-break space, `%41`, and
+    # zero-width space make the scanner read several derived views, and a header
+    # regex with no literal atom rescanned every line on each of them.
+    yield (
+        "git-diff-external-html.html",
+        _filled(
+            b"<html><body><!--\n",
+            b"external = " + b"a " * 40 + "\u00a0".encode() + b"%41" + "\u200b".encode() + b"\n",
+        ),
         None,
     )
     yield (

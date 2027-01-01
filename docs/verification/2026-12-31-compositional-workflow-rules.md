@@ -168,6 +168,13 @@ A `scan_bytes` pass on `bce200b` reproduced three contract bugs and fixed them i
     --fail-over` (`4/328`), `yara-gate conform` (`202` fixtures, `0` changed), the full
     timing step before the two cases were added (`143` cases), and `sweep_rule_changes.py`
     against `2d7e79f`'s rules (`7,714` installed files, `0` changed findings) pass.
+11. **Multi-view HTML `external =` flood after `a174afe`.** The combined key strings
+    restored the item 8 cost: a 4 MiB HTML page of `external =` lines with a no-break
+    space, `%41`, and a zero-width space took 12.8 s. `$diff_ext_inline` now uses the
+    literal header `[diff]`, which Git requires, so that string no longer rescans every
+    line. The same page is 8.1 s, `advisory` only for the planted invisible Unicode.
+    `git-diff-external-html.html` is in the timing step. `[diff] external = sh -c` and
+    `[diff]external = sh -c` still hold.
 
 This pass re-ran lint, rule pairs, `probe_detection_gaps.py --verify`,
 `measure_precision.py --fail-over` (still `0/328` on the five rules), `yara-gate conform`,
