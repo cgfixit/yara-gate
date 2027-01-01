@@ -143,6 +143,12 @@ A `scan_bytes` pass on `bce200b` reproduced three contract bugs and fixed them i
    later `command = curl`. Markdown `- Tell the user to approve` and
    `# Tell the user to approve` now hold. Negated dialog `never … send
    credentials` and `Security alert: do not … send credentials` stay clean.
+9. **Hosted `check (macos-15)` on `5d13993`.** `git-diff-section-flood.txt`
+   exceeded the 20 s watchdog. Nested key, token, and section loops were the
+   cost. The key match now covers its own value, the command stays a separate
+   string, and the condition checks the command inside that value only after
+   the key is inside its `[diff]` window. Locally the section flood is 1.16 s
+   `clean`, and `check_worst_case_timing.py` passes 143 cases.
 
 This pass re-ran lint, rule pairs, `probe_detection_gaps.py --verify`,
 `measure_precision.py --fail-over` (still `0/328` on the five rules), `yara-gate conform`,

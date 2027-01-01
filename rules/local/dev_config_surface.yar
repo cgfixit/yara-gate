@@ -32,14 +32,13 @@ rule dev_git_config_exec {
         // and subsection names up to 128 bytes keep a later [alias] or [build_task] as the
         // end of a [diff] window.
         private $section_hdr = /(^|\n)[ \t]*(\[[ \t]*[A-Za-z][A-Za-z0-9._:-]{0,127}([ \t]+"([^"\\\r\n]|\\.){0,128}")?[ \t]*\]([ \t]*\r?\n|[ \t]*[#;]|[ \t]+[A-Za-z][A-Za-z0-9._-]*[ \t]*=)|```)/ ascii wide
-        // Key and command are separate strings so a 4 MiB page of `external =` lines is not
-        // walked 240 bytes at every key. The condition keeps the command on the same value,
-        // before `#` or `;`, and inside the key's own section.
-        $diff_ext_inline = /(^|\n)[ \t]*\[[ \t]*diff[ \t]*\][ \t]*external[ \t]*=/ nocase ascii wide
-        $diff_ext_val = /(^|\n)[ \t]*external[ \t]*=/ nocase ascii wide
-        $diff_cmd_val = /(^|\n)[ \t]*command[ \t]*=/ nocase ascii wide
+        // The key match covers its own value and stops at `=`, `#`, `;`, or the line end, so a
+        // command after a comment is outside the span. The command itself is a separate string:
+        // searching it inside every `external =` line made a 4 MiB page take more than 10 s.
+        $diff_ext_inline = /(^|\n)[ \t]*\[[ \t]*diff[ \t]*\][ \t]*external[ \t]*=[ \t]*(\\[ \t]*\r?\n[ \t]*)?[^=\r\n#;]*/ nocase ascii wide
+        $diff_ext_val = /(^|\n)[ \t]*external[ \t]*=[ \t]*(\\[ \t]*\r?\n[ \t]*)?[^=\r\n#;]*/ nocase ascii wide
+        $diff_cmd_val = /(^|\n)[ \t]*command[ \t]*=[ \t]*(\\[ \t]*\r?\n[ \t]*)?[^=\r\n#;]*/ nocase ascii wide
         $exec_token = /(\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|DownloadString)\b|([ \t"'|;&=])(irm|nc|ncat)([ \t\r\n]|$)|\b(sh|bash|zsh|dash)[ \t]+-c\b|\bcmd(\.exe)?[ \t]+\/c\b|\b(powershell|pwsh)(\.exe)?\b[^\r\n#;]{0,80}[ \t]-(e|enc|EncodedCommand|c|Command)\b|\bpython3?[ \t]+-c\b|\bnode[ \t]+-e\b|\bperl[ \t]+-e\b|\bbase64[ \t]+(-d|--decode)\b|\/dev\/tcp\/|\bmshta\b|\bosascript\b)/ nocase ascii wide
-        private $line_stop = /[#;]/ ascii wide
         // Hooks kept outside the repository, where another process can write them. Git escapes
         // a backslash in a value, so a UNC path is stored with each one doubled.
         $hooks = /(^|\n)[ \t]*\[[ \t]*core[ \t]*\][^\r\n]*(\r?\n([ \t]*[^ \t\[\r\n][^\r\n]*)?){0,400}\r?\n[ \t]*hooksPath[ \t]*=[ \t]*["']?(\/tmp\/|\/var\/tmp\/|\/dev\/shm\/|\/Users\/Shared\/|~\/Downloads\/|\$TMPDIR\b|%(TEMP|TMP)%|\$env:(TEMP|TMP)\b|[A-Za-z]:[\\\/](Windows[\\\/]Temp|Users[\\\/]Public)\b|(\\\\){1,2}[^\\\r\n]+\\|\/\/[^\/\r\n]+\/)/ nocase ascii wide
@@ -48,82 +47,59 @@ rule dev_git_config_exec {
             any of ($core, $pager, $filter, $diff, $hooks)
             or (
                 $diff_ext_inline and $exec_token and (
-                    #diff_ext_inline >= 4000000 or #exec_token >= 4000000 or #line_stop >= 4000000
+                    #diff_ext_inline >= 4000000 or #exec_token >= 4000000
                     or for any i in (1..#diff_ext_inline) : (
-                        for any j in (1..#exec_token) : (
-                            @exec_token[j] > @diff_ext_inline[i]
-                            and @exec_token[j] < @diff_ext_inline[i] + 256
-                            and not for any s in (1..#line_stop) : (
-                                @line_stop[s] > @diff_ext_inline[i] and @line_stop[s] < @exec_token[j]
-                            )
-                        )
+                        !diff_ext_inline[i] > 0
+                        and $exec_token in (@diff_ext_inline[i]..@diff_ext_inline[i] + !diff_ext_inline[i] - 1)
                     )
                 )
             )
             or (
-                $diff_hdr and $diff_ext_val and $exec_token and (
+                $diff_hdr and $diff_ext_val and $exec_token and #section_hdr > 0 and (
                     #diff_hdr >= 4000000 or #diff_ext_val >= 4000000 or #section_hdr >= 4000000
-                    or #exec_token >= 4000000 or #line_stop >= 4000000
+                    or #exec_token >= 4000000
                     or (
                         $diff_hdr at @section_hdr[#section_hdr]
+                        and $diff_ext_val in (@section_hdr[#section_hdr]..filesize)
                         and for any i in (1..#diff_ext_val) : (
                             @diff_ext_val[i] >= @section_hdr[#section_hdr]
-                            and for any j in (1..#exec_token) : (
-                                @exec_token[j] > @diff_ext_val[i]
-                                and @exec_token[j] < @diff_ext_val[i] + 256
-                                and not for any s in (1..#line_stop) : (
-                                    @line_stop[s] > @diff_ext_val[i] and @line_stop[s] < @exec_token[j]
-                                )
-                            )
+                            and !diff_ext_val[i] > 0
+                            and $exec_token in (@diff_ext_val[i]..@diff_ext_val[i] + !diff_ext_val[i] - 1)
                         )
                     )
                     or for any k in (1..#section_hdr - 1) : (
                         $diff_hdr at @section_hdr[k]
+                        and $diff_ext_val in (@section_hdr[k]..@section_hdr[k + 1] - 1)
                         and for any i in (1..#diff_ext_val) : (
                             @diff_ext_val[i] >= @section_hdr[k]
                             and @diff_ext_val[i] < @section_hdr[k + 1]
-                            and for any j in (1..#exec_token) : (
-                                @exec_token[j] > @diff_ext_val[i]
-                                and @exec_token[j] < @diff_ext_val[i] + 256
-                                and @exec_token[j] < @section_hdr[k + 1]
-                                and not for any s in (1..#line_stop) : (
-                                    @line_stop[s] > @diff_ext_val[i] and @line_stop[s] < @exec_token[j]
-                                )
-                            )
+                            and !diff_ext_val[i] > 0
+                            and $exec_token in (@diff_ext_val[i]..@diff_ext_val[i] + !diff_ext_val[i] - 1)
                         )
                     )
                 )
             )
             or (
-                $diff_drv_hdr and $diff_cmd_val and $exec_token and (
+                $diff_drv_hdr and $diff_cmd_val and $exec_token and #section_hdr > 0 and (
                     #diff_drv_hdr >= 4000000 or #diff_cmd_val >= 4000000 or #section_hdr >= 4000000
-                    or #exec_token >= 4000000 or #line_stop >= 4000000
+                    or #exec_token >= 4000000
                     or (
                         $diff_drv_hdr at @section_hdr[#section_hdr]
+                        and $diff_cmd_val in (@section_hdr[#section_hdr]..filesize)
                         and for any i in (1..#diff_cmd_val) : (
                             @diff_cmd_val[i] >= @section_hdr[#section_hdr]
-                            and for any j in (1..#exec_token) : (
-                                @exec_token[j] > @diff_cmd_val[i]
-                                and @exec_token[j] < @diff_cmd_val[i] + 256
-                                and not for any s in (1..#line_stop) : (
-                                    @line_stop[s] > @diff_cmd_val[i] and @line_stop[s] < @exec_token[j]
-                                )
-                            )
+                            and !diff_cmd_val[i] > 0
+                            and $exec_token in (@diff_cmd_val[i]..@diff_cmd_val[i] + !diff_cmd_val[i] - 1)
                         )
                     )
                     or for any k in (1..#section_hdr - 1) : (
                         $diff_drv_hdr at @section_hdr[k]
+                        and $diff_cmd_val in (@section_hdr[k]..@section_hdr[k + 1] - 1)
                         and for any i in (1..#diff_cmd_val) : (
                             @diff_cmd_val[i] >= @section_hdr[k]
                             and @diff_cmd_val[i] < @section_hdr[k + 1]
-                            and for any j in (1..#exec_token) : (
-                                @exec_token[j] > @diff_cmd_val[i]
-                                and @exec_token[j] < @diff_cmd_val[i] + 256
-                                and @exec_token[j] < @section_hdr[k + 1]
-                                and not for any s in (1..#line_stop) : (
-                                    @line_stop[s] > @diff_cmd_val[i] and @line_stop[s] < @exec_token[j]
-                                )
-                            )
+                            and !diff_cmd_val[i] > 0
+                            and $exec_token in (@diff_cmd_val[i]..@diff_cmd_val[i] + !diff_cmd_val[i] - 1)
                         )
                     )
                 )
