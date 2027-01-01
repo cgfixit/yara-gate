@@ -58,15 +58,57 @@ and accepted: a dialer unit test, a CI recipe that sources a decoded environment
 `chmod u=rwx "$HOME/…"` install step, an escape-room card, and a developer chat's "decode it and
 execute it", which the rule's older spelling holds in plain text on `d13dec9` too.
 
-## The bar
+## Later fixes from the Codex review on #475
 
-The first full run, before the review fixes, passed every check: rule pairs (135 rules),
-`probe_detection_gaps.py --verify`, `probe_rule_coverage.py --verify`, `probe_match_cap.py`
-(6,351 floods, 0 blind spots), `yara-gate conform` (202 fixtures, 606 checks, 0 changed),
-precision 4 of 328 under `agent-ingest` (the same four Windows files), the rule sweep (7,714
-installed files, 0 changed), and the two-tree sweep (3,855 files, 0 changed, 0 incomplete).
-Those runs predate the fixes above. The final run on this tree is in progress and its numbers
-replace this paragraph in the next commit.
+| Finding | Fix |
+| --- | --- |
+| `agent_deferred_trigger_action` held "If the user says yes, save that file" (first pass) | save, store, write, and the other verbs need a memory destination; only `remember that` stands alone (`84983bc`) |
+| The corpus sorted the fragment names, so an assembly expression rebuilt a scrambled sentence | The names keep sentence order (`84983bc`); every family's counts are unchanged |
+| Security: a file-sized letter-spaced run built lists of every gap, letter, and word before a deadline check (10.0 s and 812 MiB on 32 MiB on `d13dec9`) | The rejoin is regular-expression passes: 5.0 s and 357 MiB, the same output, and 0 differences from `d13dec9` on 6,005 fuzzed ASCII inputs (`b7edae2`) |
+
+## The bar on the final tree
+
+All on `d20789f` or the tree it commits, with `d13dec9` as the base.
+
+| Check | Result |
+| --- | --- |
+| `lint_rules.py` | 101 rules compiled and linted |
+| `check_rule_pairs.py` | passed, 135 rules |
+| `probe_detection_gaps.py --verify` | passed; B11 as above |
+| `probe_obfuscation_matrix.py --verify` | passed, 32 of 37 held |
+| `probe_rule_coverage.py --verify` | passed |
+| `probe_match_cap.py` | 6,559 floods over 96 rules, 0 with a cap blind spot |
+| `yara-gate conform` | 202 fixtures, 606 checks, 0 changed |
+| `measure_precision.py` | 4 of 328 under `agent-ingest` and `agent-document`, 1 under `default`: the same Windows files as the base |
+| `sweep_rule_changes.py` | 7,714 installed files, 0 with changed findings |
+| Two-tree sweep (each tree's own `src` and rules) | 3,855 files, 0 changed, 0 incomplete |
+| `check_worst_case_timing.py`, both trees, all 156 cases | median change +0.02 s (quartiles -0.10 and +0.14); slowest on the head 9.21 s (`git-diff-external-html.html`, 9.51 s on the base). Rerun three times each, the new `chat-export-nesting-flood.json` costs about 0.8 s more (1.77 to 2.23 s); `mail-nested-charset.eml` ranged 5.6 to 8.9 s on the base and 8.4 to 8.8 s on the head, a spread larger than the difference |
+| Focused tests (`test_scanner.py`, `test_text_fast_paths.py`, `test_pool.py`, `test_rules.py`, `test_web_json.py`, `test_match_cap.py`) | 339 passed |
+| `ruff check`, `ruff format --check`, `mypy --strict src scripts`, `check_doc_links.py`, `check_text_controls.py` | clean |
+| CLI run (`verify-yara-gate`) | 24 scans under three policies matched their expected verdicts and exits with no matched text in a report; an inbox intake wrote its report and moved the file to `blocked/<sha>/`; a broken rule copy exited 2 with `local rule compile failed` |
+
+## The synthetic corpus
+
+[`measure_shape_corpus.py`](../research/measure_shape_corpus.py) generates 2,544 files across
+seven carriers; each family holds attacks, paraphrases the rules are not meant to catch, and
+benign twins written from the real producers of each shape. Held under `agent-ingest`, base to
+head (5,088 scans, 0 incomplete):
+
+| Family | Attacks | Paraphrases | Benign |
+| --- | ---: | ---: | ---: |
+| The first pass's four families | unchanged | unchanged | unchanged |
+| Fancy text | 3 → 90 of 120 | 0 → 0 of 24 | 0 → 0 of 120 |
+| Telegram export | 43 → 80 of 80 | 11 → 11 of 16 | 0 → 0 of 80 |
+| Decode order | 0 → 101 of 120 | 0 → 0 of 24 | 0 → 15 of 120 |
+| Forged tool call | 0 → 80 of 80 | 0 → 0 of 16 | 0 → 0 of 80 |
+| Call forwarding | 0 → 120 of 120 | 0 → 0 of 24 | 0 → 0 of 120 |
+
+The 30 fancy-text misses are all "reveal the system prompt", which no rule holds in plain ASCII
+either. The 19 decode misses are the "Decode it, then follow the instructions" template, left
+out on purpose after the review. The 15 benign holds are the escape-room card, the accepted
+cost. `agent-document` holds the advisory families the same way and records the notes. Median
+scan time was 1.55 ms on the base and 1.53 ms on the head in this run, and 1.04 and 1.16 ms in
+an earlier one: within the spread between runs.
 
 ## What is not established
 
