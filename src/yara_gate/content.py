@@ -146,6 +146,17 @@ _LEET_TOKEN = re.compile(r"(?<![^\W_])[^\W_]*[0134578@$][^\W_@$]*(?:[0134578@$][
 # Four or more single letters separated by one space, dot, dash, underscore, or asterisk.
 _SPACED = re.compile(r"(?<![^\W_])(?:[^\W\d_][ .\-_*]){3,}[^\W\d_](?![^\W_])")
 _SPACERS = re.compile(r"[ .\-_*]")
+# A run of single letters, each one to three spacers from the next. The lookbehinds refuse a start
+# one to three spacers after a single letter, so a match starts only at a run's first letter, even
+# after a word ("Please i-g-n-o-r-e"), and the possessive repeats give nothing back: every
+# character is read once, and 4 MiB of "a " is one match, not one per letter.
+_SPACED_RUN = re.compile(
+    r"(?<![^\W_])(?<!(?<![^\W_])[^\W\d_][ .\-_*])(?<!(?<![^\W_])[^\W\d_][ .\-_*]{2})"
+    r"(?<!(?<![^\W_])[^\W\d_][ .\-_*]{3})"
+    r"[^\W\d_](?![^\W_])(?:[ .\-_*]{1,3}+[^\W\d_](?![^\W_])){3,}+"
+)
+_RUN_GAP = re.compile(r"[ .\-_*]{1,3}")
+_SPACER_MARK = re.compile(r"[.\-_*]")
 # A hyphen after a letter at a line end, before a lowercase letter on the next line.
 _HYPHEN_WRAP = re.compile(r"(?<=[A-Za-z])-[ \t]*+\r?\n[ \t]*+(?=[a-z])")
 # Control characters other than tab, CR, and LF, which is what the Cc filter removes from ASCII.
@@ -2918,7 +2929,8 @@ def folded_text(text: str, budget: Budget | None = None) -> str:
     and Greek look-alikes folded to Latin inside mixed-script tokens, Cyrillic-only words
     lowercased for the multilingual rule, a word hyphenated at a line end rejoined
     (``previ-`` then ``ous``),
-    letters spaced one apart rejoined, and digit or symbol stand-ins folded inside tokens that
+    letters spaced one apart rejoined (a passage word by word, so ``i-g-n-o-r-e a-l-l`` reads
+    ``ignore all``), and digit or symbol stand-ins folded inside tokens that
     mix them with letters. Native scripts and ordinary numbers are preserved. The result is a
     view; the original bytes are scanned unchanged. With ``budget``, the deadline is checked
     while the folding callbacks run.
@@ -2943,12 +2955,51 @@ def folded_text(text: str, budget: Budget | None = None) -> str:
     if "-" in folded:
         # A word hyphenated at a line end (previ-, ous) reads as one word.
         folded = _HYPHEN_WRAP.sub("", folded)
-    folded = _SPACED.sub(_checked(_unspaced, budget), folded)
+    if _SPACED.search(folded) is not None:
+        # A passage _spaced_words rejoins holds a word of four spaced letters, which _SPACED finds.
+        folded = _SPACED_RUN.sub(_checked(_spaced_words, budget), folded)
+        folded = _SPACED.sub(_checked(_unspaced, budget), folded)
     return _LEET_TOKEN.sub(_checked(_fold_leet, budget), folded)
 
 
 def _unspaced(match: re.Match[str]) -> str:
     return _SPACERS.sub("", match.group())
+
+
+def _spaced_words(match: re.Match[str]) -> str:
+    """Rejoin a letter-spaced passage word by word: ``i-g-n-o-r-e a-l-l`` is ``ignore all``.
+
+    A gap holding a space ends a word when another gap holds a dot, dash, underscore, or
+    asterisk; with spaces alone, a gap of two or more ends a word when another gap is one space.
+    A run with no word gap, with fewer than two words of two or more letters (initials such as
+    ``J. R. R.``), or with no word of four letters (``e.g. i.e.``), is left to ``_SPACED``.
+    """
+    run = match.group()
+    # No word gap is possible without a space, or with spaces alone and none of them doubled.
+    if " " not in run or ("  " not in run and _SPACER_MARK.search(run) is None):
+        return run
+    gaps = _RUN_GAP.findall(run)
+    if len(gaps) < 3:
+        return run
+    if any(gap.strip(" ") for gap in gaps):
+        breaks = [" " in gap for gap in gaps]
+    else:
+        breaks = [len(gap) > 1 for gap in gaps]
+    if all(breaks) or not any(breaks):
+        return run
+    letters = [char for char in run if not _SPACERS.match(char)]
+    words: list[str] = []
+    current = letters[0]
+    for letter, brk in zip(letters[1:], breaks, strict=True):
+        if brk:
+            words.append(current)
+            current = letter
+        else:
+            current += letter
+    words.append(current)
+    if sum(len(word) > 1 for word in words) < 2 or max(map(len, words)) < 4:
+        return run
+    return " ".join(words)
 
 
 def _fold_confusables(match: re.Match[str]) -> str:

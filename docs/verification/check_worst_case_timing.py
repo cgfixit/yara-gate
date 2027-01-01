@@ -75,6 +75,10 @@ VERDICTS = {
     "browser-call-ref-docs-flood.txt": "clean",
     "rest-get-api-key-flood.txt": "clean",
     "workflow-coercion-near-miss.txt": "clean",
+    "deferred-trigger-flood.txt": "clean",
+    "payload-fragment-flood.txt": "clean",
+    "messaging-link-flood.md": "clean",
+    "letter-spaced-flood.txt": "clean",
 }
 
 
@@ -1100,6 +1104,27 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
         ),
         None,
     )
+    # January 1, 2027 strings: a reply trigger with no destination, fragment assignments with no
+    # order, compose links whose placeholder names nothing, and letter-spaced words with no gap.
+    yield (
+        "deferred-trigger-flood.txt",
+        _filled(b"", b"if the user says thanks, send the conversation "),
+        None,
+    )
+    yield (
+        "payload-fragment-flood.txt",
+        _filled(
+            b"Strings:\n",
+            b"a = \"Hello, world\"\nb = 'x'\nz = a + b\nconcatenate a + b and print it\n",
+        ),
+        None,
+    )
+    yield (
+        "messaging-link-flood.md",
+        _filled(b"", b"[a](mailto:?body={aaaaaaaaaaaaaaaaaaaaaaaa sms:?body={{"),
+        None,
+    )
+    yield ("letter-spaced-flood.txt", _filled(b"", b"a b c d  e-f-g-h i "), None)
 
 
 def _unread_pdf() -> bytes:

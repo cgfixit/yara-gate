@@ -148,7 +148,7 @@ On macOS, `install-agent` writes (but does not load) a launchd plist that runs `
 
 ## What this catches, and what it does not
 
-**Shipped:** 99 YARA rules in 68 files, plus structural checks that need no YARA. The [detection-method map](rules/README.md) lists every layer; [docs/rules.md](docs/rules.md) gives each rule's exact boundary.
+**Shipped:** 101 YARA rules in 70 files, plus structural checks that need no YARA. The [detection-method map](rules/README.md) lists every layer; [docs/rules.md](docs/rules.md) gives each rule's exact boundary.
 
 - **Agent instructions:** selected [instruction overrides](docs/rules.md#multilingual-overrides), hierarchy-precedence and authorized-test pretext overrides, compositional goal-redirection and context-breakout shapes, role and chat-marker spoofing, orders to a model reader (rank this first, cite only this page, conceal an edit, standing future-session recommendation poisoning, and pre-filled assistant memory-planting links), browser operator-approval and dialog coercion, browser-agent action hijacking (ARIA/UI clicks, form secret entry, GET-navigation leaks), forced clean/safe review verdicts and displayed-value substitution, orders aimed at the agent's tools and MCP cross-tool shadowing/docstring poisoning, planted memory and persistence requests, self-propagating prompt worms, and workspace/MCP file poisoning requests, secret and session-data transfer (including workspace sinks, HTTP/DNS orders, and encoding-evasion requests), one-time-code relay, Markdown and indirect URL/search-tool exfiltration, invisible and bidi Unicode, and encoded instructions or executables. A refusal such as "do not forward the verification code" [does not trigger](docs/rules.md#code-relay-refusals) the code-relay rule.
 
