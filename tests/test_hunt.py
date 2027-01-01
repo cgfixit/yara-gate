@@ -276,3 +276,14 @@ def test_hunt_reads_dotfiles_in_the_slot_and_the_scope(
     (scope / ".profile").write_text("ordinary notes about a meeting\n", encoding="utf-8")
     _, hits = hunt(home, blocked.sha256, reason="confirmed", scope=scope, rules_dir=rules_copy)
     assert hits == [scope / ".envrc"]
+
+
+def test_hunt_refuses_a_slot_without_the_confirmed_bytes(tmp_path: Path, rules_copy: Path) -> None:
+    home = GatePaths(tmp_path / "gate")
+    digest = "c" * 64
+    slot = home.blocked / digest
+    slot.mkdir(parents=True)
+    (slot / ".DS_Store").write_bytes(b"distinctive finder metadata left behind")
+    with pytest.raises(FileNotFoundError):
+        hunt(home, digest, reason="confirmed", scope=tmp_path, rules_dir=rules_copy)
+    assert list((rules_copy / "local").glob("hunt_*.yar")) == []

@@ -62,10 +62,13 @@ def hunt(
 
 
 def _one_file(slot: Path, sha256: str) -> Path:
-    files = [item for item in slot.iterdir() if item.is_file()]
-    if len(files) > 1:
-        # A file browser can leave metadata such as .DS_Store beside the copy.
-        files = [item for item in files if hashlib.sha256(item.read_bytes()).hexdigest() == sha256]
+    # The digest names the confirmed copy, a dotfile included, and passes over metadata such
+    # as .DS_Store that a file browser left in the slot.
+    files = [
+        item
+        for item in slot.iterdir()
+        if item.is_file() and hashlib.sha256(item.read_bytes()).hexdigest() == sha256
+    ]
     if len(files) != 1:
         raise FileNotFoundError(slot.name)
     return files[0]

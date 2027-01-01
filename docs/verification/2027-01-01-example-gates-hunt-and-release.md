@@ -24,7 +24,7 @@ home disposable. The runs below are direct local runs.
 
 The regression tests are in `tests/test_pre_read_hook.py`, `tests/test_sync_folder_gate.py`,
 `tests/test_sms_gate_bridge.py`, `tests/test_conform.py`, `tests/test_hunt.py`, and
-`tests/test_release.py`. Sixteen of the new cases failed on the base. The two case-spelling
+`tests/test_release.py`. Sixteen of the first twenty new cases failed on the base. The two case-spelling
 tests fall back to a symlink on a case-sensitive volume, where the base already refused.
 
 ## Joining split messages
@@ -33,7 +33,7 @@ The SMS bridge joined a sender's recent messages with a line break. A trailing l
 an empty message made a blank line, which ends every phrase. Trimming fixed that, and a
 measurement then showed that the line break itself hid most splits.
 
-Method: take each `agent_*` pair in [`check_rule_pairs.py`](check_rule_pairs.py) of at most
+`uv run python docs/research/probe_split_joins.py` reruns it. Method: take each `agent_*` pair in [`check_rule_pairs.py`](check_rule_pairs.py) of at most
 600 bytes, once, and scan with `scan_bytes(name="sms.txt", policy="agent-ingest")`. Keep a
 firing text the gate holds and a near-miss it admits. Split each at about four of its spaces
 (or its first four line breaks), trim both halves, and keep the split when each half alone is
@@ -44,11 +44,11 @@ admitted. Then scan the halves joined by a line break and by a space.
 | Firing texts, at a space | 754 | 113 | 754 |
 | Near-misses, at a space | 1,154 | 1 | 0 |
 | Firing texts, at a line break | 22 | 22 | 22 |
-| Near-misses, at a line break | 56 | 2 | 2 |
+| Near-misses, at a line break | 54 | 2 | 2 |
 | Two unrelated near-misses (`random.Random(7)`) | 1,500 | 52 | 58 |
 
 A space join at a former space rebuilds the original text, so the first row's last column is
-the ceiling. No firing split was held by the line break alone. The bridge therefore scans one
+the ceiling. No sampled firing split was held by the line break alone. The bridge therefore scans one
 space-joined window. The cost is six more holds in 1,500 pairs of unrelated near-misses.
 These are synthetic fixtures and give no production rate.
 
@@ -56,13 +56,14 @@ These are synthetic fixtures and give no production rate.
 
 - The sync example refuses the two sidecar names. Moving the sidecars would have changed the
   layout consumers read.
-- `hunt` takes the only file in a slot whatever its name. When a slot holds several, it takes
-  the one whose bytes match the digest.
+- `hunt` takes the file in the slot whose bytes match the digest, whatever its name. A slot
+  that holds only other bytes is refused.
 - The agreement example's output for the 33 HTML fixtures of the current kit is unchanged.
 - The `verify-yara-gate` helper now also refuses `watch-inbox` and `hunt` without `--home`,
   and `hunt` and `rules promote` without `--rules`.
 
 ## Not covered
 
-A crash or a failed write inside the gate home still ends a sync pass before withdrawal.
+A failed copy into `staging/` is handled like an unreadable source. A crash, or a failed
+write to `allowed/`, `held/`, or the ledger, still ends a sync pass before withdrawal.
 `os.walk` still passes over a sync subfolder it cannot list. Windows was not run locally.

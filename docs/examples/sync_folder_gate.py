@@ -115,16 +115,20 @@ def main() -> int:
     worst = 0
     for path in sorted(_entries(sync_root)):
         relative = path.relative_to(sync_root).as_posix()
-        reason = _skip_reason(path)
-        if reason is not None:
-            _log("skip", relative, reason)
-            if reason in (_TOO_LARGE, _RESERVED):
-                worst = 2
-            continue
         try:
+            reason = _skip_reason(path)
+            if reason is not None:
+                _log("skip", relative, reason)
+                if reason in (_TOO_LARGE, _RESERVED):
+                    worst = 2
+                continue
             info = path.lstat()
-        except OSError:
+        except FileNotFoundError:
             _log("skip", relative, "vanished")
+            continue
+        except OSError as exc:
+            _log("error", relative, f"not copied ({exc.__class__.__name__}); retried next run")
+            worst = 2
             continue
         key = f"{info.st_size}:{info.st_mtime_ns}"
         previous = ledger.get(relative, {})
@@ -184,7 +188,7 @@ def main() -> int:
         _save_ledger(ledger_path, ledger)
         _log("allowed" if allowed else "held", relative, digest)
         # An exit 0 whose record does not admit these bytes is no answer.
-        worst = max(worst, 0 if allowed else code or 2)
+        worst = max(worst, 0 if allowed else 2 if record is None else code or 2)
     _withdraw_stale(home, current, identity, keep_reviewed=True)
     _save_ledger(ledger_path, current)
     return worst
@@ -327,7 +331,7 @@ def _skip_reason(path: Path) -> str | None:
         return _RESERVED
     try:
         info = path.lstat()
-    except OSError:
+    except FileNotFoundError:
         return "vanished"
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
         return "not a regular file"

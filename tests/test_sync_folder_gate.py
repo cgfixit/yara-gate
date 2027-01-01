@@ -163,11 +163,13 @@ def _copies(folder: Path) -> list[str]:
     return sorted(path.name for path in folder.glob("*/*") if path.name not in sidecars)
 
 
+@pytest.mark.parametrize("denied", ["lstat", "open"])
 def test_an_unreadable_source_does_not_stop_the_pass(
     tmp_path: Path,
     rules_copy: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    denied: str,
 ) -> None:
     example = _example()
     sync, home = tmp_path / "sync", tmp_path / "gate"
@@ -184,8 +186,18 @@ def test_an_unreadable_source_does_not_stop_the_pass(
             raise PermissionError(errno.EACCES, "denied")
         return int(real_open(root, source))
 
+    real_lstat = Path.lstat
+
+    def deny_lstat(path: Path) -> os.stat_result:
+        if path.name == "locked.txt":
+            raise PermissionError(errno.EACCES, "denied")
+        return real_lstat(path)
+
     with monkeypatch.context() as patch:
-        patch.setattr(example, "_open_source", deny)
+        if denied == "lstat":
+            patch.setattr(Path, "lstat", deny_lstat)
+        else:
+            patch.setattr(example, "_open_source", deny)
         assert example.main() == 2
     assert "error\t'locked.txt'\t" in capsys.readouterr().out
     assert _copies(home / "allowed") == ["later.txt"]
@@ -194,8 +206,9 @@ def test_an_unreadable_source_does_not_stop_the_pass(
     assert _copies(home / "allowed") == ["later.txt", "locked.txt"]
 
 
-def test_a_record_for_other_bytes_holds_and_exits_2(
-    tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("answer", ["other bytes", "exit 1 without a record"])
+def test_a_record_that_answers_nothing_holds_and_exits_2(
+    tmp_path: Path, rules_copy: Path, monkeypatch: pytest.MonkeyPatch, answer: str
 ) -> None:
     example = _example()
     sync, home = tmp_path / "sync", tmp_path / "gate"
@@ -203,7 +216,9 @@ def test_a_record_for_other_bytes_holds_and_exits_2(
     _settled_file(sync / "note.txt")
     real_scan = example._scan
 
-    def other_bytes(*args: object) -> tuple[int, dict[str, object]]:
+    def other_bytes(*args: object) -> tuple[int, dict[str, object] | None]:
+        if answer != "other bytes":
+            return 1, None
         code, record = real_scan(*args)
         return code, {**record, "sha256": "0" * 64}
 
