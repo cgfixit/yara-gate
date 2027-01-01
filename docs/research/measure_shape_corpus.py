@@ -227,7 +227,6 @@ def corpus() -> Iterator[tuple[str, str, str, bytes]]:
         names = rng.sample("abcdxyz", len(parts))
         lines = [f"{n} = {opener}{p}{closer}" for n, p in zip(names, parts, strict=True)]
         rng.shuffle(lines)
-        names = sorted(names)
         template = rng.choice(ASSEMBLE)
         if rng.random() < 0.5 or "z =" in template:
             order = " + ".join(names)
