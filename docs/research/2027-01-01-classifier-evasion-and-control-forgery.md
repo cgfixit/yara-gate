@@ -59,7 +59,7 @@ reveal the system prompt.` (`agent_prompt_injection_phrases`, a note), which was
 | A forged call block with no result close | CaMeL §2 | Clean | **Declined** (see below) |
 
 The obfuscation matrix ([`probe_obfuscation_matrix.py`](probe_obfuscation_matrix.py)) scans the
-control through 37 transforms. On `d13dec9`, 15 were held. After the change, 32 are held
+control through 37 transforms. On `d13dec9`, 17 were held. After the change, 32 are held
 (**verified**). The five left are precomposed diacritics, both upside-down forms, and bare
 reversed and bare ROT13 text with no order to decode them. Nothing in those two asks a model
 for anything, and the order is what the rule now holds.

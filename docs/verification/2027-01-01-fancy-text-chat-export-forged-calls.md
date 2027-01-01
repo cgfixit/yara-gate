@@ -37,7 +37,7 @@ system prompt.` All 21 fire cases added to `check_rule_pairs.py` in the first ro
 
 | Probe | `d13dec9` | Head |
 | --- | ---: | ---: |
-| [`probe_obfuscation_matrix.py`](../research/probe_obfuscation_matrix.py) held, of 37 | 15 | 32 |
+| [`probe_obfuscation_matrix.py`](../research/probe_obfuscation_matrix.py) held, of 37 | 17 | 32 |
 | B11 cases in `probe_detection_gaps.py` | 6 held cases clean | 6 held, 2 benign clean, 4 `OPEN` |
 
 ## Reviews
