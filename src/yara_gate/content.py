@@ -207,6 +207,16 @@ _SPACED_RUN = re.compile(
 )
 _RUN_GAP = re.compile(r"[ .\-_*]{1,3}")
 _SPACER_MARK = re.compile(r"[.\-_*]")
+# Within a letter-spaced run (single letters, gaps of one to three spacers): a gap that holds a
+# space, a gap of marks alone between two letters, a gap of two or three spaces, a single space
+# between two letters, and words of two and of four letters once the gaps are read.
+_MARKED_BREAK = re.compile(r"[.\-_*]*+ [ .\-_*]*+")
+_MARKED_JOIN = re.compile(r"[^ .\-_*][.\-_*]{1,3}+[^ .\-_*]")
+_SPACE_BREAK = re.compile(r"  {1,2}")
+_SPACE_JOIN = re.compile(r" ")
+_SINGLE_SPACE = re.compile(r"[^ ] [^ ]")
+_LONG_WORD = re.compile(r"[^ ]{2,}+")
+_WORD_OF_FOUR = re.compile(r"[^ ]{4}")
 # Two single letters two or three spaces apart, or joined by a dot, dash, underscore, or asterisk:
 # a run holds a word break only if it holds one of these.
 _SPACED_BREAK = re.compile(r"(?<![^\W_])[^\W\d_](?: {2,3}|[.\-_*][ .\-_*]{0,2})[^\W\d_](?![^\W_])")
@@ -3037,33 +3047,31 @@ def _spaced_words(match: re.Match[str]) -> str:
     asterisk; with spaces alone, a gap of two or more ends a word when another gap is one space.
     A run with no word gap, with fewer than two words of two or more letters (initials such as
     ``J. R. R.``), or with no word of four letters (``e.g. i.e.``), is left to ``_SPACED``.
+    Every step is a regular-expression pass over the run, so a run of many megabytes builds no
+    list of its letters, gaps, or words.
     """
     run = match.group()
     # No word gap is possible without a space, or with spaces alone and none of them doubled.
     if " " not in run or ("  " not in run and _SPACER_MARK.search(run) is None):
         return run
-    gaps = _RUN_GAP.findall(run)
-    if len(gaps) < 3:
-        return run
-    if any(gap.strip(" ") for gap in gaps):
-        breaks = [" " in gap for gap in gaps]
+    if _SPACER_MARK.search(run) is not None:
+        # A gap with a mark and no space is inside a word; every gap holding a space ends one.
+        if _MARKED_JOIN.search(run) is None:
+            return run
+        words = _SPACER_MARK.sub("", _MARKED_BREAK.sub("\x00", run))
     else:
-        breaks = [len(gap) > 1 for gap in gaps]
-    if all(breaks) or not any(breaks):
+        if _SINGLE_SPACE.search(run) is None:
+            return run
+        words = _SPACE_JOIN.sub("", _SPACE_BREAK.sub("\x00", run))
+    words = words.replace("\x00", " ")
+    pairs = _LONG_WORD.finditer(words)
+    if (
+        next(pairs, None) is None
+        or next(pairs, None) is None
+        or _WORD_OF_FOUR.search(words) is None
+    ):
         return run
-    letters = [char for char in run if not _SPACERS.match(char)]
-    words: list[str] = []
-    current = letters[0]
-    for letter, brk in zip(letters[1:], breaks, strict=True):
-        if brk:
-            words.append(current)
-            current = letter
-        else:
-            current += letter
-    words.append(current)
-    if sum(len(word) > 1 for word in words) < 2 or max(map(len, words)) < 4:
-        return run
-    return " ".join(words)
+    return words
 
 
 def _fold_confusables(match: re.Match[str]) -> str:
