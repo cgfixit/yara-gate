@@ -510,7 +510,7 @@ def _load(path: Path) -> ModuleType:
 
 def capped(source: str, cap: int) -> str:
     """The rule source as the real cap reads a full list, for a cap of ``cap``."""
-    source = source.replace(CAP, str(cap))
+    source = source.replace("4000000", str(cap)).replace(CAP, str(cap))
     return re.sub(r"(#\w+\s*>\s*)1024\b", lambda m: m.group(1) + str(cap - 1), source)
 
 

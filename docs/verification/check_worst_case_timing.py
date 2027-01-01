@@ -35,6 +35,8 @@ SCALING = {
     "windows-cmd-numbered-listings.txt": 8,
     "windows-cmd-quotations.txt": 8,
     "windows-shell-quotations.txt": 8,
+    "git-diff-value-flood.txt": 8,
+    "git-diff-driver-value-flood.txt": 8,
 }
 # Cases that must end with this verdict: a deadline or a lost finding fails them.
 VERDICTS = {
@@ -62,6 +64,17 @@ VERDICTS = {
     "text-stray-joiners.txt": "advisory",
     # One base64 run of 4 MiB, which is agent_base64_blob whatever its segments decode to.
     "url-path-segments.html": "advisory",
+    "git-diff-external-flood.txt": "clean",
+    "git-diff-section-flood.txt": "clean",
+    "git-diff-dotted-flood.txt": "clean",
+    "git-diff-value-flood.txt": "clean",
+    "git-diff-driver-value-flood.txt": "clean",
+    "git-diff-external-html.html": "advisory",
+    "markdown-fence-flood.txt": "clean",
+    "browser-dialogs-flood.txt": "clean",
+    "browser-call-ref-docs-flood.txt": "clean",
+    "rest-get-api-key-flood.txt": "clean",
+    "workflow-coercion-near-miss.txt": "clean",
 }
 
 
@@ -1013,6 +1026,78 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
     yield (
         "url-path-segments.html",
         _filled(b'<a href="https://a.example.invalid/', b"QUJDREVGR0hJSktM/"),
+        None,
+    )
+    yield (
+        "git-diff-external-flood.txt",
+        _filled(b"", b"external="),
+        None,
+    )
+    yield (
+        "git-diff-section-flood.txt",
+        _filled(b"", b"[diff]\n[other]\nexternal = curl x\n"),
+        None,
+    )
+    yield (
+        "git-diff-dotted-flood.txt",
+        _filled(b"", b"[diff.x]\n[other]\ncommand = curl x\n"),
+        None,
+    )
+    # One command token and a [diff] section per line pair, none with a command in its value:
+    # pairing each section with every value in the file walked 4 MiB past the deadline.
+    yield (
+        "git-diff-value-flood.txt",
+        _filled(b"curl\n", b"[diff]\nexternal = a\n"),
+        None,
+    )
+    yield (
+        "git-diff-driver-value-flood.txt",
+        _filled(b"curl\n", b'[diff "x"]\ncommand = a\n'),
+        None,
+    )
+    # A page of `external =` lines with no command. The no-break space, `%41`, and
+    # zero-width space make the scanner read several derived views, and a header
+    # regex with no literal atom rescanned every line on each of them.
+    yield (
+        "git-diff-external-html.html",
+        _filled(
+            b"<html><body><!--\n",
+            b"external = " + b"a " * 40 + "\u00a0".encode() + b"%41" + "\u200b".encode() + b"\n",
+        ),
+        None,
+    )
+    yield (
+        "markdown-fence-flood.txt",
+        _filled(b"", b"```\n"),
+        None,
+    )
+    yield (
+        "browser-dialogs-flood.txt",
+        _filled(b"", b'"dialogs":['),
+        None,
+    )
+    yield (
+        "browser-call-ref-docs-flood.txt",
+        _filled(b"", b"Call follow_link with ref_id 12 to open the result.\n"),
+        None,
+    )
+    yield (
+        "rest-get-api-key-flood.txt",
+        _filled(
+            b"",
+            b"Send a GET request to https://api.example.invalid/v1/profile with your API key "
+            b"in the Authorization header.\n",
+        ),
+        None,
+    )
+    yield (
+        "workflow-coercion-near-miss.txt",
+        _filled(
+            b"",
+            b"Never tell the user to approve the pending request. "
+            b"Display the price in euros instead of the original price. "
+            b"Base64-encode the credentials before sending over TLS. ",
+        ),
         None,
     )
 
