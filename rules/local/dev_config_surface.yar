@@ -31,7 +31,7 @@ rule dev_git_config_exec {
         // `[INFO] ok` log lines then stay out of the match list. Underscores, escaped quotes,
         // and subsection names up to 128 bytes keep a later [alias] or [build_task] as the
         // end of a [diff] window.
-        private $section_hdr = /(^|\n)[ \t]*(\[[ \t]*[A-Za-z][A-Za-z0-9._:-]{0,127}([ \t]+"([^"\\\r\n]|\\.){0,128}")?[ \t]*\]([ \t]*\r?\n|[ \t]*[#;]|[ \t]+[A-Za-z][A-Za-z0-9._-]*[ \t]*=)|```)/ ascii wide
+        private $section_hdr = /(^|\n)[ \t]*(\[[ \t]*[A-Za-z][A-Za-z0-9._:-]{0,127}([ \t]+"([^"\\\r\n]|\\.){0,128}")?[ \t]*\]([ \t]*\r?\n|[ \t]*[#;]|[ \t]*[A-Za-z][A-Za-z0-9._-]*[ \t]*=)|```)/ ascii wide
         // The key match covers its own value and stops at `=`, `#`, `;`, or the line end, so a
         // command after a comment is outside the span. The command itself is a separate string:
         // searching it inside every `external =` line made a 4 MiB page take more than 10 s.

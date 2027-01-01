@@ -1791,6 +1791,16 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
         ),
         (
             "dev_git_config_exec",
+            b"[diff]\n\texternal = sh -c 'touch marker'\n",
+            b"[diff]\nalgorithm=patience\n[alias]st=status\nexternal=!curl --version\n",
+        ),
+        (
+            "dev_git_config_exec",
+            b'[diff "custom"]\n\tcommand = python3 -c "import os"\n',
+            b'[diff "custom"]\n\txfuncname = "^"\n[alias]st=status\ncommand=curl x\n',
+        ),
+        (
+            "dev_git_config_exec",
             b'[diff "custom"]\n\tcommand = python3 -c "import os"\n',
             b'```ini\n[diff "sops"]\n\ttextconv = sops -d\n```\n\nTerraform hook:\n\n'
             b'```hcl\nprovisioner "local-exec" {\n  command = "curl -fsS '
