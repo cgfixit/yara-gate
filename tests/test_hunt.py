@@ -256,3 +256,23 @@ def test_hunt_prints_a_hit_name_that_cannot_control_the_terminal(
     assert str(scope / "caf\u00e9 notes.com") in lines
     assert _printable("C:\\Users\\a\\b.txt") == "C:\\Users\\a\\b.txt"
     assert _printable("bad\udcff.txt") == "bad\\udcff.txt"
+
+
+@pytest.mark.parametrize("stray", [False, True])
+def test_hunt_reads_dotfiles_in_the_slot_and_the_scope(
+    tmp_path: Path, rules_copy: Path, stray: bool
+) -> None:
+    home = GatePaths(tmp_path / "gate")
+    home.ensure()
+    src = home.inbox / ".envrc"
+    src.write_bytes(eicar_bytes())
+    blocked = process_inbox_file(home, src, rules_dir=rules_copy)
+    assert blocked.verdict is Verdict.block
+    if stray:
+        (home.blocked / blocked.sha256 / ".DS_Store").write_bytes(b"finder metadata")
+    scope = tmp_path / "scope"
+    scope.mkdir()
+    (scope / ".envrc").write_bytes(eicar_bytes())
+    (scope / ".profile").write_text("ordinary notes about a meeting\n", encoding="utf-8")
+    _, hits = hunt(home, blocked.sha256, reason="confirmed", scope=scope, rules_dir=rules_copy)
+    assert hits == [scope / ".envrc"]
