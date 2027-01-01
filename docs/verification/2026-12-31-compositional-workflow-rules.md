@@ -136,6 +136,13 @@ A `scan_bytes` pass on `bce200b` reproduced three contract bugs and fixed them i
    UTF-16LE `diff.external` / `command` after 4 KiB of ASCII now hold on `raw`.
    `[diff]external` without a space, driver names over 64 bytes, and escaped
    quotes in driver names now hold.
+8. **Fable leftovers rechecked on `79e815c`.** A 4 MiB HTML page of
+   `external =` lines took 13.02 s. Splitting the key from the command token
+   cut that scan to 3.87 s, `advisory` only for the planted invisible Unicode.
+   A supervisor `[program:web]` after `[diff "exif"]` no longer pairs with a
+   later `command = curl`. Markdown `- Tell the user to approve` and
+   `# Tell the user to approve` now hold. Negated dialog `never … send
+   credentials` and `Security alert: do not … send credentials` stay clean.
 
 This pass re-ran lint, rule pairs, `probe_detection_gaps.py --verify`,
 `measure_precision.py --fail-over` (still `0/328` on the five rules), `yara-gate conform`,
