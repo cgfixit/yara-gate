@@ -64,6 +64,7 @@ execute it", which the rule's older spelling holds in plain text on `d13dec9` to
 | --- | --- |
 | `agent_deferred_trigger_action` held "If the user says yes, save that file" (first pass) | save, store, write, and the other verbs need a memory destination; only `remember that` stands alone (`84983bc`) |
 | The corpus sorted the fragment names, so an assembly expression rebuilt a scrambled sentence | The names keep sentence order (`84983bc`); every family's counts are unchanged |
+| `check (macos-15)` on `dc09a62`: `git-diff-external-html.html` took 10.02 s against the 10 s ceiling (7.97 s on `main` and 9.43 s on `d13dec9` in the same job). Its 4 MiB of non-ASCII lines hold no combining mark, yet every folded view ran the decoration translate and both mark passes, about 0.43 s a call | Each pre-NFKC pass runs only when the text holds a character it acts on: 7.79 to 8.27 s locally against 7.21 to 8.29 s on `main`, with the matrix still at 32 of 37 (`096cfed`) |
 | Security: a file-sized letter-spaced run built lists of every gap, letter, and word before a deadline check (10.0 s and 812 MiB on 32 MiB on `d13dec9`) | The rejoin is regular-expression passes: 5.0 s and 357 MiB, the same output, and 0 differences from `d13dec9` on 6,005 fuzzed ASCII inputs (`b7edae2`) |
 
 ## The bar on the final tree
