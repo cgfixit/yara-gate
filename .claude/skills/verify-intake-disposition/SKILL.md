@@ -26,7 +26,7 @@ The model is [`docs/verification/intake_model/Intake.tla`](../../../docs/verific
 
 Invariants, in the operator's words:
 
-- A copy in `clean/` has a report on disk with a complete `clean` or default-policy `advisory` verdict.
+- A copy in `clean/` has a report on disk with a complete `clean` or `advisory` verdict, as the policy left it.
 - A copy in `blocked/` has a report on disk with a `block` verdict.
 - An `incomplete` report never leaves a settled copy outside `quarantine/`.
 - Nothing reaches `clean/` or `blocked/` without a report.

@@ -53,8 +53,8 @@ Preconditions:
 ## Gotchas
 
 - `scan` without `--home` uses `~/YaraGate`; `$V cli` refuses it. Keep `--home {home}`.
-- `--name` takes only its final path component; its suffix picks the readers. The same bytes
-  as `page.txt` are not read as HTML.
+- `--name` takes only its final path component; its suffix picks some readers. Others, such as
+  `html-unescaped`, go by content, so the same bytes as `page.txt` can give the same finding.
 - A note-only finding is `advisory` (exit 0) under `default` and a hold under
   `agent-ingest`. Read `policy_reason` in JSON before calling a hold a severity change.
 - A missing path does not stop the other paths; the exit is the worst seen.

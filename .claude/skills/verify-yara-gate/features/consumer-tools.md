@@ -7,7 +7,7 @@ or 2 (the kit could not run); `replay` exits 0 or 2, never 1.
 
 ## Sub-features
 
-- `conform-pass` checks every fixture's verdict and exit code under every policy.
+- `conform-pass` checks every fixture's verdict and exit code under each of the three manifest policies.
 - `conform-export` writes the fixtures to an empty directory.
 - `replay-items` prints one envelope per capture line with status and proposed decision.
 - `replay-failed` turns a malformed capture line into a `failed` item that is never an admit.

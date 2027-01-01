@@ -1,9 +1,9 @@
 # Inbox intake and holds
 
 A user drops files into `<home>/inbox/`, either scanning them with `yara-gate scan` or leaving
-a watcher running. Each file moves by verdict: clean (and advisory under `default`) to
+a watcher running. Each file moves by verdict: clean (and an advisory the policy admits) to
 `clean/<sha256>/`, held to `blocked/<sha256>/`, incomplete to `quarantine/<sha256>/`, and a
-directory, link, or other non-regular entry to `quarantine/_rejected/`. The report is written
+link, other non-regular entry, or directory the watcher finds to `quarantine/_rejected/`. The report is written
 first. `yara-gate held` lists what is held without opening it.
 
 ## Sub-features

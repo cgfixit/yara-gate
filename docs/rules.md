@@ -342,7 +342,7 @@ under the 100 MiB intake limit.
 
 ### Reported offsets
 
-A finding's `offset` and `length` name one match of its rule within the finding's view.
+A YARA finding's `offset` and `length` name one match of its rule within the finding's view.
 For most rules that is the first match of the first string that matched, in the order
 the rule declares its strings. Some rules decide by where matches lie: an exemption
 (a quotation of an override, a refusal of a code request) or a placement (a fetch
@@ -386,8 +386,10 @@ an archive there, under the original budget.
 
 Only the opt-in `agent-strict` policy decides on the field: it holds what `agent-ingest`
 holds, and a clean scan with any state but `inspected`, as a block with `policy_reason`
-`agent-strict holds a unit a reader did not finish`. Under the other policies none of these
-states changes a verdict, a finding, or an exit code, and under every policy a limit that
+`agent-strict holds a unit a reader did not finish`. Under the other policies a gap acts
+only indirectly: it keeps the [joiner notes](#how-the-other-checks-work) a complete scan
+would drop, so `agent-ingest` holds that scan. Otherwise none of these states changes a
+verdict, a finding, or an exit code there, and under every policy a limit that
 already makes a scan `incomplete` still does. The page-content
 streams of `pdf_content_unread` are a subset of the `pdf-stream` gaps and keep their note.
 An encrypted OpenDocument package is not `incomplete`, unlike an encrypted PDF or Office

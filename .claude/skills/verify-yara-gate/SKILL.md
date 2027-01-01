@@ -73,8 +73,9 @@ taking evidence.
 Each feature file gives the exact commands. The shapes are:
 
 - CLI: `$V cli <run> <label> -- <yara-gate args>`. `{rules}`, `{home}`, `{inbox}`, and
-  `{evidence}` expand to the run's paths. It refuses `scan`, `watch`, `held`, `rescan`, and
-  `release` without `--home` (they would use `~/YaraGate`), and refuses `setup`,
+  `{evidence}` expand to the run's paths. It refuses `scan`, `watch`, `watch-inbox`, `held`, `rescan`,
+  `release`, and `hunt` without `--home` (they would use `~/YaraGate`), `hunt` and
+  `rules promote` without `--rules`, and `setup`,
   `install-agent`, and `rules install|update` (they download or install). It exits with the
   command's own exit code, so catch 1 and 2 as results, not shell failures.
 - Inert inputs: `$V fixture <run> <case-id> [--name N] [--dest DIR]` writes one
@@ -107,7 +108,7 @@ Proof standards:
   read, then the screenshot. For the CLI, pair the transcript (verdict and exit) with a
   `tree` (where the file went) and the stored report under `reports/`.
 - Check side effects: a scan outside the inbox leaves the file in place; an inbox scan moves
-  it and writes the report first; the demo and `replay` write nothing; the rules copy is
+  it and writes the report first; the demo and `replay` write no report; the rules copy is
   unchanged (doctor checks it).
 - Mocks: none. Everything is offline by construction, and a step that would reach the network
   is refused by the helpers.

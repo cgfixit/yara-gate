@@ -49,10 +49,12 @@ no decoder, a charset with no codec), `budget` a limit that stopped it, and
 `parse_failed` input that did not parse (a corrupt stream, a part that does not
 decode, an archive that does not open). A unit is counted once per reader, under
 the worst state it reached. Those bytes were still scanned as written. Only the
-opt-in `agent-strict` policy reads the field: it holds a clean scan with any
-state but `inspected` (exit 1). Under the other policies it changes no verdict
-or exit code, and a scan that could not finish is still `incomplete`. A reader that applied to nothing is absent, so `{}` is a
-plain text input. Read the field to tell "inspected, nothing found" from "not
+opt-in `agent-strict` policy decides on the field: it holds a clean scan with any
+state but `inspected` (exit 1). Under the other policies a gap acts only by keeping
+[joiner notes](rules.md#how-the-other-checks-work) a complete scan would drop, which
+`agent-ingest` then holds. A scan that could not finish is still `incomplete`. A reader
+that applied to nothing is absent, so `{}` means none of these readers applied, as for
+plain text, an image, or JSON. Read the field to tell "inspected, nothing found" from "not
 read to the end" before you trust a clean record for one of those formats
 ([reader coverage](rules.md#reader-coverage)).
 
@@ -405,7 +407,13 @@ detector identity from one in-memory scan of a fixed probe at the start of each
 run. If the probe fails, the script withdraws admissions and exits 2. It withdraws to
 `withdrawn/<sha256>/` with a `withdrawn.json` reason, and kills a scan 30 seconds
 after its `--timeout`. Oversized
-sources are logged and make the run exit 2 without being copied. Staging must
+sources are logged and make the run exit 2 without being copied, and so is a source
+named `record.json` or `withdrawn.json`, the names the script writes beside its copies.
+A source that cannot be read, such as one the client holds locked, is logged and left
+out. The pass continues, withdraws stale copies, and exits 2, and the next pass tries
+that source again. A scanner exit 0 with a record that does not admit the staged bytes
+holds the copy and exits 2. The script refuses a gate home inside the sync folder under
+any spelling of that folder ([record](verification/2027-01-01-example-gates-hunt-and-release.md)). Staging must
 stay outside a watched inbox: dot-prefixed names are scanned too. For a separate
 inbox producer, finish writing outside the inbox and atomically rename the
 completed file into it on the same filesystem. A `conflicted copy` file (two
@@ -437,14 +445,14 @@ A path check cannot authorize a later read of mutable bytes. The
 local regular file into a bounded byte buffer and checks the scan record against
 its SHA-256 and policy. Document scans use a private temporary file with the
 original basename so the scanner can verify releases in `YARA_GATE_HOME`.
-Message scans pass the buffer through stdin.
+`agent-ingest` and `agent-strict` scans pass the buffer through stdin.
 It never reopens the source after scanning. Links, devices, directories, cloud
 placeholders, files over 100 MiB, and invalid or missing read inputs are held.
 
 The default `agent-document` policy permits a complete clean record or the exact
 notes-only record defined below, or a verified reviewed release.
 `YARA_GATE_POLICY=agent-ingest` permits only
-complete clean records. A scan failure, malformed output, missing scanner,
+complete clean records, and so does `agent-strict`, which also holds a reader coverage gap. A scan failure, malformed output, missing scanner,
 wrong digest, wrong policy, or timeout exits 2 without output content.
 
 For a Claude Code `Read` hook, success writes the scanned buffer to a **new
@@ -624,7 +632,9 @@ bridge for a Twilio number. It verifies `X-Twilio-Signature` against the auth to
 and the public URL, and holds every MMS (the gate never fetches media, and image text
 is not read). It scans each body and the sender's recent messages joined together, so
 an instruction split across two texts is held on the second, and it writes allowed and
-held messages to owner-only queues. An owner-only SQLite transaction records the
+held messages to owner-only queues. For that joined scan it trims each message, leaves
+out empty ones, and puts one space between them, because most phrase rules do not read
+across a line break ([record](verification/2027-01-01-example-gates-hunt-and-release.md)). The queues keep each body as received. An owner-only SQLite transaction records the
 `MessageSid` and pending JSONL bytes together. A restart or delivery retry finishes
 the write at its recorded offset before acknowledging the message. A committed
 duplicate is acknowledged without scanning. An overlapping delivery or a storage
@@ -665,11 +675,12 @@ may read as one sentence:
 | Between the two halves | Assembled scan |
 | --- | --- |
 | One space or one line break | Reads the phrase (`agent_prompt_injection_phrases`) |
+| One line break, for most other agent rules | Does not; one space does ([measurement](verification/2027-01-01-example-gates-hunt-and-release.md#joining-split-messages)) |
 | A blank line | Does not |
 | A rule line (`---`), a source header, or document tags | Does not |
 | The JSON syntax between two rows of one serialized listing, or two strings of an array | Does not |
 
-The second to fourth rows are open cases in
+The rows from a blank line down are open cases in
 [`probe_detection_gaps.py`](research/probe_detection_gaps.py) (`#229`), beside the
 benign joins that must stay clean: two documents that each quote half a phrase, and a
 README next to a changelog. Scan the bytes the model will read. A scan of the same items
@@ -909,7 +920,8 @@ For raw JSON Feed articles, oEmbed previews and ActivityStreams posts, the scann
 report a rule in the formatted text of a supported field. An extractor that already
 returns plain text should submit that exact text. Inspect `web_json_skips` when present
 in the compact report to see which optional reader limits were reached. The count
-describes coverage and does not change the policy decision. See
+describes coverage. It changes a decision only by keeping
+[joiner notes](rules.md#how-the-other-checks-work) the scan would otherwise drop. See
 [formatted web JSON](rules.md#formatted-web-json).
 
 For Harness listings and fitted page results, keep the name `tool-result.json`.
@@ -1139,7 +1151,8 @@ Review the document's exact bytes and the JSON report from a completed
 yara-gate release SHA256 --home GATE --reason "Reviewed findings and accepted risk"
 ```
 
-For a file scanned in place, add `--path FILE`. Use the same rules root as the
+For a file scanned in place, add `--path FILE`. A path inside the gate home is refused,
+including one that spells the home in another letter case. Use the same rules root as the
 reviewed scan. For the sync example, use `GATE_HOME/reports` as `--home` and the
 reviewed source file as `--path`. For the pre-read example, use
 `YARA_GATE_HOME` and the reviewed source path. The command rescans the bytes,
@@ -1201,5 +1214,20 @@ use case to inspected consumer revisions and scans of their current documents, a
 the [integration-readiness review](reviews/2026-11-02-integration-readiness.md) maps
 both consumers at named commits: where CyClaw's indexer can call the gate (at load
 time, so `rclone copy` cannot restore a moved file), and what the harness would need
-for an inbound SMS channel. These are integration requirements, not a claim that
-either consumer now calls yara-gate automatically.
+for an inbound SMS channel. The guidance above is a set of integration requirements.
+
+What each consumer does today, read at the linked commits:
+
+- **CG-agent-harness** has two opt-in hooks for chat web inputs. Both are off by default,
+  Unix only, and observe only. `web.capture.enabled` writes the search and fetch tool
+  strings of successful chat model calls to `data/web-capture/capture.jsonl` in the
+  [replay format](#replaying-captured-model-input)
+  ([`web_capture.rs`](https://github.com/cgfixit/CG-agent-harness/blob/bb909e4a4d9a0cdd3f05032c4dcadf9a2afdd2ac/src/server/web_capture.rs)). `web.observe.enabled` sends
+  pre-extraction HTML and delivered strings over a private Unix socket to
+  [`scripts/observe-web.py`](https://github.com/cgfixit/CG-agent-harness/blob/bb909e4a4d9a0cdd3f05032c4dcadf9a2afdd2ac/scripts/observe-web.py), which calls `scan_bytes`
+  in process with a 5 second timeout. Search listings use `agent-ingest`, and HTML and
+  passages use `agent-document`. Neither hook withholds content. `/browse` and direct
+  research are outside both. Harness pins no yara-gate revision.
+- **CyClaw** does not call yara-gate. Its
+  [indexer](https://github.com/cgfixit/CyClaw/blob/bae368b3f48fa781ccc79bbdac24c7ec33c8255d/retrieval/indexer.py)
+  passes each chunk through its own sanitizer.
