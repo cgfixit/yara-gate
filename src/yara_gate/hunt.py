@@ -1,5 +1,6 @@
 """Build a candidate rule only after a file in blocked/ is confirmed."""
 
+import hashlib
 import re
 import unicodedata
 from datetime import UTC, datetime
@@ -27,7 +28,7 @@ def hunt(
     if not reason.strip():
         raise ValueError("reason is required")
     slot = _confirmed_slot(home, sha256)
-    sample = _one_file(slot)
+    sample = _one_file(slot, sha256)
     strings = _distinctive(sample.read_bytes(), benign_dir or _default_benign())
     if not strings:
         raise RuntimeError("no distinctive strings")
@@ -60,8 +61,11 @@ def hunt(
     return dest, hits
 
 
-def _one_file(slot: Path) -> Path:
-    files = [item for item in slot.iterdir() if item.is_file() and not item.name.startswith(".")]
+def _one_file(slot: Path, sha256: str) -> Path:
+    files = [item for item in slot.iterdir() if item.is_file()]
+    if len(files) > 1:
+        # A file browser can leave metadata such as .DS_Store beside the copy.
+        files = [item for item in files if hashlib.sha256(item.read_bytes()).hexdigest() == sha256]
     if len(files) != 1:
         raise FileNotFoundError(slot.name)
     return files[0]
@@ -70,9 +74,7 @@ def _one_file(slot: Path) -> Path:
 def _files(root: Path) -> list[Path]:
     if root.is_file():
         return [root]
-    return [
-        path for path in sorted(root.rglob("*")) if path.is_file() and not path.name.startswith(".")
-    ]
+    return [path for path in sorted(root.rglob("*")) if path.is_file()]
 
 
 def _confirmed_slot(home: GatePaths, sha256: str) -> Path:

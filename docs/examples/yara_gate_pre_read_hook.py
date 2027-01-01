@@ -80,12 +80,13 @@ def main() -> int:
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="scan-", dir=home) as folder:
         captured = Path(folder) / path.name
-        if policy == "agent-document":
+        file_scan = policy == "agent-document"
+        if file_scan:
             captured.write_bytes(payload)
         command = [
             os.environ.get("YARA_GATE_BIN", "yara-gate"),
             "scan",
-            str(captured) if policy == "agent-document" else "-",
+            str(captured) if file_scan else "-",
             "--name",
             path.name,
             "--json",
@@ -101,7 +102,7 @@ def main() -> int:
             command += ["--rules", rules]
         completed = subprocess.run(  # noqa: S603 - configured executable, fixed argv, no shell
             command,
-            input=payload if policy == "agent-ingest" else None,
+            input=None if file_scan else payload,
             capture_output=True,
             check=False,
             timeout=timeout + 5,

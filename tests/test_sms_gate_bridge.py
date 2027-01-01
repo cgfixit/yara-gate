@@ -280,5 +280,8 @@ def test_an_instruction_split_across_messages_is_held(
         gate.db.close()
         os.close(gate.dir_fd)
     assert outcomes == ["allowed"] * (len(messages) - 1) + [last]
-    stored = [json.loads(line)["body"] for line in (queue / "allowed.jsonl").open(encoding="utf-8")]
+    stored = [
+        json.loads(line)["body"]
+        for line in (queue / "allowed.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
     assert stored == (messages if last == "allowed" else messages[:-1])
