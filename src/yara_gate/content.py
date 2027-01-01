@@ -173,6 +173,8 @@ _DECORATION: dict[int, str | None] = {
     **{0x249C + k: chr(97 + k) for k in range(26)},
 }
 _MARK = "\u0300-\u036f\u0483-\u0489\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f"
+_DECORATED = re.compile("[" + "".join(map(chr, _DECORATION)) + "]")
+_COMBINING = re.compile(f"[{_MARK}]")
 _BETWEEN_MARKS = "\u00ad\u200b-\u200f\u2060-\u2064\ufe00-\ufe0f"
 # A letter carrying three or more combining marks (zalgo text), counted before NFKC composes any
 # and through the format controls a generator puts between them. Vietnamese, Yoruba, and Navajo
@@ -3007,9 +3009,12 @@ def folded_text(text: str, budget: Budget | None = None) -> str:
             text = _terminal_strings(text, budget)
         text = _ANSI.sub("", text)
     if not text.isascii():
-        text = _translated(text, _DECORATION, budget)
-        text = _UNIFORM_MARK.sub(_checked(_unmarked, budget), text)
-        text = _STACKED_MARKS.sub(r"\1", text)
+        # Each pass runs only when the text holds a character it acts on; most text holds none.
+        if _DECORATED.search(text) is not None:
+            text = _translated(text, _DECORATION, budget)
+        if _COMBINING.search(text) is not None:
+            text = _UNIFORM_MARK.sub(_checked(_unmarked, budget), text)
+            text = _STACKED_MARKS.sub(r"\1", text)
     folded = unicodedata.normalize("NFKC", text)
     if folded.isascii():
         # Same result as the per-character filter below, without a Python loop over every
