@@ -35,6 +35,8 @@ SCALING = {
     "windows-cmd-numbered-listings.txt": 8,
     "windows-cmd-quotations.txt": 8,
     "windows-shell-quotations.txt": 8,
+    "git-diff-value-flood.txt": 8,
+    "git-diff-driver-value-flood.txt": 8,
 }
 # Cases that must end with this verdict: a deadline or a lost finding fails them.
 VERDICTS = {
@@ -65,6 +67,8 @@ VERDICTS = {
     "git-diff-external-flood.txt": "clean",
     "git-diff-section-flood.txt": "clean",
     "git-diff-dotted-flood.txt": "clean",
+    "git-diff-value-flood.txt": "clean",
+    "git-diff-driver-value-flood.txt": "clean",
     "markdown-fence-flood.txt": "clean",
     "browser-dialogs-flood.txt": "clean",
     "browser-call-ref-docs-flood.txt": "clean",
@@ -1036,6 +1040,18 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
     yield (
         "git-diff-dotted-flood.txt",
         _filled(b"", b"[diff.x]\n[other]\ncommand = curl x\n"),
+        None,
+    )
+    # One command token and a [diff] section per line pair, none with a command in its value:
+    # pairing each section with every value in the file walked 4 MiB past the deadline.
+    yield (
+        "git-diff-value-flood.txt",
+        _filled(b"curl\n", b"[diff]\nexternal = a\n"),
+        None,
+    )
+    yield (
+        "git-diff-driver-value-flood.txt",
+        _filled(b"curl\n", b'[diff "x"]\ncommand = a\n'),
         None,
     )
     yield (

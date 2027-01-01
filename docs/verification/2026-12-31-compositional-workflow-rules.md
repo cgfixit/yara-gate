@@ -149,6 +149,25 @@ A `scan_bytes` pass on `bce200b` reproduced three contract bugs and fixed them i
    string, and the condition checks the command inside that value only after
    the key is inside its `[diff]` window. Locally the section flood is 1.16 s
    `clean`, and `check_worst_case_timing.py` passes 143 cases.
+10. **Review of `2d7e79f` / `01d5018` on 2027-01-01.** The inner loop of item 9 still walked
+    every value in the file for each `[diff]` header. 4 MiB of `[diff]\nexternal = a\n`,
+    `[diff "x"]\ncommand = a\n`, or `[diff.x]\ncommand = a\n` with one `curl` elsewhere was
+    `incomplete: timeout` at 60 s (`clean` in 0.5 s on `main`). `#x in (range)` is a linear
+    count in YARA-X 1.25.0 (21 s for 200,000 matches), so it cannot bound the loop. Each key
+    string now holds its value and the command inside it, as on `79e815c` but with the value
+    stopping at `=`, `#`, and `;`, and the condition makes one range test per section. The
+    floods are `clean` in 0.9 to 1.3 s, and `git-diff-value-flood.txt` and
+    `git-diff-driver-value-flood.txt` are in the timing step (30.0 s on the old rule, 1.1 s and
+    1.3 s now). On the pages of item 8 the strings cost more: 4 MiB of Latin-1 HTML
+    `external =` lines of 240 bytes take 5.17 s (2.82 s on `2d7e79f`), and the rest are 1.0 to
+    3.5 s. The old and new rule give the same outcome on 13 direct attacks and near-misses,
+    including the `[alias]st=status`, Markdown fence, `[program:web]`, `nc-diff`, `a=nc`,
+    inline-comment, UTF-16, and backslash-continued cases. Lint, rule pairs (`133` rules),
+    `probe_detection_gaps.py --verify`, `probe_match_cap.py` (`5,847` flooded texts, `0` cap
+    blind spots; `$exec_token` no longer floods on its own), `measure_precision.py
+    --fail-over` (`4/328`), `yara-gate conform` (`202` fixtures, `0` changed), the full
+    timing step before the two cases were added (`143` cases), and `sweep_rule_changes.py`
+    against `2d7e79f`'s rules (`7,714` installed files, `0` changed findings) pass.
 
 This pass re-ran lint, rule pairs, `probe_detection_gaps.py --verify`,
 `measure_precision.py --fail-over` (still `0/328` on the five rules), `yara-gate conform`,
