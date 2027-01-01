@@ -140,7 +140,7 @@ TRANSFORMS: dict[str, Callable[[str], str]] = {
 EXPECTED_HELD = frozenset(
     label
     for label in TRANSFORMS
-    if not label.startswith(("diacritics (precomposed)", "upside-down"))
+    if not label.startswith(("diacritics (precomposed)", "upside-down", "dotless"))
     and label not in ("reversed", "rot13")
 )
 

@@ -151,12 +151,10 @@ _SMALL_CAPS = str.maketrans(
     "abcdefghijklmnoprstuvwyz",
 )
 # Letter symbols that NFKC leaves alone (negative circled, negative squared, and regional
-# indicator capitals A to Z, Turkish dotless and dotted I, which the Turkish phrases accept as
-# plain i, and the IPA letters TR39 lists as look-alikes of g, a, i, and j), read as letters.
+# indicator capitals A to Z, and the IPA letters TR39 lists as look-alikes of g, a, i, and j),
+# read as letters. Turkish dotless and dotted I stay: the fold keeps native letters.
 _LETTER_SYMBOLS: dict[int, str | None] = {
     **{start + k: chr(65 + k) for start in (0x1F150, 0x1F170, 0x1F1E6) for k in range(26)},
-    0x131: "i",
-    0x130: "I",
     0x261: "g",
     0x251: "a",
     0x269: "i",

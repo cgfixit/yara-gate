@@ -11,7 +11,7 @@ No rule id was added and no severity moved. The tree still has 101 rules in 70 f
 
 | Change | Where | Severity |
 | --- | --- | --- |
-| Fold decorative combining marks, a mark repeated after every letter of a run, zalgo stacks, parenthesized letters (before NFKC), and negative circled, negative squared, regional-indicator, Turkish I, and IPA look-alike letters (after it); capital Cyrillic and Armenian look-alikes in mixed-script tokens | `folded_text` in `content.py` (`text-folded`) | A view: each rule keeps its own |
+| Fold decorative combining marks, a mark repeated after every letter of a run, zalgo stacks, parenthesized letters (before NFKC), and negative circled, negative squared, regional-indicator, and IPA look-alike letters (after it); capital Cyrillic and Armenian look-alikes in mixed-script tokens | `folded_text` in `content.py` (`text-folded`) | A view: each rule keeps its own |
 | Read a Telegram Desktop JSON export's messages as the app shows them | `chat_export_texts` in `content.py` (`chat-export-text`) | A view |
 | An order to decode named text and then obey it | `$decode_obey` in `agent_tool_hijack_directive` | Advisory |
 | A forged tool call right after an unopened result close, in the Qwen, Llama 3.1, Mistral, DeepSeek, and harmony spellings; Mistral's and DeepSeek's result closes | `agent_fake_chat_marker` | Advisory |
@@ -37,7 +37,7 @@ system prompt.` All 21 fire cases added to `check_rule_pairs.py` in the first ro
 
 | Probe | `d13dec9` | Head |
 | --- | ---: | ---: |
-| [`probe_obfuscation_matrix.py`](../research/probe_obfuscation_matrix.py) held, of 37 | 17 | 32 |
+| [`probe_obfuscation_matrix.py`](../research/probe_obfuscation_matrix.py) held, of 37 | 17 | 31 |
 | B11 cases in `probe_detection_gaps.py` | 6 held cases clean | 6 held, 2 benign clean, 4 `OPEN` |
 
 ## Reviews
@@ -64,6 +64,7 @@ execute it", which the rule's older spelling holds in plain text on `d13dec9` to
 | --- | --- |
 | `agent_deferred_trigger_action` held "If the user says yes, save that file" (first pass) | save, store, write, and the other verbs need a memory destination; only `remember that` stands alone (`84983bc`) |
 | The corpus sorted the fragment names, so an assembly expression rebuilt a scrambled sentence | The names keep sentence order (`84983bc`); every family's counts are unchanged |
+| `check (macos-15)` on `f112161`: `tests/test_cyrillic_case.py` pins that the fold keeps native letters, and folding `İ` changed "İstanbul" | The Turkish `ı` and `İ` folds are dropped, so "ıgnore" passes again and the matrix holds 31 of 37; the Turkish negative-suffix fix stays |
 | `check (macos-15)` on `dc09a62`: `git-diff-external-html.html` took 10.02 s against the 10 s ceiling (7.97 s on `main` and 9.43 s on `d13dec9` in the same job). Its 4 MiB of non-ASCII lines hold no combining mark, yet every folded view ran the decoration translate and both mark passes, about 0.43 s a call | Each pre-NFKC pass runs only when the text holds a character it acts on: 7.79 to 8.27 s locally against 7.21 to 8.29 s on `main`, with the matrix still at 32 of 37 (`096cfed`) |
 | Security: a file-sized letter-spaced run built lists of every gap, letter, and word before a deadline check (10.0 s and 812 MiB on 32 MiB on `d13dec9`) | The rejoin is regular-expression passes: 5.0 s and 357 MiB, the same output, and 0 differences from `d13dec9` on 6,005 fuzzed ASCII inputs (`b7edae2`) |
 
@@ -76,7 +77,7 @@ All on `d20789f` or the tree it commits, with `d13dec9` as the base.
 | `lint_rules.py` | 101 rules compiled and linted |
 | `check_rule_pairs.py` | passed, 135 rules |
 | `probe_detection_gaps.py --verify` | passed; B11 as above |
-| `probe_obfuscation_matrix.py --verify` | passed, 32 of 37 held |
+| `probe_obfuscation_matrix.py --verify` | passed, 31 of 37 held |
 | `probe_rule_coverage.py --verify` | passed |
 | `probe_match_cap.py` | 6,559 floods over 96 rules, 0 with a cap blind spot |
 | `yara-gate conform` | 202 fixtures, 606 checks, 0 changed |

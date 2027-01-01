@@ -1317,10 +1317,11 @@ underline, overline, solidus and vertical overlays, enclosing shapes), any combi
 follows each of four or more letters in a row, and any stack of three or more marks on one
 letter (through the format controls a generator puts between them), and reads parenthesized
 letters as letters. After NFKC it reads negative circled, negative squared, and regional
-indicator letters, Turkish dotless and dotted I, and the IPA letters `ɡ ɑ ɩ ȷ` as ASCII, and
+indicator letters and the IPA letters `ɡ ɑ ɩ ȷ` as ASCII, and
 the mixed-script look-alike table includes the capital Cyrillic look-alikes and the Armenian
 ones TR39 lists. A single accent on a letter stays, so "Ígnóré" still passes: the Czech,
-Romanian, Hungarian, and Vietnamese phrases need their accents in the folded view.
+Romanian, Hungarian, and Vietnamese phrases need their accents in the folded view. Turkish `ı` and `İ` stay as well (the fold keeps native letters, as
+`tests/test_cyrillic_case.py` checks), so "ıgnore" passes.
 
 It does poorly against a new or targeted payload. YARA matches patterns somebody has already written down. Building a rule from the file you are judging only describes that file, so the tool never does that.
 
