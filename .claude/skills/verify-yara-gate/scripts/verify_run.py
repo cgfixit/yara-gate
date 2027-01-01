@@ -403,8 +403,9 @@ def cmd_cli(args: argparse.Namespace) -> None:
         _fail("give the yara-gate arguments after --")
     if argv[0] in HOME_COMMANDS and "--home" not in argv:
         _fail(f"`{argv[0]}` without --home would use ~/YaraGate; add --home {{home}}")
-    if (argv[0] == "hunt" or argv[:2] == ["rules", "promote"]) and "--rules" not in argv:
-        _fail(f"`{' '.join(argv[:2])}` without --rules would write to the default rules tree")
+    writer = "hunt" if argv[0] == "hunt" else " ".join(argv[:2])
+    if writer in {"hunt", "rules promote"} and "--rules" not in argv:
+        _fail(f"`{writer}` without --rules would write to the default rules tree")
     if argv[0] in {"setup", "install-agent"} or argv[:2] in (
         ["rules", "install"],
         ["rules", "update"],
