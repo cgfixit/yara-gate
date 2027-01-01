@@ -696,10 +696,12 @@ def _long_calls(name: bytes) -> list[bytes]:
         head + module + b"S'" + name + b"'\n\x93)R.",
         head + _counted(name) + b"\x940" + module + b"h\x00\x93)R.",
         head + b"cos.path\n" + name + b"\n)R.",
+        head + module + b"V" + name.replace(b".", b"\\u002e") + b"\n\x93)R.",
+        head + module + b"S'" + name.replace(b".", b"\\x2e") + b"'\n\x93)R.",
     ]
 
 
-@pytest.mark.parametrize("form", range(6))
+@pytest.mark.parametrize("form", range(8))
 @pytest.mark.parametrize(
     ("name", "blocked"),
     [
@@ -708,6 +710,7 @@ def _long_calls(name: bytes) -> list[bytes]:
         (_CHAIN + b"eval", True),
         (_CHAIN + b"builtins.list", False),
         (_CHAIN + b"join", False),
+        (_CHAIN + b"os\r.x.join", False),
     ],
 )
 def test_pickle_checks_qualified_names_of_any_length(form: int, name: bytes, blocked: bool) -> None:
@@ -729,6 +732,20 @@ def test_pickle_walk_goes_on_after_a_long_global_name() -> None:
     assert error is None
     # Ordinary text that opens like a GLOBAL opcode stays clean.
     assert heuristics.pickle_reduce_findings(b"c" + b"a.b " * 2000 + b"\nnext line\n") == ([], None)
+
+
+@pytest.mark.parametrize("padded", ["put", "get"])
+def test_pickle_reads_a_padded_memo_index(padded: str) -> None:
+    from yara_gate import heuristics
+
+    pad = b" " * 5000
+    put = b"p" + (pad if padded == "put" else b"") + b"1\n"
+    get = b"g" + (pad if padded == "get" else b"") + b"1\n"
+    findings, error = heuristics.pickle_reduce_findings(
+        b"cos\nsystem\n" + put + b"0" + get + b")R."
+    )
+    assert [finding.rule_id for finding in findings] == ["heuristic_pickle_reduce"]
+    assert error is None
 
 
 def test_pickle_walk_limit_is_incomplete(monkeypatch: pytest.MonkeyPatch) -> None:

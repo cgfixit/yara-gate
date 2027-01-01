@@ -72,15 +72,17 @@ Both came from a comparison of the reader changes between `b574407` and `6b1d61d
 | Protocol 4 `STACK_GLOBAL` of `os.path` and a 4.8 KB dotted name ending in `os.system`, then `REDUCE` | clean | block, `heuristic_pickle_reduce` |
 | A harmless 4.8 KB `GLOBAL` name, then a call of `os.system` | clean | block |
 | The same long names ending in a harmless attribute | clean | clean |
+| `os.system` kept in the memo under an index padded with 5,000 spaces | clean | block |
 
 `_zip_preflight` refused the overlong record. Python's `zipfile` cuts it at the directory's
 end and reads the member, so the count now follows `zipfile`. The member limit still applies
 before allocation.
 
 The pickle walk assumed no callable name exceeds 4 KiB. Qualified names broke that
-assumption. A long text argument is now decoded once, only when it names a global, and
-reduced to the parts `_dangerous` reads. The reduced and full forms agreed on 20,000 random
-names. A 20 MB name took about 0.3 s. The walk gave the same result on both trees for 8,650
+assumption. A long text argument is now read once, only when it names a global, and reduced
+to the parts `_dangerous` reads. The reduction works on the bytes in place and decodes only
+an escaped `STRING` or `UNICODE` line. The reduced and full forms agreed on 20,000 random
+names. A 20 MB name took about 0.1 s. A padded `PUT` or `GET` index is read whole. The walk gave the same result on both trees for 8,650
 files installed on this Mac, none of which it flagged. Tests are in
 `tests/test_parser_work_limits.py` and `tests/test_heuristics.py`.
 
