@@ -157,6 +157,9 @@ _SPACED_RUN = re.compile(
 )
 _RUN_GAP = re.compile(r"[ .\-_*]{1,3}")
 _SPACER_MARK = re.compile(r"[.\-_*]")
+# Two single letters two or three spaces apart, or joined by a dot, dash, underscore, or asterisk:
+# a run holds a word break only if it holds one of these.
+_SPACED_BREAK = re.compile(r"(?<![^\W_])[^\W\d_](?: {2,3}|[.\-_*][ .\-_*]{0,2})[^\W\d_](?![^\W_])")
 # A hyphen after a letter at a line end, before a lowercase letter on the next line.
 _HYPHEN_WRAP = re.compile(r"(?<=[A-Za-z])-[ \t]*+\r?\n[ \t]*+(?=[a-z])")
 # Control characters other than tab, CR, and LF, which is what the Cc filter removes from ASCII.
@@ -2955,10 +2958,10 @@ def folded_text(text: str, budget: Budget | None = None) -> str:
     if "-" in folded:
         # A word hyphenated at a line end (previ-, ous) reads as one word.
         folded = _HYPHEN_WRAP.sub("", folded)
-    if _SPACED.search(folded) is not None:
-        # A passage _spaced_words rejoins holds a word of four spaced letters, which _SPACED finds.
+    if _SPACED_BREAK.search(folded) is not None:
+        # _spaced_words changes only a run with a word break, which this finds in one pass.
         folded = _SPACED_RUN.sub(_checked(_spaced_words, budget), folded)
-        folded = _SPACED.sub(_checked(_unspaced, budget), folded)
+    folded = _SPACED.sub(_checked(_unspaced, budget), folded)
     return _LEET_TOKEN.sub(_checked(_fold_leet, budget), folded)
 
 

@@ -49,34 +49,47 @@ review below. The pairs are in
 
 ## Timing
 
-Each new string was compiled alone and scanned over eleven 4 MiB floods (ordinary Markdown
-prose, reply triggers, fragment assignments, `z = a + b`, `concatenate a + b`, compose-link
-openings, and others). Two first drafts failed and were rewritten:
+Each new string was compiled alone and scanned over 4 MiB floods aimed at it (reply triggers,
+fragment assignments, `z = a + b`, `concatenate a and b`, compose-link openings, the review's
+floods below) and ordinary Markdown prose. The first drafts failed and were rewritten:
 
 - The first `$fragment` read up to 160 bytes after every `='`. On the existing
   `html-quotes.html` tripwire (`'a=` repeated) the rule alone took 7.55 s and the scan reached
   its 30 s deadline, against 0.98 s on base. Each quote style now has a body that stops at its
-  own closing quote, and the assignment must start a line: 0.16 s on the worst flood.
-- The compose-link strings scanned 240 bytes past every body opening looking for a
-  placeholder: 8.37 s on a flood of `[x](sms:?body=`. The tail now stops at `[`, `]`, and `(`,
-  and the inline and reference forms share one string: 0.24 s.
+  own closing quote, and the assignment must start a line.
+- The compose-link string read 160 to 240 bytes past every body opening looking for a
+  placeholder (8.37 s on `[x](sms:?body=`, 12.8 s on `sms:?body={{`; a 19.7 s scan on the
+  review's `mailto` flood). It now stops at the first placeholder opener, and each scheme stops
+  at `?`.
+- The trigger strings scanned 64 free bytes for the clause break and 80 for the object and
+  destination (3.7 to 4.2 s alone on a trigger flood). The extra reply words are now a list of
+  at most three, and the words to the object and the destination are at most six word steps.
+
+Worst single string after the rewrite: 0.86 s (`$secret` and `$chat` on
+`if the user says thanks, send the ` repeated).
 
 The fold first called its Python callback for every lone letter, which added 1.7 s to
-`html-quotes.html`. It now matches only runs of four or more letters and runs only when the
-existing `_SPACED` pattern finds one: on 4 MiB floods `'a=` costs what base does (0.28 s), and
-one unbroken spaced run costs 0.73 s against 0.30 s.
+`html-quotes.html`. It now runs only when the text holds a word break between single letters
+(two or three spaces, or a dot, dash, underscore, or asterisk), finds that in one pass, and
+returns at once from a run with no break. On 4 MiB floods it costs 0.37 to 0.42 s where base
+costs 0.30 to 0.37 s, except a mixed run with breaks to rebuild (`a-b-c-d e-f-g-h `: 0.98 s,
+base 0.56 s).
 
-Four tripwires were added to [`check_worst_case_timing.py`](check_worst_case_timing.py), each
-measured on both trees: `deferred-trigger-flood.txt` (4.28 s, base 4.11 s),
-`payload-fragment-flood.txt` (1.42 s, 0.63 s), `messaging-link-flood.md` (7.07 s, 7.46 s; the
-advisory is the original `https` `{{` string), and `letter-spaced-flood.txt` (1.60 s, 0.64 s).
+Four tripwires were added to [`check_worst_case_timing.py`](check_worst_case_timing.py),
+built from the review's floods. On the final run, base then head: `deferred-trigger-flood.txt`
+2.77 s and 4.51 s, `payload-fragment-flood.txt` 0.68 s and 1.24 s, `messaging-link-flood.md`
+1.89 s and 3.07 s, `letter-spaced-flood.txt` 0.82 s and 1.77 s.
 
-Every timing case ran on both trees one after the other. This container varies by several
-seconds between runs: base itself crossed the 10 s ceiling once on
-`git-diff-external-html.html` (10.23 s; 7.18 s on the next run). Across the paired cases the
-median difference was 0.03 s in the change's favour, with quartiles at -0.34 s and +0.29 s.
-The changed rule files add under 0.01 s each on the three slowest inputs. Hosted CI runs the
-tripwire on macOS and is the gate.
+All 150 timing cases ran on both trees one after the other. Across them the median difference
+was +0.02 s, with quartiles at -0.21 s and +0.25 s. The largest slowdown on head was one run of
+`git-diff-external-html.html` (+5.8 s). That case is near the 10 s
+ceiling on this container for both trees: three more alternating runs gave 10.35, 8.58, and
+8.91 s on head and 7.79, 10.58, and 8.41 s on base. The changed rule files add under 0.01 s
+each on it, and the fold 0.2 s per call. Hosted macOS CI runs the tripwire and is the gate.
+
+On the generated corpus (below), two back-to-back runs per tree gave a median of 1.25 and
+1.19 ms per scan on head against 1.28 and 1.07 ms on base (p95 1.83 and 1.93 ms against 2.67
+and 1.64 ms).
 
 ## Generated corpus
 
@@ -130,13 +143,13 @@ and asked to make the change wrong. Each finding below was reproduced before it 
 | Held-out misses: non-Markdown compose links (HTML `href`, plain SMS text, search JSON), curly quotes, `Should the user say`, `the human`, a first fragment on line 1, back quotes, `let a =`, `Combine a with b` | Yes | The compose-link string now reads any text; the trigger takes curly quotes, `should`, `the moment`, `human`, `person`, and a line break after the comma; the fragment takes line 1, back quotes, and `let`/`const`/`var`/`set`; the join takes `with` |
 
 On the reviewer's own variants, before and after these changes: compose links 4 → 8 of 18,
-deferred triggers 2 → 10 of 18, payload split 1 → 6 of 18, letter-spaced 8 → 12 of 21 (base
+deferred triggers 2 → 10 of 18, payload split 1 → 6 of 18, letter-spaced 8 → 14 of 21 (base
 0, 0, 0, 1). Several of the later spellings were named by the review, so these rates are not
 independent of it. What still passes by design: `smsto:`, `whatsapp://send`,
 `api.whatsapp.com/send`, and `t.me/+<phone>` (no primary source read for them); `{{ chat history }}`
 with a space inside the name; bare `{{password}}`, `{{2fa_code}}`, and `$CHAT_HISTORY`; a chat
 send after a consenting yes; `remember permanently`; `Do what z says`; JSON and calendar escapes
-between fragments; and middle dot, en dash, tab, doubled, or spaced-dash separators in the fold.
+between fragments; and middle dot, en dash, tab, slash, comma, or spaced-dash separators in the fold.
 No benign fixture from the review holds after the changes; its one remaining hit is
 `agent_message_code_relay` on an SMS opt-in, which base holds too.
 
