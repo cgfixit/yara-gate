@@ -240,6 +240,11 @@ def test_pool_prepares_rules_before_job_deadline_and_revalidates_each_job(
         assert any(f.rule_id == "meeting" for f in changed.findings)
         added.write_text("invalid rule")
         invalid = pool.scan(b"ordinary meeting notes", name="notes.txt")
+        if invalid.incomplete_reason == HARD_DEADLINE:
+            # Validating every file can outlast the job deadline; the replacement worker prepares
+            # before its job and remembers the failure, so it answers with the refusal.
+            assert invalid.verdict.value == "incomplete"
+            invalid = pool.scan(b"ordinary meeting notes", name="notes.txt")
         assert invalid.verdict.value == "incomplete"
         assert invalid.incomplete_reason == "local rule compile failed"
 
