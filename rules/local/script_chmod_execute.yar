@@ -9,9 +9,11 @@ rule script_chmod_execute {
         reference = "https://attack.mitre.org/techniques/T1222/002/"
     strings:
         // The launch may follow on the next line or on the same line after && or ;. A path under
-        // a temp directory or the home directory counts as a launch; /usr/bin does not. sudo,
+        // a temp directory, /dev/shm, or the home directory (~/ or $HOME/) counts as a launch;
+        // /usr/bin does not. A symbolic mode may leave out who it applies to (+rx) or set it
+        // (u=rwx), as chmod(1) allows, and must still grant x. sudo,
         // nohup, setsid, or exec may stand before the launch.
-        $chain = /\bchmod[ \t]+(\+x|[ugoa]{1,3}\+[rw]{0,2}x|[0-7]{3,4})\b[^\n]{0,120}(\n|&&|;)[ \t]*((sudo|nohup|setsid|exec)[ \t]+){0,2}(\.\/|bash[ \t]|sh[ \t]|zsh[ \t]|\/(private\/)?(var\/)?tmp\/|~\/)/ nocase ascii wide
+        $chain = /\bchmod[ \t]+([ugoa]{0,3}[+=][rw]{0,2}x|[0-7]{3,4})\b[^\n]{0,120}(\n|&&|;)[ \t]*((sudo|nohup|setsid|exec)[ \t]+){0,2}(\.\/|bash[ \t]|sh[ \t]|zsh[ \t]|\/(private\/)?(var\/)?tmp\/|\/dev\/shm\/|~\/|"?\$(HOME|\{HOME\})\/)/ nocase ascii wide
     condition:
         $chain
 }

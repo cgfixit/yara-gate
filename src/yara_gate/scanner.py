@@ -22,6 +22,7 @@ from yara_gate.content import (
     PdfStream,
     _derived,
     bom_utf32_text,
+    chat_export_texts,
     comment_texts,
     config_unescaped_texts,
     content_units,
@@ -906,6 +907,9 @@ def _reader_pieces(
             "config-unescaped",
             config_unescaped_texts(unit.name, reading, budget),
             budget,
+        )
+        yield from _with_folded_pieces(
+            "chat-export-text", chat_export_texts(reading, budget), budget
         )
         html_outputs: list[str] = []
         cells = notebook_texts(unit.name, reading, budget, html_outputs=html_outputs)
