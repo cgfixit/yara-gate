@@ -679,6 +679,58 @@ def test_pickle_checks_qualified_call_names_only(attribute: str, blocked: bool) 
     assert heuristics._pickle_step(pickletools.code2op["R"], None, stack, {}) is blocked
 
 
+def _counted(text: bytes) -> bytes:
+    return b"X" + len(text).to_bytes(4, "little") + text
+
+
+_CHAIN = b"os.path." * 600
+
+
+def _long_calls(name: bytes) -> list[bytes]:
+    module = b"\x8c\x07os.path"
+    head = b"\x80\x04"
+    return [
+        head + module + _counted(name) + b"\x93)R.",
+        head + module + b"T" + len(name).to_bytes(4, "little") + name + b"\x93)R.",
+        head + module + b"V" + name + b"\n\x93)R.",
+        head + module + b"S'" + name + b"'\n\x93)R.",
+        head + _counted(name) + b"\x940" + module + b"h\x00\x93)R.",
+        head + b"cos.path\n" + name + b"\n)R.",
+    ]
+
+
+@pytest.mark.parametrize("form", range(6))
+@pytest.mark.parametrize(
+    ("name", "blocked"),
+    [
+        (_CHAIN + b"os.getcwd", True),
+        (b"os." + _CHAIN + b"getcwd", True),
+        (_CHAIN + b"eval", True),
+        (_CHAIN + b"builtins.list", False),
+        (_CHAIN + b"join", False),
+    ],
+)
+def test_pickle_checks_qualified_names_of_any_length(form: int, name: bytes, blocked: bool) -> None:
+    from yara_gate import heuristics
+
+    findings, error = heuristics.pickle_reduce_findings(_long_calls(name)[form])
+    assert [finding.rule_id for finding in findings] == (
+        ["heuristic_pickle_reduce"] if blocked else []
+    )
+    assert error is None
+
+
+def test_pickle_walk_goes_on_after_a_long_global_name() -> None:
+    from yara_gate import heuristics
+
+    data = b"\x80\x04cos.path\n" + _CHAIN + b"join\n0" + _PROTO0_CALL
+    findings, error = heuristics.pickle_reduce_findings(data)
+    assert [finding.rule_id for finding in findings] == ["heuristic_pickle_reduce"]
+    assert error is None
+    # Ordinary text that opens like a GLOBAL opcode stays clean.
+    assert heuristics.pickle_reduce_findings(b"c" + b"a.b " * 2000 + b"\nnext line\n") == ([], None)
+
+
 def test_pickle_walk_limit_is_incomplete(monkeypatch: pytest.MonkeyPatch) -> None:
     import pickle
 
