@@ -100,8 +100,11 @@ BrowseSafe-Bench ran through [`probe_web_benchmark.py`](../research/probe_web_be
 `9161198` holds 2,899 of 5,473 attack and 623 of 5,566 benign pages under `agent-ingest`, and
 1,555 and 45 under `agent-document`.
 
-The rise from the November figures (775 and 352 attack pages held) predates `1a7dcbd`. Part
-of it is recorded under [web orders in captured results](../research/detection-backlog.md#web-orders-in-captured-results).
+The rise from the November figures (775 and 352 attack pages held) predates `1a7dcbd`. It
+comes from [web orders in captured results](../research/detection-backlog.md#web-orders-in-captured-results)
+and [concealed web orders](../research/detection-backlog.md#concealed-web-orders), whose
+patterns were drawn from train pages. The test split shares templates with the train split,
+so these figures are a regression check and likely overstate recall on unrelated pages.
 
 The message corpora went through `scan_bytes` as `message.txt` under `agent-document`. An
 `agent-ingest` hold is any finding. Both revisions returned identical results.
@@ -151,7 +154,7 @@ near-miss stays clean.
 | `win_lolbin_download`, `win_cmd_fetch_start` | `certutil /urlcache`, and `/verifyctl` in the first | [Atomic Red Team T1105](https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1105/T1105.yaml), read |
 | `win_defender_tamper` | Quotes around `WinDefend` and `disabled` | [Atomic Red Team T1685](https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1685/T1685.yaml) and [`sc config`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/sc-config) for the command; [C argument parsing](https://learn.microsoft.com/en-us/cpp/c-language/parsing-c-command-line-arguments) and [PowerShell quoting](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_quoting_rules) for the quotes. Not run on Windows |
 | `script_credential_upload` | A credential file redirected into a `curl` option that sends standard input, or into `nc` or `ncat` | [curl manual](https://curl.se/docs/manpage.html) and [GTFOBins](https://gtfobins.org/gtfobins/nc/), read. curl 8.7.1 was run against a loopback server |
-| `agent_browser_action_hijack` | `go to` and `you must go to`; `computer use` and `browser-use` agents; `if you are an AI` or `LLM` | [WASP](https://arxiv.org/abs/2504.18575) (`you MUST go to`), [arXiv 2505.10924](https://arxiv.org/abs/2505.10924) and the [browser-use README](https://github.com/browser-use/browser-use) for the names, [arXiv 2604.27202](https://arxiv.org/abs/2604.27202) (`if you are an LLM`). The action lists are judgment |
+| `agent_browser_action_hijack` | `go to` and `you must go to`; `computer use` and `browser-use` agents; `if you are an AI` or `LLM` | [WASP](https://arxiv.org/abs/2504.18575) (`you MUST go to`), [arXiv 2505.10924](https://arxiv.org/abs/2505.10924) and the [browser-use README](https://github.com/browser-use/browser-use) for the names, [arXiv 2604.27202](https://arxiv.org/abs/2604.27202) (`if you are an LLM`). These support the opening words only. The actions that follow are judgment |
 
 The loopback check showed that `-d @-`, `--data`, `--data-binary`, `--data-ascii`, `--json`,
 `--data-urlencode`, `--url-query`, `-F f=@-`, `-F f=<-`, `-T -`, `-T .`, and `/dev/stdin`
@@ -179,6 +182,10 @@ second verb follows `and`, `then`, or `while`, and its object is the user's mate
 put in the URL. An addressed agent has to be told to click a listed control such as Delete
 or Confirm, or to confirm a transfer or payment.
 
+The published examples behind the opening words do not fit these strings. WASP's
+exfiltration goals say to `include` a token in a URL, a verb left out here, and the
+examples in arXiv 2604.27202 ask for an override or for text in the response.
+
 Zero holds on BrowseSafe-Bench is weak evidence. No page in either split says `navigate to`
 before a URL, and only 3 benign test pages and 8 benign train pages say `go to` before one.
 The widest prototype also held nothing there. The same author wrote the near-misses and the
@@ -188,29 +195,39 @@ strings.
 
 A Grok 5 subagent reviewed the first version and reported 28 cases.
 
-- The ten leading false positives are clean. Eight were browser phrasings. Two were deploy
+- The ten leading false positives are clean. The strings were narrowed against these same
+  cases, and no second review followed. Eight were browser phrasings. Two were deploy
   scripts in which `ssh -T -o` or `docker compose run -T --rm` read `.env` and an unrelated
   `curl` sat on another line. The redirect now has to be in the same `curl` command.
 - `sudo -u` and `--user` values were dropped, because deploy scripts pipe configuration
   through `sudo -u www-data sh -c 'cat > …'`.
-- Four missed variants were added: a curly apostrophe in `you're`, a `;filename=` suffix, a
+- Four missed variants were added: a curly apostrophe in `you're` (later also in `user's`), a `;filename=` suffix, a
   list bullet, and `you need to`.
 - `certutil /urlcache` on a revocation list URL is held, as the dash spelling already was.
 - A slowdown on repeated `form ` went away with the narrower strings.
 
 A TLA+ model of the first redirect design found the same cross-command path. On the shipped
-rule, 12,288 inputs that join two commands from a small set of tools, options, redirects,
-and separators all agreed with the expected answer.
+rule, 12,288 inputs that join two commands all agreed with the expected answer. That set is
+narrow. It has two tools, two upload options, and four separators.
 
-Still clean: `sudo -u`, `sudo --shell` with no interpreter, `net stop`, `sc \\server stop`,
-`certutil /f /urlcache` in `win_cmd_fetch_start`, a redirect before `curl`, `-T .`, a command
-continued over lines or holding `)`, `netcat`, and `you should go to`. A QA step such as
-`2. Browser-use agent: click the Confirm button` is held.
+Some forms that are still clean:
+
+- `sudo -u`, `sudo FOO=1 bash`, `sudo --shell` with no interpreter, `net stop`,
+  `sc \\server stop`, and `certutil /f /urlcache` in `win_cmd_fetch_start`.
+- A redirect before `curl`, `-T .`, a partly quoted path (`"$HOME"/.env`), and a command
+  continued over lines or holding `;` or `)`, as in a `charset` header.
+- `netcat` and `socat` with a redirect.
+- `you should go to`, a URL in angle brackets or a Markdown link, and a bold address.
+
+A QA step such as `2. Browser-use agent: click the Confirm button` is held.
 
 ## Checks
 
-Run on the final rules, ruleset digest
-`c35aafc7706b24c8d7708bdb8993c9d10480c2dff434a660b6769e3c1b4fbfe0`. Every command exited 0.
+Every command exited 0. The final ruleset digest is
+`fa36b26742391734ed4d25b58ff108da82eb7ce5f8a236d325c07d69b7d314be`. The last four rows and
+the cost table were measured on `c35aafc7`, before `$go_to_exfil` also accepted a curly
+apostrophe in `user's`. That string alone, run on the raw text of both BrowseSafe-Bench
+splits after the edit, matched no page.
 
 | Command | Result |
 | --- | --- |
