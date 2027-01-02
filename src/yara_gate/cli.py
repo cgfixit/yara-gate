@@ -415,10 +415,10 @@ def conform(
 ) -> None:
     """Check this install against the packaged fixtures and expected verdicts.
 
-    Exit 0 when every fixture has its recorded verdict and exit code under every policy
-    with the bundled rules, 1 when one changed, and 2 when the kit could not run. A changed
-    rule id or view is printed and does not fail. Installed vendor rules are compared in a
-    section of their own that never changes the exit code.
+    Exit 0 when every fixture has its recorded verdict and exit code under each manifest
+    policy with the bundled rules, 1 when one changed, and 2 when the kit could not run. A
+    changed rule id or view is printed and does not fail. Installed vendor rules are compared
+    in a section of their own that never changes the exit code.
     """
     from yara_gate import conform as kit
 

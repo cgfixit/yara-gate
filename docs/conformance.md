@@ -38,7 +38,7 @@ page content the gate cannot decode, for the
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | Every fixture has its recorded verdict and exit code under every policy |
+| 0 | Every fixture has its recorded verdict and exit code under each of the three manifest policies |
 | 1 | A verdict or an exit code changed |
 | 2 | The kit could not run or did not finish: a fixture's bytes changed, the manifest or the bundled rules are missing or damaged, a scan that should answer was incomplete, an agreement line gave no record, standard output could not be written, or an error the kit did not expect (`incomplete: <Type>`) |
 

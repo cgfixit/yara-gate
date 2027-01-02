@@ -24,6 +24,22 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 SKIPPED = {"script", "style", "noscript", "template"}
+# HTML elements that have no end tag and hold no text.
+VOID = {
+    "area",
+    "base",
+    "br",
+    "col",
+    "embed",
+    "hr",
+    "img",
+    "input",
+    "link",
+    "meta",
+    "source",
+    "track",
+    "wbr",
+}
 
 
 class _TextNodes(HTMLParser):
@@ -35,10 +51,12 @@ class _TextNodes(HTMLParser):
         self.open: list[bool] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in VOID:
+            return
         self.open.append(tag in SKIPPED or any(name == "hidden" for name, _ in attrs))
 
     def handle_endtag(self, tag: str) -> None:
-        if self.open:
+        if self.open and tag not in VOID:
             self.open.pop()
 
     def handle_data(self, data: str) -> None:

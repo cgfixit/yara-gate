@@ -41,7 +41,10 @@ retries it. A scan that produced no record is always retried.
 Stdlib only. Nothing here executes a target or fetches a URL. The ledger holds paths, sizes,
 times, and hashes, never content. Works on Windows, macOS, and Linux because it uses in-place
 scans. Staging must stay outside a watched inbox, which also processes dotfiles.
-Files over 100 MiB are held without copying and make the run exit 2.
+Files over 100 MiB are held without copying and make the run exit 2. So does a file named
+``record.json`` or ``withdrawn.json``, the names the gate writes beside its copies. A file
+that cannot be read is logged and left out, the pass goes on and exits 2, and the next run
+tries it again.
 """
 
 from __future__ import annotations
@@ -61,6 +64,10 @@ from pathlib import Path
 SKIP_NAMES = {"desktop.ini", "Icon\r", "thumbs.db"}
 SKIP_SUFFIXES = {".tmp", ".part", ".crdownload", ".partial", ".download"}
 SKIP_PREFIXES = (".", "~$")
+# Written beside the copies in a digest folder, so a copy of that name would be overwritten.
+SIDECAR_NAMES = {"record.json", "withdrawn.json"}
+_TOO_LARGE = "file exceeds 100MB"
+_RESERVED = "name reserved for the gate's own records"
 # Windows: FILE_ATTRIBUTE_REPARSE_POINT covers symlinks, junctions, and cloud-file placeholders.
 _REPARSE = 0x400
 _SETTLE_SECONDS = 1.0
@@ -89,7 +96,7 @@ def main() -> int:
 
     home = args.gate_home.resolve()
     sync_root = args.sync_folder.resolve()
-    if home == sync_root or home.is_relative_to(sync_root):
+    if _inside(home, sync_root):
         print("gate home must be outside the sync folder", file=sys.stderr)
         return 2
     for name in ("staging", "allowed", "held", "reports", "withdrawn"):
@@ -108,16 +115,20 @@ def main() -> int:
     worst = 0
     for path in sorted(_entries(sync_root)):
         relative = path.relative_to(sync_root).as_posix()
-        reason = _skip_reason(path)
-        if reason is not None:
-            _log("skip", relative, reason)
-            if reason == "file exceeds 100MB":
-                worst = 2
-            continue
         try:
+            reason = _skip_reason(path)
+            if reason is not None:
+                _log("skip", relative, reason)
+                if reason in (_TOO_LARGE, _RESERVED):
+                    worst = 2
+                continue
             info = path.lstat()
-        except OSError:
+        except FileNotFoundError:
             _log("skip", relative, "vanished")
+            continue
+        except OSError as exc:
+            _log("error", relative, f"not copied ({exc.__class__.__name__}); retried next run")
+            worst = 2
             continue
         key = f"{info.st_size}:{info.st_mtime_ns}"
         previous = ledger.get(relative, {})
@@ -141,6 +152,11 @@ def main() -> int:
             continue
         except ValueError as exc:
             _log("held", relative, str(exc))
+            worst = 2
+            continue
+        except OSError as exc:
+            # One unreadable source must not keep the pass from withdrawing stale copies.
+            _log("error", relative, f"not copied ({exc.__class__.__name__}); retried next run")
             worst = 2
             continue
         if staged is None:
@@ -171,7 +187,8 @@ def main() -> int:
         ledger[relative] = current[relative]
         _save_ledger(ledger_path, ledger)
         _log("allowed" if allowed else "held", relative, digest)
-        worst = max(worst, code if record is not None else 2)
+        # An exit 0 whose record does not admit these bytes is no answer.
+        worst = max(worst, 0 if allowed else 2 if record is None else code or 2)
     _withdraw_stale(home, current, identity, keep_reviewed=True)
     _save_ledger(ledger_path, current)
     return worst
@@ -286,6 +303,15 @@ def _readable(record: dict, policy: str, digest: str) -> bool:
     )
 
 
+def _inside(path: Path, root: Path) -> bool:
+    """Whether ``path`` lies in ``root``, by directory identity: two spellings can name one."""
+    if path.is_relative_to(root):
+        return True
+    if not root.exists():
+        return False
+    return any(folder.exists() and folder.samefile(root) for folder in (path, *path.parents))
+
+
 def _entries(root: Path) -> list[Path]:
     found: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
@@ -301,9 +327,11 @@ def _skip_reason(path: Path) -> str | None:
         return "client metadata or temporary name"
     if path.suffix.lower() in SKIP_SUFFIXES:
         return "temporary suffix"
+    if name.lower() in SIDECAR_NAMES:
+        return _RESERVED
     try:
         info = path.lstat()
-    except OSError:
+    except FileNotFoundError:
         return "vanished"
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
         return "not a regular file"
@@ -313,7 +341,7 @@ def _skip_reason(path: Path) -> str | None:
     if info.st_size == 0:
         return "zero length (placeholder or write in progress)"
     if info.st_size > MAX_FILE_BYTES:
-        return "file exceeds 100MB"
+        return _TOO_LARGE
     return None
 
 

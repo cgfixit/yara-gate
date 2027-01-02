@@ -75,6 +75,17 @@ def test_small_zip64_keeps_its_members(prefix: bytes) -> None:
     assert budget.members == 2
 
 
+@pytest.mark.parametrize("prefix", [b"", b"#!/usr/bin/python\n"])
+def test_a_directory_record_longer_than_the_directory_keeps_its_member(prefix: bytes) -> None:
+    data = bytearray(_zip(2))
+    # zipfile cuts the last record's comment at the directory's end and reads the member.
+    struct.pack_into("<H", data, data.rfind(b"PK\x01\x02") + 32, 5)
+    budget = Budget(math.inf)
+    parts = list(content.content_units(ContentUnit("notes.pyz", prefix + bytes(data)), budget))
+    assert [part.data for part in parts[:2]] == [b"notes", b"notes"]
+    assert budget.members == 2
+
+
 def test_concatenated_zip_preflight_uses_remaining_members() -> None:
     data = _zip(3) + _zip(2)
     budget = Budget(math.inf, members=content.MAX_MEMBERS - 4)

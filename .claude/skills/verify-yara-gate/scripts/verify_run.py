@@ -44,7 +44,7 @@ EVIDENCE_ROOT = REPO / ".verify"
 DEMO_TITLE = "<title>yara-gate · Local scan workbench</title>"
 PAGES_TITLE = "<title>yara-gate · Recorded demo</title>"
 # Commands that fall back to the operator's ~/YaraGate when --home is missing.
-HOME_COMMANDS = {"scan", "watch", "held", "rescan", "release"}
+HOME_COMMANDS = {"scan", "watch", "watch-inbox", "held", "rescan", "release", "hunt"}
 _URL = re.compile(r"http://127\.0\.0\.1:(\d+)/")
 _SERVING = re.compile(r"Serving HTTP on 127\.0\.0\.1 port (\d+)")
 
@@ -403,6 +403,9 @@ def cmd_cli(args: argparse.Namespace) -> None:
         _fail("give the yara-gate arguments after --")
     if argv[0] in HOME_COMMANDS and "--home" not in argv:
         _fail(f"`{argv[0]}` without --home would use ~/YaraGate; add --home {{home}}")
+    writer = "hunt" if argv[0] == "hunt" else " ".join(argv[:2])
+    if writer in {"hunt", "rules promote"} and "--rules" not in argv:
+        _fail(f"`{writer}` without --rules would write to the default rules tree")
     if argv[0] in {"setup", "install-agent"} or argv[:2] in (
         ["rules", "install"],
         ["rules", "update"],

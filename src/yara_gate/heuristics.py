@@ -1921,8 +1921,8 @@ def _pickle_reduce_offset(data: bytes, check: Callable[[], None] | None = None) 
 
 
 # Opcodes whose argument is a counted payload the walk never needs whole: byte strings are
-# not callables, a module or attribute name longer than _PICKLE_KEEP_TEXT is not a dangerous
-# global, and a big integer's value is irrelevant. Name -> (length width, signed length).
+# not callables, text longer than _PICKLE_KEEP_TEXT is read only if it names a global, and a
+# big integer's value is irrelevant. Name -> (length width, signed length).
 _PICKLE_COUNTED = {
     "BINBYTES": (4, False),
     "BINBYTES8": (8, False),
@@ -1934,16 +1934,71 @@ _PICKLE_COUNTED = {
 }
 _PICKLE_KEEP_TEXT = 4096
 _PICKLE_CODES = {op.code.encode("latin-1"): op for op in pickletools.opcodes}
+_PICKLE_OWNER = re.compile(
+    rb"\.(" + b"|".join(sorted(name.encode() for name in _PICKLE_MODULES)) + rb")(?=\.)"
+)
+_PICKLE_LONGEST = max(map(len, _PICKLE_MODULES | _PICKLE_NAMES | _PICKLE_SAFE_BUILTINS))
+
+
+def _short_name(data: bytes, start: int = 0, end: int | None = None) -> str:
+    """A short name that ``_dangerous`` judges as it judges the name in ``data[start:end]``.
+
+    Only a listed module among the earlier owners, the last owner, and the target decide.
+    Every listed name is ASCII, so the bytes are read in place in any of pickle's encodings.
+    """
+    end = len(data) if end is None else end
+
+    def part(low: int, high: int, listed: frozenset[str]) -> str:
+        text = data[low:high].decode("latin-1") if high - low <= _PICKLE_LONGEST else "_"
+        return text if text in listed else "_"
+
+    dot = data.rfind(b".", start, end)
+    target = part(max(dot + 1, start), end, _PICKLE_NAMES | _PICKLE_SAFE_BUILTINS)
+    if dot < 0:
+        return target
+    before = data.rfind(b".", start, dot)
+    owner = part(max(before + 1, start), dot, _PICKLE_MODULES)
+    kept = f"{owner}.{target}"
+    if before < 0:
+        return kept
+    first = data.find(b".", start, before + 1)
+    earlier = part(start, first, _PICKLE_MODULES)
+    if earlier == "_" and (listed := _PICKLE_OWNER.search(data, first, before + 1)):
+        earlier = listed[1].decode()
+    return kept if earlier == "_" else f"{earlier}.{kept}"
+
+
+class _LongText:
+    """A text argument past ``_PICKLE_KEEP_TEXT``, read once and only to name a global."""
+
+    def __init__(self, kind: str, data: bytes, start: int, end: int) -> None:
+        self._kind, self._data, self._span = kind, data, (start, end)
+        self._name: str | None = None
+
+    def name(self) -> str:
+        if self._name is None:
+            start, end = self._span
+            if self._kind == "STRING":
+                quoted = pickletools.read_stringnl(io.BytesIO(self._data[start:end]), decode=False)
+                self._name = _short_name(codecs.escape_decode(quoted)[0])
+            elif self._kind == "UNICODE" and self._data.find(b"\\", start, end) >= 0:
+                text = self._data[start : end - 1].decode("raw-unicode-escape")
+                self._name = _short_name(text.encode("ascii", "replace"))
+            else:
+                stop = end - 1 if self._kind == "UNICODE" else end
+                self._name = _short_name(self._data, start, stop)
+        return self._name
 
 
 def _pickle_ops(stream: io.BytesIO, data: bytes) -> Iterator[tuple[Any, object, int]]:
     """``pickletools.genops`` for one pickle, without building large payloads.
 
-    The opcode table and argument readers are ``pickletools``' own. A counted payload larger
-    than ``_PICKLE_KEEP_TEXT``, any byte payload, and a newline-terminated argument longer than
-    that are skipped and yield no argument. A GLOBAL or INST name that long ends the walk: no
-    module has such a name, so a loader stops there too. A truncated or unknown opcode raises
-    ValueError, as ``genops`` does.
+    The opcode table and argument readers are ``pickletools``' own. Any byte payload and a
+    counted or newline-terminated argument longer than ``_PICKLE_KEEP_TEXT`` are skipped and
+    yield no argument, with three exceptions. Text yields a ``_LongText``, because protocol 4
+    resolves a qualified name of any length. A GLOBAL or INST name that long is cut to its
+    short equivalent. A memo index is read whole.
+    A truncated or unknown opcode raises ValueError, as ``genops`` does.
     """
     size = len(data)
     while True:
@@ -1964,6 +2019,8 @@ def _pickle_ops(stream: io.BytesIO, data: bytes) -> Iterator[tuple[Any, object, 
                 raise ValueError("pickle length out of range")
             if length > _PICKLE_KEEP_TEXT or opcode.name in {"BINBYTES", "BINBYTES8", "BYTEARRAY8"}:
                 stream.seek(length, 1)
+                if opcode.name in _PICKLE_STR_OPS:
+                    arg = _LongText(opcode.name, data, stream.tell() - length, stream.tell())
             else:
                 stream.seek(-width, 1)
                 arg = opcode.arg.reader(stream)
@@ -1978,10 +2035,24 @@ def _pickle_ops(stream: io.BytesIO, data: bytes) -> Iterator[tuple[Any, object, 
                 end += 1
             if end >= 0:
                 arg = opcode.arg.reader(stream)
-            elif lines == 2 or data.find(b"\n", start) < 0:
-                raise ValueError("pickle name line too long or unterminated")
+            elif lines == 2:
+                middle = data.find(b"\n", start)
+                end = data.find(b"\n", middle + 1) if middle >= 0 else -1
+                if end < 0:
+                    raise ValueError("pickle name line unterminated")
+                arg = (_short_name(data, start, middle), _short_name(data, middle + 1, end))
+                stream.seek(end + 1)
             else:
-                stream.seek(data.find(b"\n", start) + 1)
+                end = data.find(b"\n", start)
+                if end < 0:
+                    raise ValueError("pickle argument unterminated")
+                if opcode.name in _PICKLE_PUT_OPS or opcode.name in _PICKLE_GET_OPS:
+                    # A loader reads a memo index padded with any amount of whitespace.
+                    arg = opcode.arg.reader(stream)
+                else:
+                    stream.seek(end + 1)
+                if opcode.name in _PICKLE_STR_OPS:
+                    arg = _LongText(opcode.name, data, start, end + 1)
         elif opcode.arg is not None:
             arg = opcode.arg.reader(stream)
         yield opcode, arg, position
@@ -1993,9 +2064,12 @@ def _pickle_step(opcode: Any, arg: object, stack: list[object], memo: dict[objec
     """Apply one opcode's stack effect; True when it calls a dangerous global."""
     name = opcode.name
     if name in _PICKLE_STR_OPS:
-        stack.append(arg if isinstance(arg, str) else None)
+        stack.append(arg if isinstance(arg, str | _LongText) else None)
     elif name in {"GLOBAL", "INST"}:
-        module, _, attr = str(arg).partition(" ")
+        if isinstance(arg, tuple):
+            module, attr = arg
+        else:
+            module, _, attr = str(arg).partition(" ")
         if name == "INST":
             _pickle_pop_mark(stack)
             if _dangerous(module, attr):
@@ -2005,6 +2079,10 @@ def _pickle_step(opcode: Any, arg: object, stack: list[object], memo: dict[objec
             stack.append((module, attr))
     elif name == "STACK_GLOBAL":
         top_name, top_module = stack.pop(), stack.pop()
+        if isinstance(top_name, _LongText):
+            top_name = top_name.name()
+        if isinstance(top_module, _LongText):
+            top_module = top_module.name()
         pair = (
             (top_module, top_name)
             if isinstance(top_module, str) and isinstance(top_name, str)

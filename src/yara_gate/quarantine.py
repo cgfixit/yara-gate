@@ -115,6 +115,20 @@ def inbox_relative(path: Path, inbox: Path) -> Path | None:
     return None
 
 
+def _inside(path: Path, root: Path) -> bool:
+    """Whether a resolved path lies in ``root``, also under another spelling of ``root``."""
+    if path.is_relative_to(root):
+        return True
+    identity = root.stat()
+    for ancestor in path.parents:
+        try:
+            if os.path.samestat(ancestor.stat(), identity):
+                return True
+        except OSError:
+            continue  # A missing folder is reported when the file is opened.
+    return False
+
+
 def default_home() -> GatePaths:
     return GatePaths(Path.home() / "YaraGate")
 
@@ -443,7 +457,7 @@ def release_file(
                 raise ValueError("clean slot already exists")
         else:
             target = path
-            if target.resolve().is_relative_to(home.root.resolve()):
+            if _inside(target.resolve(), home.root.resolve()):
                 raise ValueError("release gate-owned copies by digest, without --path")
 
         report_path = home.reports / f"{digest}.json"

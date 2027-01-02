@@ -855,9 +855,8 @@ def _zip_preflight(data: bytes, budget: Budget | None = None) -> None:
         if position + 46 > directory_end or data[position : position + 4] != b"PK\x01\x02":
             raise zipfile.BadZipFile("bad zip directory record")
         lengths = struct.unpack_from("<HHH", data, position + 28)
+        # zipfile cuts a record that runs past the directory's end and still reads it.
         position += 46 + sum(lengths)
-        if position > directory_end:
-            raise zipfile.BadZipFile("truncated zip directory record")
         count += 1
         if count > remaining:
             raise ContentLimit("archive members exceed 1000")

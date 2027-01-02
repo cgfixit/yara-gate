@@ -8,8 +8,8 @@ Twilio POSTs each inbound message to this server. The bridge:
 2. holds every MMS for a person: the gate never fetches media URLs, and pixels cannot be
    checked for text, so an image's instructions would otherwise pass unread;
 3. scans the message body with ``scan_bytes(..., policy="agent-ingest")`` and also scans the
-   sender's recent messages joined together, so an instruction split across two texts is
-   seen whole;
+   sender's recent messages joined by single spaces, so an instruction split across two
+   texts is seen whole;
 4. appends a message to ``allowed.jsonl`` only when both scans are complete ``clean`` records
    for these exact bytes, and everything else to ``held.jsonl`` with the rule IDs for review;
 5. records each ``MessageSid`` and its pending JSONL write together in ``processed.sqlite3``.
@@ -277,7 +277,9 @@ class Gate:
             recent = self.recent[sender]
             while recent and now - recent[0][0] > WINDOW_SECONDS:
                 recent.popleft()
-            window = "\n".join([text for _, text in recent][-(WINDOW_MESSAGES - 1) :] + [body])
+            # Most phrase rules read across a space only, and a blank line ends every phrase.
+            texts = [text.strip() for _, text in recent][-(WINDOW_MESSAGES - 1) :] + [body.strip()]
+            window = " ".join(text for text in texts if text)
             recent.append((now, body))
             while len(recent) > WINDOW_MESSAGES:
                 recent.popleft()

@@ -388,3 +388,32 @@ def test_release_held_copy_after_reviewing_an_outside_copy(
         assert result.exit_code == 2, result.output
         assert blocked.exists()
         assert not clean.exists()
+
+
+def test_release_refuses_a_gate_owned_path_under_another_spelling(
+    tmp_path: Path, rules_copy: Path
+) -> None:
+    from yara_gate import quarantine
+    from yara_gate.models import ScanPolicy
+
+    home = quarantine.GatePaths(tmp_path / "gate")
+    home.ensure()
+    src = home.inbox / "setup.md"
+    src.write_bytes(GUIDE)
+    held = quarantine.process_inbox_file(
+        home, src, rules_dir=rules_copy, policy=ScanPolicy.agent_document
+    )
+    alias = tmp_path / "GATE"
+    if not alias.exists():
+        alias.symlink_to(home.root, target_is_directory=True)
+    with pytest.raises(ValueError, match="without --path"):
+        quarantine.release_file(
+            home,
+            held.sha256,
+            alias / "blocked" / held.sha256 / src.name,
+            reason="Reviewed",
+            rules_dir=rules_copy,
+            timeout_s=30,
+        )
+    assert (home.blocked / held.sha256 / src.name).read_bytes() == GUIDE
+    assert not release_log(home.root).path.exists()

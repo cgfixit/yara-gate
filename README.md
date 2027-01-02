@@ -78,7 +78,7 @@ Concurrent library scans keep the match guard and metadata for their own ruleset
 
 ## Integrating with AI agents
 
-The gate runs in front of a product's own defenses (untrusted-content fences, retrieval checks, write approvals), not instead of them. The [consumer guide](docs/integrations.md#cyclaw-and-cg-agent-harness) covers [CyClaw](https://github.com/cgfixit/CyClaw) and [CG-agent-harness](https://github.com/cgfixit/CG-agent-harness). The [SMS bridge](docs/examples/sms_gate_bridge.py), [sync-folder example](docs/examples/sync_folder_gate.py), [assembled-context example](docs/examples/assembled_context_scan.py), and [pre-read hook](docs/examples/yara_gate_pre_read_hook.sh) are runnable starting points.
+The gate runs in front of a product's own defenses (untrusted-content fences, retrieval checks, write approvals), not instead of them. The [consumer guide](docs/integrations.md#cyclaw-and-cg-agent-harness) covers [CyClaw](https://github.com/cgfixit/CyClaw) and [CG-agent-harness](https://github.com/cgfixit/CG-agent-harness). Harness ships two opt-in, observe-only hooks for chat web inputs: one captures them for `replay`, and one scans them live. CyClaw does not call the gate yet. The [SMS bridge](docs/examples/sms_gate_bridge.py), [sync-folder example](docs/examples/sync_folder_gate.py), [assembled-context example](docs/examples/assembled_context_scan.py), and [pre-read hook](docs/examples/yara_gate_pre_read_hook.sh) are runnable starting points.
 
 **Measure before enforcing.** Observation records what the gate would decide and withholds nothing. The [paired Harness study](docs/verification/2026-12-26-harness-enforcement.md) kept both policies there: it does not support enforcing them for that workload. Across three runs of 100 benign tasks, `qwen3.8:27b-mlx-cg` completed 96 each time with the gate off, 88 with `agent-ingest`, and 94–95 with `agent-document`, and no hold coincided with the removal of a wrong citation or an unauthorized request. These are controlled answering tasks with fixed retrieval; measure your own workload.
 
@@ -115,7 +115,7 @@ If `rescan` stops on a stray entry such as `clean/.DS_Store`, stderr identifies 
 
 ## Drop folder
 
-Inbox membership follows the directory the filesystem identifies. On a case-insensitive volume, `INBOX` and `inbox` can name the same drop folder. The gate still rejects links inside it.
+Inbox membership follows the directory the filesystem identifies. On a case-insensitive volume, `INBOX` and `inbox` can name the same drop folder. The gate still rejects links inside it. `release --path` uses the same test to refuse a copy the gate owns.
 
 `yara-gate watch` (macOS and Linux) and `yara-gate scan` on an inbox path take files through `~/YaraGate/`, or the directory given by `--home`. Folders are created with mode `0700`. Windows ignores those mode bits, so keep the gate home inside your user profile there.
 
@@ -139,8 +139,8 @@ flowchart LR
 ```
 
 - **One slot per digest.** File-type checks depend on the name, so the same bytes resubmitted under another name are rescanned: a PE that is clean as `tool.exe` blocks as `invoice.pdf`. The inbox entry is removed only if its identity, size, and timestamps still match the copied file. An observed change keeps the source for retry and prevents admission of the earlier snapshot. The watcher waits 1.5 seconds after a fresh write. Publish closed files by rename because a longer pause can look like completion.
-- **Only plain regular files enter.** Symlinks, hardlinks, junctions, cloud placeholders, and dropped directories are rejected unread into `quarantine/_rejected/`, as are files over 100 MiB. An oversized file is never hashed: its report has a `rejected-<token>` name, or a digest of 64 zeroes for an in-place or stdin scan. Dotfiles are scanned. Finish writing elsewhere, then atomically rename into the inbox.
-- **Interrupted intake recovers.** The next watcher start or inbox scan retries a recorded quarantine copy with its original name, policy, rules root, and timeout.
+- **Only plain regular files enter.** Symlinks, hardlinks, junctions, cloud placeholders, and directories the watcher finds are rejected unread into `quarantine/_rejected/`, as are files over 100 MiB. An explicit `scan` of a directory recurses into it. An oversized file is never hashed: its report has a `rejected-<token>` name, or a digest of 64 zeroes for an in-place or stdin scan. Dotfiles are scanned. Finish writing elsewhere, then atomically rename into the inbox.
+- **Interrupted intake recovers.** The next watcher start or inbox scan retries a recorded quarantine copy with its original name, policy, rules root, and timeout. An explicit scan of the same unchanged original still in the inbox uses that scan's settings.
 - **Paths outside the inbox are scanned in place**, never moved. A symlinked file is incomplete unless `--follow-symlinks` is given; a symlinked directory is never followed.
 - **Never make a sync client's folder the inbox:** intake removes the inbox copy, and the client would propagate that deletion. Stage a private copy instead ([synced folders](docs/integrations.md#synced-folders-dropbox-onedrive-icloud-drive)).
 
@@ -205,7 +205,7 @@ If a release audit write fails before its head is published, the gate rolls back
 - `setup`, `rules install --allow-network`, and `rules update --allow-network` are the only commands that use the network. Setup checks the recorded inventory before downloading. Each checks SHA-256 pins and swaps the vendor tree only after the new rules compile; a failed or oversized download (over 20,000 rule files or 300 MiB expanded) keeps the previous tree.
 - Packaged rules load first, then your own in `<root>/local/`, then the vendor packs. A local rule that does not compile, or a recorded vendor file that is missing, makes the scan exit 2.
 - [Classic YARA 4.x rules](rules/README.md#rules-written-for-classic-yara) mostly load unchanged, and a rule without `verdict_on_match` blocks on a match. `include` is disabled, so the fingerprint covers every compiled source.
-- `yara-gate hunt --confirmed <sha256> --reason "…" --scope path/to/search` writes a candidate rule from a file already in `blocked/`. It must hit that file and none of the benign files, and blocks nothing until `yara-gate rules promote <id>`.
+- `yara-gate hunt --confirmed <sha256> --reason "…" --scope path/to/search` writes a candidate rule from a file already in `blocked/` and lists the files under `--scope` it matches, dotfiles such as `.envrc` included. It must hit that file and none of the benign files, and blocks nothing until `yara-gate rules promote <id>`.
 
 ### How vendor matches are graded
 

@@ -77,6 +77,7 @@ Preconditions:
 - **Mail coverage** gives a strict-only hold with zero findings in both demos. The live
   workbench needs a fresh scan after each policy change.
 - After changing `src/` or `rules/local/`, the running demo serves the old code. `doctor`
-  fails its `HEAD` check; `down` and `up --demo` again before taking evidence.
-- The demo writes nothing to disk and keeps pasted text out of its log; `demo.log` should hold
+  fails its `HEAD` check only after a commit; `down` and `up --demo` again before taking
+  evidence.
+- The demo writes no report (compiled rules may be cached) and keeps pasted text out of its log; `demo.log` should hold
   only the URL line.

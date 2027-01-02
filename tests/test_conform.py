@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+import runpy
 from pathlib import Path
 from typing import Any
 
@@ -358,3 +359,18 @@ def test_a_damaged_manifest_entry_is_exit_2_not_1(
     monkeypatch.setattr(conform, "MANIFEST", path)
     code, records, err = run()
     assert code == 2 and records == [] and "incomplete: KeyError" in err
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "<div hidden>secret<br></div><p>shown</p>",
+        "<div hidden>secret<br/></div><p>shown</p>",
+        "<img hidden src='x.png'><p>shown</p>",
+    ],
+)
+def test_example_extractor_reads_past_void_elements(tmp_path: Path, page: str) -> None:
+    extract = runpy.run_path(str(ROOT / "docs/examples/conform_agreement.py"))["extract"]
+    source = tmp_path / "page.html"
+    source.write_text(page, encoding="utf-8")
+    assert extract(source) == ("text-nodes", "shown")
