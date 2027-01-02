@@ -70,7 +70,7 @@ rule win_cmd_fetch_start {
         technique = "T1105"
     strings:
         // Downloader, a saved runnable suffix, then a launch verb and a runnable suffix within one line break.
-        $chain = /\b(iwr|irm|Invoke-WebRequest|Invoke-RestMethod|curl(\.exe)?|wget(\.exe)?|certutil(\.exe)?[ \t]+-urlcache|bitsadmin(\.exe)?[ \t]+\/transfer)\b[^\r\n]{0,256}\.(exe|dll|bat|cmd|ps1|vbs|vbe|js|jse|hta|msi|scr|com)\b[^\r\n]{0,200}(\r?\n|;|&&?|\|)[ \t]*(start|call|cmd(\.exe)?[ \t]+\/[ck]|rundll32|regsvr32|wscript|cscript|mshta|msiexec|powershell|pwsh|\.\\|\.\/)[^\r\n]{0,160}\.(exe|dll|bat|cmd|ps1|vbs|vbe|js|jse|hta|msi|scr|com)\b/ nocase ascii wide
+        $chain = /\b(iwr|irm|Invoke-WebRequest|Invoke-RestMethod|curl(\.exe)?|wget(\.exe)?|certutil(\.exe)?[ \t]+[\/-]urlcache|bitsadmin(\.exe)?[ \t]+\/transfer)\b[^\r\n]{0,256}\.(exe|dll|bat|cmd|ps1|vbs|vbe|js|jse|hta|msi|scr|com)\b[^\r\n]{0,200}(\r?\n|;|&&?|\|)[ \t]*(start|call|cmd(\.exe)?[ \t]+\/[ck]|rundll32|regsvr32|wscript|cscript|mshta|msiexec|powershell|pwsh|\.\\|\.\/)[^\r\n]{0,160}\.(exe|dll|bat|cmd|ps1|vbs|vbe|js|jse|hta|msi|scr|com)\b/ nocase ascii wide
         // These references delimit the scopes. Include mentions that do not start a chain
         // so an introduction to one of those mentions cannot exempt a later download.
         $downloader = /\b(iwr|irm|Invoke-WebRequest|curl|wget|certutil|bitsadmin)\b/ nocase ascii

