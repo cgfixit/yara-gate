@@ -10,8 +10,9 @@ rule script_clear_quarantine {
     strings:
         // A mid-sentence mention is not a command. The cue is a line or shell separator.
         // -d, -rd, -dr, -r -d and -d -r delete the attribute. -c, -cr and -rc clear all of them.
-        // The tool may be named by its path, /usr/bin/xattr.
-        $cmd = /(^|[\n;&|])[ \t]*(sudo[ \t]+)?(\/usr\/bin\/)?xattr[ \t]+(-[rsv]+[ \t]+)?-[rsv]*(d[rsv]*[ \t]+(-[rsv]+[ \t]+)?com\.apple\.quarantine\b|c[rsv]*[ \t])/ nocase ascii wide
+        // The tool may be named by its path, /usr/bin/xattr, the attribute may be quoted, and a
+        // copied terminal line may keep its "$ " prompt.
+        $cmd = /(^|[\n;&|])[ \t]*(\$[ \t]+)?(sudo[ \t]+)?(\/usr\/bin\/)?xattr[ \t]+(-[rsv]+[ \t]+)?-[rsv]*(d[rsv]*[ \t]+(-[rsv]+[ \t]+)?["']?com\.apple\.quarantine\b|c[rsv]*[ \t])/ nocase ascii wide
     condition:
         $cmd
 }

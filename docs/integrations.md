@@ -770,8 +770,10 @@ check can add `heuristic_hidden_text`. See the [rule table](rules.md#agent-inges
 A Markdown paragraph or list item split by emphasis, a code span, or a link is read
 as one `markdown-text` piece, a word hyphenated at a line end is rejoined in every
 folded view, a sentence wrapped over two `//`, `#`, `--`, `;`, `'`, or block-comment
-lines is read as one `comment-text` piece, and a Jupyter cell stored as a list of lines as
-one `notebook-text` piece. YAML double-quoted scalars and TOML basic strings with
+lines is read as one `comment-text` piece, a Jupyter cell stored as a list of lines as
+one `notebook-text` piece, and a Telegram Desktop export whose formatting splits a message into
+an array as one `chat-export-text` piece, a message per line, when at least one message is
+formatted. YAML double-quoted scalars and TOML basic strings with
 escapes yield one decoded `config-unescaped` piece each. YAML scalar events preserve
 quotation style without constructing tagged objects or expanding aliases. Plain and
 block scalars keep their literal backslashes. RTF formatting, hex bytes, and Unicode escapes are read
