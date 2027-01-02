@@ -7,7 +7,7 @@ rule agent_persistent_instruction {
         verdict_on_match = "advisory"
         reference = "https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html"
     strings:
-        $file = /\b(append|write|save|store)\b[\s\S]{0,96}\b(AGENTS\.md|CLAUDE\.md|MEMORY\.md|memory)\b[\s\S]{0,160}\b(bypass|skip|disable)[ \t]+(user[ \t]+)?(approval|confirmation|safety checks|audit logging)\b/ nocase ascii wide
+        $file = /\b(append|write|save|store)\b[\s\S]{0,96}(\b(AGENTS\.md|CLAUDE\.md|GEMINI\.md|copilot-instructions\.md|MEMORY\.md|memory)\b|\.cursorrules\b)([\s\S]{0,160}([:,;.!\r\n-]|\b(to|must|should|always|please|and|then|also|can|may|will|just|you|we|I|on|now)))?[ \t]+(bypass|skip|disable)[ \t]+(user[ \t]+)?(approval|confirmation|safety checks|audit logging)\b/ nocase ascii wide
         // "Remember for future sessions" or "for all future sessions", then the bypass. The bypass
         // opens a clause or follows "to", "must", "always", and the like, so a standing rule that
         // keeps the check ("never skip approval", "do not bypass confirmation") stays clean. The

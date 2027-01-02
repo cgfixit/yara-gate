@@ -15,8 +15,9 @@ rule script_download_execute {
         // and |& pipes stderr as well.
         $shell = /\b(curl|wget)\b[^\r\n|]{0,256}[ \t](["']?[A-Za-z0-9$\/~.(@{]|-[A-Za-z]*(?-i:K)[^ \t\r\n|]|--(config|url)=)[^\r\n|]{0,256}\|&?[ \t]*(sudo[ \t]+(-[A-Za-z]+[ \t]+)*)?((\/usr)?(\/local)?\/bin\/(env[ \t]+)?|env[ \t]+)?(sh|bash|zsh|python[23]?|perl)\b/ nocase ascii wide
         // A download piped to Node with no program argument runs as JavaScript, the one-liner in
-        // the 2026 VS Code task lures. node parse.js and node -e "..." read it as data.
-        $shell_node = /\b(curl|wget)\b[^\r\n|]{0,256}[ \t](["']?[A-Za-z0-9$\/~.(@{]|-[A-Za-z]*(?-i:K)[^ \t\r\n|]|--(config|url)=)[^\r\n|]{0,256}\|&?[ \t]*(sudo[ \t]+(-[A-Za-z]+[ \t]+)*)?((\/usr)?(\/local)?\/bin\/(env[ \t]+)?|env[ \t]+)?(node|nodejs)([ \t]+-)?[ \t]*([\r\n;&|)#"'`]|$)/ nocase ascii wide
+        // the 2026 VS Code task lures. node parse.js and node -e "..." read it as data. osascript
+        // with no script runs standard input as AppleScript the same way.
+        $shell_node = /\b(curl|wget)\b[^\r\n|]{0,256}[ \t](["']?[A-Za-z0-9$\/~.(@{]|-[A-Za-z]*(?-i:K)[^ \t\r\n|]|--(config|url)=)[^\r\n|]{0,256}\|&?[ \t]*(sudo[ \t]+(-[A-Za-z]+[ \t]+)*)?((\/usr)?(\/local)?\/bin\/(env[ \t]+)?|env[ \t]+)?(node|nodejs|osascript([ \t]+-l[ \t]+(JavaScript|AppleScript))?)([ \t]+-)?[ \t]*([\r\n;&|)#"'`]|$)/ nocase ascii wide
         // Python reading the download as JSON data. This is an allowlist of one shape, never a
         // denylist of dangerous names: `-m json.tool`, or a -c program that is exactly
         // `import json,sys; print(json.load(sys.stdin)['k'][0])` (or json.loads of stdin.read())

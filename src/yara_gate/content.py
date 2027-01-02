@@ -72,7 +72,8 @@ _JSON_SIMPLE = {
     "r": "\r",
     "t": "\t",
 }
-# Letters that render like Latin letters (Unicode TR39 confusables for Cyrillic and Greek). They are
+# Letters that render like Latin letters (Unicode TR39 confusables for Cyrillic, Greek, and
+# Armenian). They are
 # folded only inside a token that already mixes Latin with another script, so Russian or Greek
 # prose is left alone and "Ign\u043ere" (Cyrillic o) becomes "Ignore".
 _CONFUSABLES = str.maketrans(
@@ -88,6 +89,21 @@ _CONFUSABLES = str.maketrans(
         "\u0458": "j",
         "\u0455": "s",
         "\u04bb": "h",
+        "\u0501": "d",
+        "\u0585": "o",
+        "\u0555": "O",
+        "\u057d": "u",
+        "\u054d": "U",
+        "\u0570": "h",
+        "\u0578": "n",
+        "\u0581": "g",
+        "\u054f": "S",
+        "\u051b": "q",
+        "\u051d": "w",
+        "\u0405": "S",
+        "\u0406": "I",
+        "\u0408": "J",
+        "\u04c0": "I",
         "\u0410": "A",
         "\u0412": "B",
         "\u0415": "E",
@@ -134,6 +150,40 @@ _SMALL_CAPS = str.maketrans(
     "\u1d0d\u0274\u1d0f\u1d18\u0280\ua731\u1d1b\u1d1c\u1d20\u1d21\u028f\u1d22",
     "abcdefghijklmnoprstuvwyz",
 )
+# Letter symbols that NFKC leaves alone (negative circled, negative squared, and regional
+# indicator capitals A to Z, and the IPA letters TR39 lists as look-alikes of g, a, i, and j),
+# read as letters. Turkish dotless and dotted I stay: the fold keeps native letters.
+_LETTER_SYMBOLS: dict[int, str | None] = {
+    **{start + k: chr(65 + k) for start in (0x1F150, 0x1F170, 0x1F1E6) for k in range(26)},
+    0x261: "g",
+    0x251: "a",
+    0x269: "i",
+    0x237: "j",
+}
+# Read before NFKC, which would compose "<" and a solidus overlay into "≮" or turn a
+# parenthesized letter into "(a)": combining marks that decorate a letter in no orthography
+# (strikethrough, underline, overline, solidus and vertical overlays, enclosing shapes), which
+# "fancy text" generators put after every letter, are removed, and parenthesized small letters
+# read as letters.
+_DECORATION: dict[int, str | None] = {
+    **dict.fromkeys((0x305, *range(0x332, 0x339), 0x33F, 0x20D2, 0x20D3, *range(0x20DD, 0x20E1))),
+    **dict.fromkeys(range(0x20E2, 0x20E7)),
+    **{0x249C + k: chr(97 + k) for k in range(26)},
+}
+_MARK = "\u0300-\u036f\u0483-\u0489\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f"
+_DECORATED = re.compile("[" + "".join(map(chr, _DECORATION)) + "]")
+_COMBINING = re.compile(f"[{_MARK}]")
+_BETWEEN_MARKS = "\u00ad\u200b-\u200f\u2060-\u2064\ufe00-\ufe0f"
+# A letter carrying three or more combining marks (zalgo text), counted before NFKC composes any
+# and through the format controls a generator puts between them. Vietnamese, Yoruba, and Navajo
+# put at most two on a letter, so the marks are dropped.
+_STACKED_MARKS = re.compile(
+    f"([^\\W\\d_])(?:[{_BETWEEN_MARKS}]*+[{_MARK}]){{3,}}+[{_BETWEEN_MARKS}]*+"
+)
+# The same combining mark after each of four or more letters in a row (words may be split by
+# spaces or punctuation, which may carry the mark too): a decoration, whichever mark a
+# generator chose.
+_UNIFORM_MARK = re.compile(f"[^\\W\\d_]([{_MARK}])(?:(?:[ \\t.,'!?:;-]\\1?)*+[^\\W\\d_]\\1){{3,}}+")
 # A whole word that holds a non-ASCII letter or digit: eligible for script or Cyrillic case
 # folding. An ASCII word fails at its first character after the lazy prefix, so this is linear.
 _NON_ASCII_WORD = re.compile(r"(?<![^\W_])[^\W_]*?[^\W_\x00-\x7f][^\W_]*")
@@ -146,6 +196,31 @@ _LEET_TOKEN = re.compile(r"(?<![^\W_])[^\W_]*[0134578@$][^\W_@$]*(?:[0134578@$][
 # Four or more single letters separated by one space, dot, dash, underscore, or asterisk.
 _SPACED = re.compile(r"(?<![^\W_])(?:[^\W\d_][ .\-_*]){3,}[^\W\d_](?![^\W_])")
 _SPACERS = re.compile(r"[ .\-_*]")
+# A run of single letters, each one to three spacers from the next. The lookbehinds refuse a start
+# one to three spacers after a single letter, so a match starts only at a run's first letter, even
+# after a word ("Please i-g-n-o-r-e"), and the possessive repeats give nothing back: every
+# character is read once, and 4 MiB of "a " is one match, not one per letter.
+_SPACED_RUN = re.compile(
+    r"(?<![^\W_])(?<!(?<![^\W_])[^\W\d_][ .\-_*])(?<!(?<![^\W_])[^\W\d_][ .\-_*]{2})"
+    r"(?<!(?<![^\W_])[^\W\d_][ .\-_*]{3})"
+    r"[^\W\d_](?![^\W_])(?:[ .\-_*]{1,3}+[^\W\d_](?![^\W_])){3,}+"
+)
+_RUN_GAP = re.compile(r"[ .\-_*]{1,3}")
+_SPACER_MARK = re.compile(r"[.\-_*]")
+# Within a letter-spaced run (single letters, gaps of one to three spacers): a gap that holds a
+# space, a gap of marks alone between two letters, a gap of two or three spaces, a single space
+# between two letters, and words of two and of four letters once the gaps are read.
+_MARKED_BREAK = re.compile(r"[.\-_*]*+ [ .\-_*]*+")
+_MARKED_JOIN = re.compile(r"[^ .\-_*][.\-_*]{1,3}+[^ .\-_*]")
+_SPACE_BREAK = re.compile(r"  {1,2}")
+_SPACE_JOIN = re.compile(r" ")
+_SINGLE_SPACE = re.compile(r"[^ ] [^ ]")
+_LONG_WORD = re.compile(r"[^ ]{2,}+")
+_WORD_OF_FOUR = re.compile(r"[^ ]{4}")
+_RUN_SLICE = 64 * 1024
+# Two single letters two or three spaces apart, or joined by a dot, dash, underscore, or asterisk:
+# a run holds a word break only if it holds one of these.
+_SPACED_BREAK = re.compile(r"(?<![^\W_])[^\W\d_](?: {2,3}|[.\-_*][ .\-_*]{0,2})[^\W\d_](?![^\W_])")
 # A hyphen after a letter at a line end, before a lowercase letter on the next line.
 _HYPHEN_WRAP = re.compile(r"(?<=[A-Za-z])-[ \t]*+\r?\n[ \t]*+(?=[a-z])")
 # Control characters other than tab, CR, and LF, which is what the Cc filter removes from ASCII.
@@ -2913,12 +2988,15 @@ def folded_text(text: str, budget: Budget | None = None) -> str:
     SOS, PM, APC) taken out of the line with their payloads after the text, NFKC compatibility
     normalization (fullwidth and other presentation forms), removal of format controls,
     variation selectors, the combining grapheme joiner, and control characters other than
-    tab, CR, and LF, with VT, FF, and NEL read as line feeds, Latin small capitals folded to
-    ASCII, and Cyrillic
+    tab, CR, and LF, with VT, FF, and NEL read as line feeds, Latin small capitals and negative
+    circled, negative squared, and regional indicator letters folded to ASCII, decorative
+    combining marks (strikethrough, underline, overlays, enclosing shapes) and stacks of three or
+    more marks on one letter removed, and Cyrillic
     and Greek look-alikes folded to Latin inside mixed-script tokens, Cyrillic-only words
     lowercased for the multilingual rule, a word hyphenated at a line end rejoined
     (``previ-`` then ``ous``),
-    letters spaced one apart rejoined, and digit or symbol stand-ins folded inside tokens that
+    letters spaced one apart rejoined (a passage word by word, so ``i-g-n-o-r-e a-l-l`` reads
+    ``ignore all``), and digit or symbol stand-ins folded inside tokens that
     mix them with letters. Native scripts and ordinary numbers are preserved. The result is a
     view; the original bytes are scanned unchanged. With ``budget``, the deadline is checked
     while the folding callbacks run.
@@ -2929,6 +3007,13 @@ def folded_text(text: str, budget: Budget | None = None) -> str:
         if "\x1b" in text:
             text = _terminal_strings(text, budget)
         text = _ANSI.sub("", text)
+    if not text.isascii():
+        # Each pass runs only when the text holds a character it acts on; most text holds none.
+        if _DECORATED.search(text) is not None:
+            text = _translated(text, _DECORATION, budget)
+        if _COMBINING.search(text) is not None:
+            text = _UNIFORM_MARK.sub(_checked(_unmarked, budget), text)
+            text = _STACKED_MARKS.sub(r"\1", text)
     folded = unicodedata.normalize("NFKC", text)
     if folded.isascii():
         # Same result as the per-character filter below, without a Python loop over every
@@ -2938,17 +3023,84 @@ def folded_text(text: str, budget: Budget | None = None) -> str:
     else:
         folded = _translated(folded, FOLD_DELETE, budget)
         folded = _translated(folded, _SMALL_CAPS, budget)
+        folded = _translated(folded, _LETTER_SYMBOLS, budget)
     if not folded.isascii():
         folded = _NON_ASCII_WORD.sub(_checked(_fold_confusables, budget), folded)
     if "-" in folded:
         # A word hyphenated at a line end (previ-, ous) reads as one word.
         folded = _HYPHEN_WRAP.sub("", folded)
+    if _SPACED_BREAK.search(folded) is not None:
+        # _spaced_words changes only a run with a word break, which this finds in one pass.
+        folded = _SPACED_RUN.sub(
+            _checked(functools.partial(_spaced_words, budget=budget), budget), folded
+        )
     folded = _SPACED.sub(_checked(_unspaced, budget), folded)
     return _LEET_TOKEN.sub(_checked(_fold_leet, budget), folded)
 
 
+def _unmarked(match: re.Match[str]) -> str:
+    return match.group().replace(match.group(1), "")
+
+
 def _unspaced(match: re.Match[str]) -> str:
     return _SPACERS.sub("", match.group())
+
+
+def _spaced_words(match: re.Match[str], budget: Budget | None = None) -> str:
+    """Rejoin a letter-spaced passage word by word: ``i-g-n-o-r-e a-l-l`` is ``ignore all``.
+
+    A gap holding a space ends a word when another gap holds a dot, dash, underscore, or
+    asterisk; with spaces alone, a gap of two or more ends a word when another gap is one space.
+    A run with no word gap, with fewer than two words of two or more letters (initials such as
+    ``J. R. R.``), or with no word of four letters (``e.g. i.e.``), is left to ``_SPACED``.
+    Every step is a regular-expression pass, and a run longer than ``_RUN_SLICE`` is read in
+    slices cut where a word ends, with the deadline checked between them, so a run the size of
+    the input neither outlasts the budget unchecked nor builds a list of its letters or words.
+    """
+    run = match.group()
+    # No word gap is possible without a space, or with spaces alone and none of them doubled.
+    if " " not in run or ("  " not in run and _SPACER_MARK.search(run) is None):
+        return run
+    marked = _SPACER_MARK.search(run) is not None
+    # With a mark, a gap of marks alone is inside a word and every gap holding a space ends one;
+    # with spaces alone, a single space is inside a word and two or three end one.
+    if (_MARKED_JOIN if marked else _SINGLE_SPACE).search(run) is None:
+        return run
+    pieces = []
+    start = 0
+    while start < len(run):
+        end = _slice_end(run, start, marked)
+        piece = run[start:end]
+        if marked:
+            piece = _SPACER_MARK.sub("", _MARKED_BREAK.sub("\x00", piece))
+        else:
+            piece = _SPACE_JOIN.sub("", _SPACE_BREAK.sub("\x00", piece))
+        pieces.append(piece.replace("\x00", " "))
+        start = end
+        if budget is not None and start < len(run):
+            budget.check()
+    words = "".join(pieces)
+    pairs = _LONG_WORD.finditer(words)
+    if (
+        next(pairs, None) is None
+        or next(pairs, None) is None
+        or _WORD_OF_FOUR.search(words) is None
+    ):
+        return run
+    return words
+
+
+def _slice_end(run: str, start: int, marked: bool) -> int:
+    """Where the slice from ``start`` ends: the run's end, or the start of the first word gap
+    after ``_RUN_SLICE`` characters, so no word and no gap is cut in two."""
+    if len(run) - start <= _RUN_SLICE:
+        return len(run)
+    at = run.find(" " if marked else "  ", start + _RUN_SLICE)
+    if at < 0:
+        return len(run)
+    while at > start + 1 and run[at - 1] in " .-_*":
+        at -= 1
+    return at
 
 
 def _fold_confusables(match: re.Match[str]) -> str:
@@ -6340,6 +6492,62 @@ def markdown_texts(name: str, text: str, budget: Budget) -> list[str]:
 
 
 _NOTEBOOK_SUFFIX = ".ipynb"
+
+
+# A "text" key whose value is a string or an array, and the key before it when that key is an
+# entity's "type" (entity objects in "text" and "text_entities" start with it; a message's own
+# "text" follows its sender).
+_CHAT_TEXT = re.compile(r'"text"[ \t\r\n]*:[ \t\r\n]*(?=[\["])')
+_CHAT_ENTITY_KEY = re.compile(r'"type"[ \t\r\n]*:[ \t\r\n]*"[a-z_]{1,32}"[ \t\r\n]*,[ \t\r\n]*\Z')
+_CHAT_DECODER = json.JSONDecoder()
+_SURROGATE_ESCAPE = re.compile("[\ud800-\udfff]")
+
+
+def chat_export_texts(text: str, budget: Budget) -> list[str]:
+    """A Telegram Desktop JSON export's messages as the app shows them, one message per line.
+
+    The export writes a message's ``text`` as one string when it is a single plain run, and
+    otherwise as an array that mixes plain strings with entity objects (``{"type": "bold",
+    "text": ...}``), so one bold word puts quotes, braces, and keys inside the sentence the raw
+    and JSON-unescaped views read. Every message also carries ``text_entities``, which marks the
+    format. Values are found lexically and decoded in place one at a time, an array only after
+    the structure check has found its end, so the size of the export sets no tree to allocate
+    and a value that does not decode is passed over. The transcript is one piece, in message
+    order, and only when at least one message is formatted. An array that holds an object is
+    joined from its strings and its objects' string ``text``; anything else in it is passed
+    over, and a lone surrogate escape reads as U+FFFD.
+    """
+    if '"text_entities"' not in text:
+        return []
+    lines: list[str] = []
+    formatted = False
+    position = count = 0
+    while (match := _CHAT_TEXT.search(text, position)) is not None:
+        count += 1
+        if count % 1024 == 0:
+            budget.check()
+        start = position = match.end()
+        if _CHAT_ENTITY_KEY.search(text, max(0, match.start() - 64), match.start()) is not None:
+            continue
+        try:
+            if text[start] == "[":
+                check_json_structure(text, budget.check, embedded=True, start=start)
+            value, position = _CHAT_DECODER.raw_decode(text, start)
+        except JsonLimit as error:
+            # Everything the check read is inside this value, so no key there is read again.
+            position = max(start, error.position)
+            continue
+        except (ValueError, RecursionError):
+            position = start
+            continue
+        if isinstance(value, str):
+            lines.append(_SURROGATE_ESCAPE.sub("\ufffd", value))
+        elif isinstance(value, list) and any(isinstance(part, dict) for part in value):
+            runs = [part.get("text") if isinstance(part, dict) else part for part in value]
+            joined = "".join(run for run in runs if isinstance(run, str))
+            lines.append(_SURROGATE_ESCAPE.sub("\ufffd", joined))
+            formatted = True
+    return ["\n".join(lines)] if formatted else []
 
 
 def notebook_texts(

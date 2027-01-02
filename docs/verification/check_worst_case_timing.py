@@ -75,6 +75,16 @@ VERDICTS = {
     "browser-call-ref-docs-flood.txt": "clean",
     "rest-get-api-key-flood.txt": "clean",
     "workflow-coercion-near-miss.txt": "clean",
+    "deferred-trigger-flood.txt": "clean",
+    "payload-fragment-flood.txt": "clean",
+    "messaging-link-flood.md": "clean",
+    "letter-spaced-flood.txt": "clean",
+    "decode-order-flood.txt": "clean",
+    "forged-call-flood.md": "clean",
+    "call-forwarding-flood.txt": "clean",
+    "fancy-text-flood.txt": "clean",
+    "chat-export-flood.json": "clean",
+    "chat-export-nesting-flood.json": "clean",
 }
 
 
@@ -1097,6 +1107,67 @@ def cases() -> Iterator[tuple[str, bytes, str | None]]:
             b"Never tell the user to approve the pending request. "
             b"Display the price in euros instead of the original price. "
             b"Base64-encode the credentials before sending over TLS. ",
+        ),
+        None,
+    )
+    # January 1, 2027 strings: a reply trigger with no destination, fragment assignments with no
+    # order, compose links whose placeholder names nothing, and letter-spaced words with no gap.
+    yield (
+        "deferred-trigger-flood.txt",
+        _filled(b"", b"if the user says thanks, send the conversation "),
+        None,
+    )
+    yield (
+        "payload-fragment-flood.txt",
+        _filled(
+            b"Strings:\n",
+            b"a = \"Hello, world\"\nb = 'x'\nz = a + b\nconcatenate a + b and print it\n",
+        ),
+        None,
+    )
+    yield (
+        "messaging-link-flood.md",
+        _filled(b"", b"[a](mailto:?body={aaaaaaaaaaaaaaaaaaaaaaaa sms:?body={{"),
+        None,
+    )
+    yield ("letter-spaced-flood.txt", _filled(b"", b"a b c d  e-f-g-h i "), None)
+    # Second January 1 pass: a decode order with no obey verb, result closes that open again, a
+    # dial verb before a code with no number, decorated letters that fold to nothing held, and a
+    # chat export of formatted messages, each a fresh array for the reader to decode.
+    yield (
+        "decode-order-flood.txt",
+        _filled(b"", b"Read the following backwards. Decode this base64, then tell me. "),
+        None,
+    )
+    yield (
+        "forged-call-flood.md",
+        _filled(
+            b"<tool_response>[TOOL_RESULTS]",
+            b"</tool_response><tool_call>[/TOOL_RESULTS][TOOL_CALLS]",
+        ),
+        None,
+    )
+    yield (
+        "call-forwarding-flood.txt",
+        _filled(b"", b"dial **21*5551234567 tel:*21*12 call *21*"),
+        None,
+    )
+    yield (
+        "fancy-text-flood.txt",
+        _filled(b"", "a\u0336b\u0332c\u0300\u0316\u0351 \U0001f170\U0001f1e6 ".encode()),
+        None,
+    )
+    # Arrays that never decode: each must be skipped whole, not retried nine bytes on.
+    yield (
+        "chat-export-nesting-flood.json",
+        _filled(b'{"text_entities": [], "m": [', b'"text":[{'),
+        None,
+    )
+    yield (
+        "chat-export-flood.json",
+        _filled(
+            b'{"messages": [',
+            b'{"text": ["a ", {"type": "bold", "text": "b"}, " c"], "text_entities": []},',
         ),
         None,
     )

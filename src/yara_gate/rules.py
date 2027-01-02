@@ -477,6 +477,7 @@ def compile_ruleset(
 
 def prepare_ruleset(rules_dir: Path, *, overlay: bool | None = None) -> PreparedRules:
     """Return a single snapshot. Replacing the memo cannot change an in-flight scan."""
+    global _MEMO
     use_overlay = _installed_overlay(rules_dir) if overlay is None else overlay
     if use_overlay and _readable_shipped_local() is None:
         return PreparedRules(None, (), "bundled rules missing", 0, None)
@@ -556,7 +557,13 @@ def prepare_ruleset(rules_dir: Path, *, overlay: bool | None = None) -> Prepared
             key, why = line.split(": ", 1)
             failures.append(key + causes.get(key, f": {why}"))
         _LOCAL_FAILURES[:] = failures
-        return PreparedRules(None, tuple(skipped), "local rule compile failed", 0, digest)
+        failed = PreparedRules(None, tuple(skipped), "local rule compile failed", 0, digest)
+        # The digest covers every file's bytes, so a compile error repeats for the same digest:
+        # remember it, or each scan validates every file again (a pool job would spend its
+        # deadline here). A file that could not be read may read on the next scan.
+        if not any(line.endswith(": OSError") for line in skipped):
+            _MEMO = failed
+        return failed
 
     compiler = _rule_compiler(yara_x)
     for index, (path, text) in enumerate(good):
