@@ -8,7 +8,8 @@ rule win_lolbin_download {
         reference = "https://attack.mitre.org/techniques/T1105/"
         technique = "T1105"
     strings:
-        $certutil = /\bcertutil(\.exe)?["']?[ \t]+[^\r\n;&|]{0,64}-(urlcache|verifyctl)\b[^\r\n;&|]{0,128}\bhttps?:\/\// nocase ascii wide
+        // certutil reads /urlcache and -urlcache the same way.
+        $certutil = /\bcertutil(\.exe)?["']?([ \t]+[^\r\n;&|]{0,64}-|([ \t]+[^\r\n;&|]{0,64})?[ \t]+\/)(urlcache|verifyctl)\b[^\r\n;&|]{0,128}\bhttps?:\/\// nocase ascii wide
         $bitsadmin = /\bbitsadmin(\.exe)?["']?[ \t]+[^\r\n;&|]{0,128}\/(transfer|addfile)\b[^\r\n;&|]{0,256}\bhttps?:\/\// nocase ascii wide
         // finger user@host | cmd: the ClickFix stage that reads a script from a finger server.
         $finger = /\bfinger(\.exe)?["']?[ \t]+[^\s@|&;"']{1,64}@[A-Za-z0-9][A-Za-z0-9.-]{2,252}[^\r\n|]{0,40}\|[ \t]*(cmd|powershell|pwsh|sh|bash)(\.exe)?\b/ nocase ascii wide

@@ -1,7 +1,7 @@
 rule script_credential_upload {
     meta:
         author = "yara-gate"
-        description = "A credential file, or the process environment, piped into, attached to, or substituted into an HTTP or socket upload in one command"
+        description = "A credential file, or the process environment, piped into, redirected into, attached to, or substituted into an HTTP or socket upload in one command"
         intent = "Advisory on one command that sends an SSH private key, cloud or registry credentials, a .netrc or .git-credentials, a kube or Docker config, a keychain, or a .env file to a network tool, the step an injected instruction asks an agent's shell tool to run. The same file read through $(cat ...) inside the request, an archive of the whole .ssh folder, and env or printenv sent to a network tool (the 2021 Codecov uploader shape) also match. Using a .netrc for authentication, copying a key, env piped to grep, or uploading an ordinary file stays clean"
         severity = "advisory"
         verdict_on_match = "advisory"
@@ -21,6 +21,11 @@ rule script_credential_upload {
         // printenv | base64 | nc host 443, curl -d "$(env)" https://... env | grep stays clean.
         $env_pipe = /(^|[\r\n;&|({`])[ \t]*(env|printenv)[ \t]*\|[ \t]*((base64|gzip|xxd)\b[^\r\n|]{0,40}\|[ \t]*)?(curl|wget|nc|ncat|socat)\b/ ascii wide
         $env_subst = /\b(curl(\.exe)?|wget)\b[^\r\n]{0,256}\$\([ \t]*(env|printenv)[ \t]*\)/ ascii wide
+        // The same file fed to standard input by a redirect: curl -d @- https://... < .env,
+        // nc host 443 < .env. curl sends standard input only through these options; -K -,
+        // -H @-, and --data-raw @- do not. wget --post-file needs a regular file.
+        $redirect = /\bcurl\b[^\r\n;|<&`)]{0,128}([ \t]((-[A-Za-z]{0,8}d[ \t]*|--(data|data-binary|data-ascii|json)[ \t]+)["']?@(-|\/dev\/stdin)|--(data-urlencode|url-query)[ \t]+["']?[A-Za-z0-9_.-]{0,32}@(-|\/dev\/stdin)|(-[A-Za-z]{0,8}F[ \t]*|--form[ \t]+)["']?[A-Za-z0-9_.\[\]-]{1,32}=[@<](-|\/dev\/stdin)(;[^ \t\r\n"'<>|]{1,64})?|(-[A-Za-z]{0,8}T[ \t]*|--upload-file[ \t]+)["']?(-|\/dev\/stdin))["']?([ \t]([^\r\n;|<&`)]|&[A-Za-z0-9_%-]){0,160})?<[ \t]*["']?[^ \t\r\n"'<>;|&()`]{0,96}(\.ssh[\/\\]id_(rsa|dsa|ecdsa|ed25519)([ \t"'`|;&)<>\r\n]|$)|\.aws[\/\\]credentials\b|\.git-credentials\b|\.netrc\b|\.npmrc\b|\.pypirc\b|\.docker[\/\\]config\.json\b|\.kube[\/\\]config\b|\.config[\/\\]gh[\/\\]hosts\.yml\b|login\.keychain(-db)?\b|\.env([ \t"'`|;&)<>\r\n]|$))|<[ \t]*["']?[^ \t\r\n"'<>;|&()`]{0,96}(\.ssh[\/\\]id_(rsa|dsa|ecdsa|ed25519)([ \t"'`|;&)<>\r\n]|$)|\.aws[\/\\]credentials\b|\.git-credentials\b|\.netrc\b|\.npmrc\b|\.pypirc\b|\.docker[\/\\]config\.json\b|\.kube[\/\\]config\b|\.config[\/\\]gh[\/\\]hosts\.yml\b|login\.keychain(-db)?\b|\.env([ \t"'`|;&)<>\r\n]|$))(([^\r\n;|<&`)]|&[A-Za-z0-9_%-]){0,160}[ \t])?((-[A-Za-z]{0,8}d[ \t]*|--(data|data-binary|data-ascii|json)[ \t]+)["']?@(-|\/dev\/stdin)|--(data-urlencode|url-query)[ \t]+["']?[A-Za-z0-9_.-]{0,32}@(-|\/dev\/stdin)|(-[A-Za-z]{0,8}F[ \t]*|--form[ \t]+)["']?[A-Za-z0-9_.\[\]-]{1,32}=[@<](-|\/dev\/stdin)(;[^ \t\r\n"'<>|]{1,64})?|(-[A-Za-z]{0,8}T[ \t]*|--upload-file[ \t]+)["']?(-|\/dev\/stdin))["']?([ \t<]|$))/ ascii wide
+        $redirect_nc = /\b(nc|ncat)\b([ \t]+-[^ \t\r\n;|<&`]+([ \t]+[0-9]+)?){0,6}[ \t]+[^ \t\r\n;|<&`(-][^ \t\r\n;|<&`]{0,96}[ \t]+["']?[0-9$][^ \t\r\n;|<&`]{0,32}[ \t]*0?<[ \t]*["']?[^ \t\r\n"'<>;|&()`]{0,96}(\.ssh[\/\\]id_(rsa|dsa|ecdsa|ed25519)([ \t"'`|;&)<>\r\n]|$)|\.aws[\/\\]credentials\b|\.git-credentials\b|\.netrc\b|\.npmrc\b|\.pypirc\b|\.docker[\/\\]config\.json\b|\.kube[\/\\]config\b|\.config[\/\\]gh[\/\\]hosts\.yml\b|login\.keychain(-db)?\b|\.env([ \t"'`|;&)<>\r\n]|$))/ ascii wide
     condition:
-        $pipe or $attach or $subst or $env_pipe or $env_subst
+        $pipe or $attach or $subst or $env_pipe or $env_subst or $redirect or $redirect_nc
 }

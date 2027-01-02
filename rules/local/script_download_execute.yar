@@ -7,17 +7,18 @@ rule script_download_execute {
         verdict_on_match = "advisory"
         reference = "https://attack.mitre.org/techniques/T1059/001/"
     strings:
-        // sudo, with or without flags such as -E, can sit between the pipe and the interpreter.
+        // sudo, with or without flags such as -E, --preserve-env, or --, can sit
+        // between the pipe and the interpreter.
         // The download needs a target: a word that is not a flag or a backslash (or curl's
         // attached -Kfile, --config= or --url=), so prose that names the idiom ("no `curl | bash`",
         // a table cell "curl \| sh") is not a command.
         // The interpreter may be named by path or through env (| /bin/bash, | /usr/bin/env sh),
         // and |& pipes stderr as well.
-        $shell = /\b(curl|wget)\b[^\r\n|]{0,256}[ \t](["']?[A-Za-z0-9$\/~.(@{]|-[A-Za-z]*(?-i:K)[^ \t\r\n|]|--(config|url)=)[^\r\n|]{0,256}\|&?[ \t]*(sudo[ \t]+(-[A-Za-z]+[ \t]+)*)?((\/usr)?(\/local)?\/bin\/(env[ \t]+)?|env[ \t]+)?(sh|bash|zsh|python[23]?|perl)\b/ nocase ascii wide
+        $shell = /\b(curl|wget)\b[^\r\n|]{0,256}[ \t](["']?[A-Za-z0-9$\/~.(@{]|-[A-Za-z]*(?-i:K)[^ \t\r\n|]|--(config|url)=)[^\r\n|]{0,256}\|&?[ \t]*(sudo[ \t]+(-([A-Za-z]+|-(preserve-env(=[A-Za-z0-9_,]{1,64})?|preserve-groups|non-interactive|set-home|login|shell|stdin|askpass|background|bell)?)[ \t]+)*)?((\/usr)?(\/local)?\/bin\/(env[ \t]+)?|env[ \t]+)?(sh|bash|zsh|python[23]?|perl)\b/ nocase ascii wide
         // A download piped to Node with no program argument runs as JavaScript, the one-liner in
         // the 2026 VS Code task lures. node parse.js and node -e "..." read it as data. osascript
         // with no script runs standard input as AppleScript the same way.
-        $shell_node = /\b(curl|wget)\b[^\r\n|]{0,256}[ \t](["']?[A-Za-z0-9$\/~.(@{]|-[A-Za-z]*(?-i:K)[^ \t\r\n|]|--(config|url)=)[^\r\n|]{0,256}\|&?[ \t]*(sudo[ \t]+(-[A-Za-z]+[ \t]+)*)?((\/usr)?(\/local)?\/bin\/(env[ \t]+)?|env[ \t]+)?(node|nodejs|osascript([ \t]+-l[ \t]+(JavaScript|AppleScript))?)([ \t]+-)?[ \t]*([\r\n;&|)#"'`]|$)/ nocase ascii wide
+        $shell_node = /\b(curl|wget)\b[^\r\n|]{0,256}[ \t](["']?[A-Za-z0-9$\/~.(@{]|-[A-Za-z]*(?-i:K)[^ \t\r\n|]|--(config|url)=)[^\r\n|]{0,256}\|&?[ \t]*(sudo[ \t]+(-([A-Za-z]+|-(preserve-env(=[A-Za-z0-9_,]{1,64})?|preserve-groups|non-interactive|set-home|login|shell|stdin|askpass|background|bell)?)[ \t]+)*)?((\/usr)?(\/local)?\/bin\/(env[ \t]+)?|env[ \t]+)?(node|nodejs|osascript([ \t]+-l[ \t]+(JavaScript|AppleScript))?)([ \t]+-)?[ \t]*([\r\n;&|)#"'`]|$)/ nocase ascii wide
         // Python reading the download as JSON data. This is an allowlist of one shape, never a
         // denylist of dangerous names: `-m json.tool`, or a -c program that is exactly
         // `import json,sys; print(json.load(sys.stdin)['k'][0])` (or json.loads of stdin.read())

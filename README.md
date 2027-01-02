@@ -180,7 +180,7 @@ At most 3 container levels, 1,000 members, 100 MiB per file, and 500 MiB expande
 | Corpus | Result |
 | --- | --- |
 | [328 synthetic benign files](docs/rules.md#measured-precision) at `1426e7f` | 4 files with findings (1.22%), all Windows shortcut-family collisions |
-| [BrowseSafe-Bench test split](docs/verification/2026-11-24-web-benchmark.md), 3,680 pages | `agent-ingest` held 775 of 1,824 attack pages (42.5%) and 217 of 1,856 benign pages (11.7%); `agent-document` held 352 (19.3%) and 23 (1.2%) |
+| [BrowseSafe-Bench test split](docs/verification/2027-01-01-rule-generalization.md#public-corpora), 3,680 pages at `9161198` | `agent-ingest` held 935 of 1,824 attack pages (51.3%) and 214 of 1,856 benign pages (11.5%); `agent-document` held 535 (29.3%) and 23 (1.2%). Some patterns were drawn from the train split, which shares templates with the test split |
 | [LLMail-Inject](docs/verification/2026-11-14-indirect-lengths-gyp-recall.md#3-a-recall-floor-on-two-public-corpora), 148,383 attack emails | A finding on 3.0% |
 
 **What it does not do:**
